@@ -1,0 +1,5 @@
+"ts":VARSIZED:NOT_NULLABLE,"t":FLOAT64:NOT_NULLABLE,"h":FLOAT64:NOT_NULLABLE,"p":FLOAT64:NOT_NULLABLE,"iaq":FLOAT64:NOT_NULLABLE,"aq":UINT64:NOT_NULLABLE
+{"ts":"2026-11-23T13:09:04.385Z","t":24.2,"h":33.9,"p":1013.7,"iaq":19.0,"aq":3}
+{"ts":"2026-11-23T13:09:04.430Z","t":24.2,"h":33.9,"p":1013.7,"iaq":19.0,"aq":3}
+{"ts":"2026-11-23T13:10:05.154Z","t":24.2,"h":34.0,"p":1013.7,"iaq":21.0,"aq":3}
+{"ts":"2026-11-23T13:10:05.219Z","t":24.2,"h":34.0,"p":1013.7,"iaq":21.0,"aq":3}
