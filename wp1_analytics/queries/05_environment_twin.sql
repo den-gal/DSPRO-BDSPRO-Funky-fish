@@ -1,14 +1,18 @@
 -- WP1 Q3 "Environment" for the Digital Twin (panel "Environment Data").
 -- i/bme680: t = temperature degC, h = humidity %, p = pressure hPa, iaq = air quality index, aq = IAQ accuracy 0-3
---   (rt, rh, gr are always 0 and are dropped) -> twin/environment/bme680
+--   (rt, rh, gr are always 0 and are dropped), plus status labels -> twin/environment/bme680
 -- i/ldr: br = brightness %, ldr = raw resistance (FLOAT64: the recorded datasets store it as 1136.0) -> twin/environment/ldr
--- Both sensors publish about once a minute.
 -- Broker address (used by every source and sink in this file):
 --   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
 --   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
 -- Every result carries the factory time twice: "ts" (original string) and "ts_ms" (Unix epoch milliseconds).
 -- NES may put several result lines into one MQTT message: split the payload by lines before json.loads.
 
+-- Status labels "Good" / "Moderate" / "Warning". The thresholds are a first proposal and must be agreed
+-- with the team (WP3 GUI); change only the numbers below:
+--   iaq (Bosch BME680 air quality index, lower is better): <= 100 Good, <= 200 Moderate, else Warning
+--   h   (humidity %):                                      30-60 Good, 20-70 Moderate, else Warning
+--   t   (temperature degC):                                18-26 Good, 15-30 Moderate, else Warning
 CREATE LOGICAL SOURCE BME680(
     "ts" VARSIZED NOT NULL,
     "t" FLOAT64 NOT NULL,
@@ -32,7 +36,10 @@ CREATE SINK TWIN_BME680(
     "h" FLOAT64 NOT NULL,
     "p" FLOAT64 NOT NULL,
     "iaq" FLOAT64 NOT NULL,
-    "aq" UINT64 NOT NULL
+    "aq" UINT64 NOT NULL,
+    "t_status" VARSIZED NOT NULL,
+    "h_status" VARSIZED NOT NULL,
+    "iaq_status" VARSIZED NOT NULL
 ) TYPE MQTT SET(
     'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
     'twin/environment/bme680' AS "SINK"."TOPIC",
@@ -40,7 +47,16 @@ CREATE SINK TWIN_BME680(
     'JSON' AS "SINK"."OUTPUT_FORMAT"
 );
 
-SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "t", "h", "p", "iaq", "aq"
+SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "t", "h", "p", "iaq", "aq",
+       Conditional("t" >= 18.0 AND "t" <= 26.0, VARSIZED('Good'),
+                   "t" >= 15.0 AND "t" <= 30.0, VARSIZED('Moderate'),
+                   VARSIZED('Warning')) AS "t_status",
+       Conditional("h" >= 30.0 AND "h" <= 60.0, VARSIZED('Good'),
+                   "h" >= 20.0 AND "h" <= 70.0, VARSIZED('Moderate'),
+                   VARSIZED('Warning')) AS "h_status",
+       Conditional("iaq" <= 100.0, VARSIZED('Good'),
+                   "iaq" <= 200.0, VARSIZED('Moderate'),
+                   VARSIZED('Warning')) AS "iaq_status"
 FROM BME680
 INTO TWIN_BME680;
 

@@ -1,12 +1,14 @@
--- WP1: all Digital Twin queries at once (Q1 station status, Q2 stock, Q3 environment).
--- Run this one file with nes-repl-embedded to feed every panel of the twin.
+-- WP1: all Digital Twin queries at once. Run this one file with nes-repl-embedded to feed every panel.
+--   twin/stations, twin/order            (Factory Status)
+--   twin/stock                           (Stock & Order)
+--   twin/environment/bme680, .../ldr     (Environment Data)
 -- Broker address (used by every source and sink in this file):
 --   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
 --   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
 -- Every result carries the factory time twice: "ts" (original string) and "ts_ms" (Unix epoch milliseconds).
 -- NES may put several result lines into one MQTT message: split the payload by lines before json.loads.
 
--- Q1 Station status -> twin/stations
+-- Factory status -> twin/stations, twin/order
 CREATE LOGICAL SOURCE STATION_STATE(
     "ts" VARSIZED NOT NULL,
     "station" VARSIZED NOT NULL,
@@ -41,7 +43,40 @@ SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "station", "code", "active", "target
 FROM STATION_STATE
 INTO TWIN_STATIONS;
 
--- Q2 Stock -> twin/stock
+-- Order status: f/i/order publishes the current order about once per second while an order runs,
+-- e.g. {"ts":"...","state":"IN_PROCESS","type":"RED"}. States: ORDERED, IN_PROCESS, SHIPPED, WAITING_FOR_ORDER.
+-- "type" (order colour) is "" when no order is active. While the factory is idle, the live factory sends
+-- WAITING_FOR_ORDER with the placeholder time "1990-01-01T00:00:00.000Z": the state is valid, the time is not.
+CREATE LOGICAL SOURCE ORDERS(
+    "ts" VARSIZED NOT NULL,
+    "state" VARSIZED NOT NULL,
+    "type" VARSIZED
+);
+CREATE PHYSICAL SOURCE FOR ORDERS TYPE MQTT SET(
+    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
+    'f/i/order' AS "SOURCE"."TOPIC",
+    2 AS "SOURCE"."QOS",
+    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    'JSON' AS "INPUT_FORMATTER"."TYPE"
+);
+
+CREATE SINK TWIN_ORDER(
+    "ts" VARSIZED NOT NULL,
+    "ts_ms" UINT64 NOT NULL,
+    "state" VARSIZED NOT NULL,
+    "type" VARSIZED
+) TYPE MQTT SET(
+    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
+    'twin/order' AS "SINK"."TOPIC",
+    1 AS "SINK"."QOS",
+    'JSON' AS "SINK"."OUTPUT_FORMAT"
+);
+
+SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "state", "type"
+FROM ORDERS
+INTO TWIN_ORDER;
+
+-- Stock -> twin/stock
 CREATE LOGICAL SOURCE STOCK(
     "ts" VARSIZED NOT NULL,
     "stockItems/0/location" VARSIZED,
@@ -122,7 +157,12 @@ SELECT "ts",
 FROM STOCK
 INTO TWIN_STOCK;
 
--- Q3 Environment -> twin/environment/bme680, twin/environment/ldr
+-- Environment -> twin/environment/bme680, twin/environment/ldr
+-- Status labels "Good" / "Moderate" / "Warning". The thresholds are a first proposal and must be agreed
+-- with the team (WP3 GUI); change only the numbers below:
+--   iaq (Bosch BME680 air quality index, lower is better): <= 100 Good, <= 200 Moderate, else Warning
+--   h   (humidity %):                                      30-60 Good, 20-70 Moderate, else Warning
+--   t   (temperature degC):                                18-26 Good, 15-30 Moderate, else Warning
 CREATE LOGICAL SOURCE BME680(
     "ts" VARSIZED NOT NULL,
     "t" FLOAT64 NOT NULL,
@@ -146,7 +186,10 @@ CREATE SINK TWIN_BME680(
     "h" FLOAT64 NOT NULL,
     "p" FLOAT64 NOT NULL,
     "iaq" FLOAT64 NOT NULL,
-    "aq" UINT64 NOT NULL
+    "aq" UINT64 NOT NULL,
+    "t_status" VARSIZED NOT NULL,
+    "h_status" VARSIZED NOT NULL,
+    "iaq_status" VARSIZED NOT NULL
 ) TYPE MQTT SET(
     'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
     'twin/environment/bme680' AS "SINK"."TOPIC",
@@ -154,7 +197,16 @@ CREATE SINK TWIN_BME680(
     'JSON' AS "SINK"."OUTPUT_FORMAT"
 );
 
-SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "t", "h", "p", "iaq", "aq"
+SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "t", "h", "p", "iaq", "aq",
+       Conditional("t" >= 18.0 AND "t" <= 26.0, VARSIZED('Good'),
+                   "t" >= 15.0 AND "t" <= 30.0, VARSIZED('Moderate'),
+                   VARSIZED('Warning')) AS "t_status",
+       Conditional("h" >= 30.0 AND "h" <= 60.0, VARSIZED('Good'),
+                   "h" >= 20.0 AND "h" <= 70.0, VARSIZED('Moderate'),
+                   VARSIZED('Warning')) AS "h_status",
+       Conditional("iaq" <= 100.0, VARSIZED('Good'),
+                   "iaq" <= 200.0, VARSIZED('Moderate'),
+                   VARSIZED('Warning')) AS "iaq_status"
 FROM BME680
 INTO TWIN_BME680;
 
