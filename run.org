@@ -1,0 +1,96 @@
+* Run Queries on the remote to collect data
+
+Build dir is =cmake-build-rel=, queries live in =fisher_queries/= on the remote.
+
+** Start the worker
+
+Detached with all fds redirected, otherwise TRAMP blocks until the worker exits.
+
+#+begin_src bash :dir /ssh:vanhoa@cloud-40:~/Repos/nebulastream :results output
+if [ -f worker.pid ] && kill -0 "$(cat worker.pid)" 2>/dev/null; then
+    echo "worker already running, pid $(cat worker.pid)"
+    exit 0
+fi
+mkdir -p fisher_sink
+nohup cmake-build-rel/nes-single-node-worker/nes-single-node-worker -- \
+    --grpc=localhost:8080 --data_address=localhost:19090 \
+    > worker.log 2>&1 < /dev/null &
+echo $! > worker.pid
+sleep 2
+if kill -0 "$(cat worker.pid)" 2>/dev/null; then
+    echo "worker started, pid $(cat worker.pid)"
+else
+    echo "worker died on startup:"
+    tail -n 20 worker.log
+fi
+#+end_src
+
+#+RESULTS:
+: worker started, pid 3060447
+
+** Kill the worker
+
+Kills by pid file, not by name: other worker builds may be running on this host.
+
+#+begin_src bash :dir /ssh:vanhoa@cloud-40:~/Repos/nebulastream :results output
+if [ ! -f worker.pid ]; then
+    echo "no worker.pid, nothing to kill"
+    exit 0
+fi
+pid=$(cat worker.pid)
+kill "$pid" 2>/dev/null
+for _ in 1 2 3 4 5; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+done
+if kill -0 "$pid" 2>/dev/null; then
+    kill -9 "$pid"
+    echo "worker $pid force killed"
+else
+    echo "worker $pid stopped"
+fi
+rm -f worker.pid
+#+end_src
+
+#+RESULTS:
+: worker 3060447 stopped
+
+** Submit queries
+
+Result is =yes= when every query was accepted and none failed on the worker,
+otherwise the failures. The repl exits 0 even when the query later fails on the
+worker (e.g. sink cannot be opened), so new =Query Failed= lines in the worker
+log are checked as well.
+
+#+name: confirm
+#+begin_src emacs-lisp :var out="" :results value
+(if (string-empty-p (string-trim (format "%s" out))) "yes" out)
+#+end_src
+
+*** One query
+
+#+begin_src bash :dir /ssh:vanhoa@cloud-40:~/Repos/nebulastream :results output :var query="bme680" :post confirm(out=*this*)
+failed_before=$(rg "Query Failed" worker.log | wc -l)
+cmake-build-rel/nes-frontend/apps/nes-repl < "fisher_queries/$query.sql" > /dev/null 2>&1 \
+    || echo "repl rejected: $query"
+sleep 2
+rg "Query Failed" worker.log | tail -n +$((failed_before + 1))
+#+end_src
+
+*** All queries
+
+#+begin_src bash :dir /ssh:vanhoa@cloud-40:~/Repos/nebulastream :results output :post confirm(out=*this*)
+failed_before=$(rg "Query Failed" worker.log | wc -l)
+for f in fisher_queries/*.sql; do
+    cmake-build-rel/nes-frontend/apps/nes-repl < "$f" > /dev/null 2>&1 \
+        || echo "repl rejected: $f"
+done
+sleep 2
+rg "Query Failed" worker.log | tail -n +$((failed_before + 1))
+#+end_src
+
+** Worker log
+
+#+begin_src bash :dir /ssh:vanhoa@cloud-40:~/Repos/nebulastream :results output
+tail -n 40 worker.log
+#+end_src

@@ -22,3 +22,9 @@ Submit all of the queries:
 ```bash
 for f in fisher_queries/*.sql; do cmake-build-debug/nes-frontend/apps/nes-repl < $f; done
 ```
+
+Port forward to server:
+
+```
+ssh -N -R 11883:192.168.0.10:1883 <server-id> 
+```
