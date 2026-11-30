@@ -8,6 +8,10 @@
 -- Every result carries the factory time twice: "ts" (original string) and "ts_ms" (Unix epoch milliseconds).
 -- NES may put several result lines into one MQTT message: split the payload by lines before json.loads.
 
+-- Live data quality: during a factory error (2026-11-30, gripper missed a workpiece) a station sent the placeholder
+-- time "1601-01-01T00:00:00.000Z". CASTTOUNIXTS cannot convert times before 1970 and the whole query failed,
+-- so every query drops messages with that placeholder time before converting "ts".
+
 CREATE LOGICAL SOURCE STOCK(
     "ts" VARSIZED NOT NULL,
     "stockItems/0/location" VARSIZED,
@@ -86,4 +90,5 @@ SELECT "ts",
        "stockItems/8/location" AS "slot8_location",
        "stockItems/8/workpiece/type" AS "slot8_type"
 FROM STOCK
+WHERE "ts" != '1601-01-01T00:00:00.000Z'
 INTO TWIN_STOCK;

@@ -152,7 +152,9 @@ def convert(log_path: Path, template_dir: Path, out_dir: Path) -> int:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for file_name, file_rows in sorted(rows.items()):
-        file_rows.sort(key=lambda cells: int(cells[0]) if cells[0] else 0)
+        if headers[file_name][0].startswith("ts:"):
+            # factory_nfc_ds has no "ts" column; keep its rows in arrival order
+            file_rows.sort(key=lambda cells: int(cells[0]) if cells[0] else 0)
         with (out_dir / f"{file_name}.csv").open("w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle, lineterminator="\n")
             writer.writerow(headers[file_name])

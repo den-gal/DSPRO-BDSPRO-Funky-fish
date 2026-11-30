@@ -13,6 +13,10 @@
 --   iaq (Bosch BME680 air quality index, lower is better): <= 100 Good, <= 200 Moderate, else Warning
 --   h   (humidity %):                                      30-60 Good, 20-70 Moderate, else Warning
 --   t   (temperature degC):                                18-26 Good, 15-30 Moderate, else Warning
+-- Live data quality: during a factory error (2026-11-30, gripper missed a workpiece) a station sent the placeholder
+-- time "1601-01-01T00:00:00.000Z". CASTTOUNIXTS cannot convert times before 1970 and the whole query failed,
+-- so every query drops messages with that placeholder time before converting "ts".
+
 CREATE LOGICAL SOURCE BME680(
     "ts" VARSIZED NOT NULL,
     "t" FLOAT64 NOT NULL,
@@ -58,6 +62,7 @@ SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "t", "h", "p", "iaq", "aq",
                    "iaq" <= 200.0, VARSIZED('Moderate'),
                    VARSIZED('Warning')) AS "iaq_status"
 FROM BME680
+WHERE "ts" != '1601-01-01T00:00:00.000Z'
 INTO TWIN_BME680;
 
 CREATE LOGICAL SOURCE LDR(
@@ -87,4 +92,5 @@ CREATE SINK TWIN_LDR(
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "br", "ldr"
 FROM LDR
+WHERE "ts" != '1601-01-01T00:00:00.000Z'
 INTO TWIN_LDR;
