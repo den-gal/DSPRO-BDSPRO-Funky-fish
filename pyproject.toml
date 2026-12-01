@@ -13,10 +13,26 @@ requires-python = ">=3.14"
 dependencies = [
     "paho-mqtt (>=2.2.0,<3.0.0)",
     "ruff",
-    "mypy"
+    "mypy",
+    "pillow>=13.0.0",
+    "anthropic>=2.14.0",
 ]
 
+
+# The code runs as scripts with flat imports and there is no importable
+# package named after the project, so building/installing it cannot work.
+[tool.poetry]
+package-mode = false
+
+[tool.uv]
+package = false
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+# The repo root has an __init__.py, which would otherwise make mypy name the
+# modules bdspro.camera_control.* instead of camera_control.*.
+[tool.mypy]
+explicit_package_bases = true
+mypy_path = "."
