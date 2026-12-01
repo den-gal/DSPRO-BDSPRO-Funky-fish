@@ -220,3 +220,7 @@ __marimo__/
 .streamlit/secrets.toml
 .idea
 /poetry.lock
+
+# Run outputs are local history; only the manifest of each run is tracked.
+runs/*/*/*
+!runs/*/*/run.json
