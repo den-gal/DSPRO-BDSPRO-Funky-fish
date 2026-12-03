@@ -2,7 +2,7 @@
 """Check the NebulaStream twin/* output against the dataset that was replayed into the broker.
 
 Workflow (home, local Mosquitto):
-  1. start NES with wp1_analytics/queries/10_twin_all.sql
+  1. start NES with wp1_analytics/queries/twin_all.sql
   2. record the NES output:
        docker run --rm eclipse-mosquitto:2 mosquitto_sub -h host.docker.internal -t 'twin/#' -F '%I %t %p' > twin.log
   3. replay a dataset with replay_factory.py (same folder as this script)
@@ -36,7 +36,7 @@ MAX_EXAMPLES = 3
 
 Record = tuple[Any, ...]
 
-# Status thresholds, identical to wp1_analytics/queries/05_environment_twin.sql: (good_low, good_high, moderate_low, moderate_high)
+# Status thresholds, identical to wp1_analytics/queries/twin/environment.sql: (good_low, good_high, moderate_low, moderate_high)
 T_RANGES = (18.0, 26.0, 15.0, 30.0)
 H_RANGES = (30.0, 60.0, 20.0, 70.0)
 IAQ_LIMITS = (100.0, 200.0)

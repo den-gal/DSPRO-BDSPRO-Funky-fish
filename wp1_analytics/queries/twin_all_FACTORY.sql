@@ -1,4 +1,4 @@
--- FACTORY version of 10_twin_all.sql: sources read the live factory broker (192.168.0.10, Wi-Fi TP-Link_8C59),
+-- FACTORY version of twin_all.sql: sources read the live factory broker (192.168.0.10, Wi-Fi TP-Link_8C59),
 -- sinks still publish to the local Mosquitto on the Mac (host.docker.internal), so nothing is written to the factory broker.
 -- WP1: all Digital Twin queries at once. Run this one file with nes-repl-embedded to feed every panel.
 --   twin/stations, twin/order            (Factory Status)

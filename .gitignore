@@ -221,3 +221,6 @@ __marimo__/
 .idea
 /poetry.lock
 .DS_Store
+
+# WP1: large factory recording shared outside git (camera frames)
+fisher_sink/
