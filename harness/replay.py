@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
 """Replay recorded FischerTechnik Learning Factory datasets to an MQTT broker.
 
-Reads the CSV captures in tests-datasets/TestDatasets/<Dataset>/factory_*.csv,
+Reads the CSV captures in a dataset folder (datasets/given/<Dataset>/factory_*.csv),
 converts every row back into the JSON payload shape the factory publishes and
 sends the messages to an MQTT broker in their original timestamp order, with
 the original pauses between them (optionally sped up).
@@ -9,11 +8,11 @@ the original pauses between them (optionally sped up).
 Payloads mimic the live factory (verified against a recording of the real broker
 on 2026-11-02): "ts" is an ISO-8601 UTC string such as "2026-11-02T11:22:03.121Z",
 empty text fields are "" and nested objects follow the team's NES MQTT queries
-(tests-datasets/CollectedDataSet/fisher_queries/*.sql). Topic mapping lives in
+(nes/queries/capture/*.sql). Topic mapping lives in
 TOPIC_SPECS. Use --ts-format epoch-ms to send numeric timestamps instead.
 
 Example:
-    python replay_factory.py ../tests-datasets/TestDatasets/TwoOrdersComplete --speed 10
+    uv run python -m harness.replay datasets/given/TwoOrdersComplete --speed 10
 """
 
 from __future__ import annotations
@@ -26,9 +25,11 @@ import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from settings import factory_broker, real_factory_broker_host
 
 JsonValue = Any  # str | int | float | bool | None | dict | list
 Payload = dict[str, JsonValue]
@@ -149,7 +150,7 @@ def convert(raw: str, column: Column) -> JsonValue:
 
 def epoch_ms_to_iso(epoch_ms: int) -> str:
     """1790771809225 -> '2026-09-30T...225Z', the timestamp format of the live factory."""
-    moment = datetime.fromtimestamp(epoch_ms / 1000, tz=timezone.utc)
+    moment = datetime.fromtimestamp(epoch_ms / 1000, tz=UTC)
     return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{epoch_ms % 1000:03d}Z"
 
 
@@ -173,7 +174,7 @@ def read_messages(csv_path: Path, spec: TopicSpec, start_order: int, iso_ts: boo
             row: Payload = {col.name: convert(cell, col) for col, cell in zip(columns, cells)}
             ts = row["ts"]
             if not isinstance(ts, int):
-                raise ValueError(f"{csv_path.name}:{line_no}: missing timestamp")
+                raise ValueError(f"{csv_path.name}:{line_no}: missing timestamp")  # noqa: TRY004 - main() reports ValueError as a bad dataset
             if iso_ts:
                 row["ts"] = epoch_ms_to_iso(ts)
             messages.append(
@@ -247,11 +248,26 @@ def positive_float(text: str) -> float:
     return value
 
 
+def resolve_broker(host: str | None, port: int | None) -> tuple[str, int]:
+    """Broker to replay onto: the arguments, else FACTORY_BROKER_URI from .env."""
+    if host is None or port is None:
+        env_host, env_port = factory_broker()
+        host, port = host or env_host, port or env_port
+    # Replayed messages are indistinguishable from live ones, so on the real
+    # broker they would corrupt what every other subscriber sees.
+    if host == real_factory_broker_host():
+        raise ValueError(
+            f"refusing to replay onto the real factory broker {host}; "
+            "pass --host for a local broker or change FACTORY_BROKER_URI in .env"
+        )
+    return host, port
+
+
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("dataset", type=Path, help="folder with factory_*.csv, e.g. .../TestDatasets/Idle")
-    parser.add_argument("--host", default="localhost", help="MQTT broker host (default: localhost)")
-    parser.add_argument("--port", type=int, default=1883, help="MQTT broker port (default: 1883)")
+    parser.add_argument("dataset", type=Path, help="folder with factory_*.csv, e.g. datasets/given/Idle")
+    parser.add_argument("--host", help="MQTT broker host (default: from FACTORY_BROKER_URI in .env)")
+    parser.add_argument("--port", type=int, help="MQTT broker port (default: from FACTORY_BROKER_URI in .env)")
     parser.add_argument("--qos", type=int, choices=(0, 1, 2), default=0, help="MQTT QoS (default: 0)")
     parser.add_argument("--speed", type=positive_float, default=1.0, help="replay speed factor (default: 1 = real time)")
     parser.add_argument("--only", nargs="+", metavar="FILE", help="replay only these files, e.g. factory_order")
@@ -283,9 +299,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     publisher: Publisher | None = None
     if not args.dry_run:
         try:
-            publisher = Publisher(args.host, args.port, args.qos)
+            host, port = resolve_broker(args.host, args.port)
+        except (RuntimeError, ValueError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        try:
+            publisher = Publisher(host, port, args.qos)
         except (OSError, ImportError) as error:
-            print(f"error: cannot connect to {args.host}:{args.port}: {error}", file=sys.stderr)
+            print(f"error: cannot connect to {host}:{port}: {error}", file=sys.stderr)
             return 1
 
     sent = 0

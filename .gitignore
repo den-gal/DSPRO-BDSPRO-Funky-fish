@@ -225,6 +225,10 @@ __marimo__/
 # WP1: large factory recording shared outside git (camera frames)
 fisher_sink/
 
+# Run outputs are local history; only the manifest of each run is tracked.
+runs/*/*/*
+!runs/*/*/run.json
+
 # Nix build links at the repo root
 /result
 /result-*

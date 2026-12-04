@@ -1,15 +1,14 @@
-#!/usr/bin/env python3
 """Check the NebulaStream twin/* output against the dataset that was replayed into the broker.
 
 Workflow (home, local Mosquitto):
-  1. start NES with wp1_analytics/queries/twin_all.sql
+  1. start NES with nes/queries/twin_all.sql
   2. record the NES output:
        docker run --rm eclipse-mosquitto:2 mosquitto_sub -h host.docker.internal -t 'twin/#' -F '%I %t %p' > twin.log
-  3. replay a dataset with replay_factory.py (same folder as this script)
+  3. replay a dataset with harness.replay
   4. stop the recording and run:
-       python verify_twin_output.py <dataset folder> twin.log
+       uv run python -m harness.experiments.twin_output.verify <dataset folder> twin.log
 
-The expected output is derived from exactly the payloads replay_factory.py publishes (load_dataset), so the
+The expected output is derived from exactly the payloads harness.replay publishes (load_dataset), so the
 check covers what the queries do: field selection, ts -> ts_ms, status labels and the 1601 placeholder filter.
 For every twin topic the script compares expected and received records as multisets (order does not matter,
 NES may batch several JSON lines into one MQTT message) and also checks that ts_ms equals ts in milliseconds.
@@ -28,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from replay_factory import Message, load_dataset
+from harness.replay import Message, load_dataset
 
 PLACEHOLDER_TS = "1601-01-01T00:00:00.000Z"
 FLOAT_DIGITS = 6
@@ -36,7 +35,7 @@ MAX_EXAMPLES = 3
 
 Record = tuple[Any, ...]
 
-# Status thresholds, identical to wp1_analytics/queries/twin/environment.sql: (good_low, good_high, moderate_low, moderate_high)
+# Status thresholds, identical to nes/queries/twin/environment.sql: (good_low, good_high, moderate_low, moderate_high)
 T_RANGES = (18.0, 26.0, 15.0, 30.0)
 H_RANGES = (30.0, 60.0, 20.0, 70.0)
 IAQ_LIMITS = (100.0, 200.0)

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Convert a raw MQTT recording of the Learning Factory into per-topic CSV files.
 
 Input: a log written by
@@ -7,7 +6,7 @@ where every line is "<receive time> <topic> <json payload>".
 
 Output: one factory_*.csv per topic, with exactly the same columns and header
 format (name:TYPE:NULLABILITY) as the professor's test datasets, so the files
-can be replayed with replay_factory.py or pasted into NES system tests.
+can be replayed with harness.replay or pasted into NES system tests.
 The column layout is copied from an existing dataset folder (--template).
 
 The factory sends "ts" as an ISO-8601 string ("2026-11-02T12:22:45.861Z");
@@ -15,8 +14,8 @@ it is converted to Unix epoch milliseconds like in the test datasets.
 Camera frames (i/cam) and command topics (f/o/..., fl/o/...) are not converted.
 
 Example:
-    python log_to_csv.py ../recordings/factory_20261102_1322.log \
-        --template ../tests-datasets/TestDatasets/TwoOrdersComplete
+    uv run python -m harness.log_to_csv recordings/factory_20261102_1322.log \
+        --template datasets/given/TwoOrdersComplete
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -64,7 +63,7 @@ def iso_to_epoch_ms(text: str) -> int:
 def flatten(value: Any, prefix: str = "") -> dict[str, Any]:
     """{"workpiece": {"id": 1}} -> {"workpiece_id": 1}; lists use their index."""
     if isinstance(value, dict):
-        items = value.items()
+        items: Iterable[tuple[str, Any]] = value.items()
     elif isinstance(value, list):
         items = ((str(index), item) for index, item in enumerate(value))
     else:
