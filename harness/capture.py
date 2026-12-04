@@ -69,7 +69,8 @@ def files_for_topic(topic: str) -> list[str]:
 class MqttCapture:
     """Writes every message on the broker to out_dir until stopped.
 
-    message_counts is keyed by topic.
+    message_counts is keyed by topic. With out_dir None nothing is written:
+    the capture only counts and calls the listener.
 
     listener, if given, is called with (topic, decoded payload) for every
     message, on the MQTT network thread: keep it quick and do not publish
@@ -78,7 +79,7 @@ class MqttCapture:
 
     def __init__(
         self,
-        out_dir: Path,
+        out_dir: Path | None,
         include_cam: bool = True,
         listener: MessageListener | None = None,
     ) -> None:
@@ -92,22 +93,30 @@ class MqttCapture:
         self.client.on_connect = self.on_connect
         self.client.on_message = self.on_message
 
-    def start(self) -> None:
+    def open_files(self) -> None:
+        if self.out_dir is None:
+            return
         self.out_dir.mkdir(parents=True, exist_ok=True)
         for subscription, file_name in FILE_BY_SUBSCRIPTION.items():
             if self.include_cam or subscription != CAM_TOPIC:
                 self.files[file_name] = (self.out_dir / file_name).open("a")
         self.all_topics = (self.out_dir / ALL_TOPICS_FILE).open("a")
+
+    def close_files(self) -> None:
+        for file in self.files.values():
+            file.close()
+        if self.all_topics is not None:
+            self.all_topics.close()
+
+    def start(self) -> None:
+        self.open_files()
         self.client.connect(*factory_broker())
         self.client.loop_start()
 
     def stop(self) -> None:
         self.client.loop_stop()
         self.client.disconnect()
-        for file in self.files.values():
-            file.close()
-        if self.all_topics is not None:
-            self.all_topics.close()
+        self.close_files()
 
     def on_connect(
         self,
@@ -130,7 +139,7 @@ class MqttCapture:
             payload = text
 
         self.message_counts[msg.topic] += 1
-        for file_name in files_for_topic(msg.topic):
+        for file_name in files_for_topic(msg.topic) if self.files else ():
             file = self.files[file_name]
             file.write(json.dumps(payload, separators=(",", ":")) + "\n")
             file.flush()

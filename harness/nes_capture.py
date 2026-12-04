@@ -81,11 +81,13 @@ class NesCapture:
         self.query_paths = list(query_paths or sorted(CAPTURE_QUERIES_DIR.glob("*.sql")))
         self.repl_log = run_dir / REPL_LOG_NAME
         self.stack = ExitStack()
+        self.worker: NesWorker | None = None
+        self.worker_failure: str | None = None
 
     def __enter__(self) -> Self:
         values = {SINK_DIR_PLACEHOLDER: str(self.run_dir)}
         with ExitStack() as stack:
-            stack.enter_context(NesWorker(self.run_dir, self.run_dir / WORKER_LOG_NAME))
+            self.worker = stack.enter_context(NesWorker(self.run_dir, self.run_dir / WORKER_LOG_NAME))
             # Entered after the worker, so it is closed before it: sinks
             # only flush when the session stops its queries first.
             repl = stack.enter_context(NesReplSession(self.repl_log))
@@ -100,10 +102,23 @@ class NesCapture:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        # Checked now, because after the stop below every worker has exited.
+        self.check_worker()
+        self.worker = None
         self.stack.close()
 
+    def check_worker(self) -> None:
+        if self.worker is None or self.worker.process is None:
+            return
+        exit_code = self.worker.process.poll()
+        if exit_code is not None:
+            self.worker_failure = f"NES worker exited with code {exit_code}"
+
     def errors(self) -> list[str]:
-        return repl_errors(self.repl_log)
+        """Rejected queries and a worker that died; empty while all is well."""
+        self.check_worker()
+        failures = [self.worker_failure] if self.worker_failure else []
+        return failures + repl_errors(self.repl_log)
 
     def line_counts(self) -> dict[str, int]:
         return sink_line_counts(self.run_dir)

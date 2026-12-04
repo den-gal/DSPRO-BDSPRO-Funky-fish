@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 from harness.nes_capture import NesCapture, one_session_query, repl_errors
 
@@ -22,3 +23,15 @@ def test_default_queries_are_the_capture_directory(tmp_path: Path) -> None:
         "ptu_cmd.sql",
         "station_state.sql",
     }
+
+
+def test_dead_worker_is_reported_as_an_error(tmp_path: Path) -> None:
+    capture = NesCapture(tmp_path)
+    capture.worker = SimpleNamespace(process=SimpleNamespace(poll=lambda: 134))  # type: ignore[assignment]
+    assert capture.errors() == ["NES worker exited with code 134"]
+
+
+def test_running_worker_is_no_error(tmp_path: Path) -> None:
+    capture = NesCapture(tmp_path)
+    capture.worker = SimpleNamespace(process=SimpleNamespace(poll=lambda: None))  # type: ignore[assignment]
+    assert capture.errors() == []

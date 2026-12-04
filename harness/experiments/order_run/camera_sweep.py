@@ -11,9 +11,11 @@ from collections.abc import Sequence
 # camera mostly sees the room, so all of these look down at the stations.
 SWEEP_WAYPOINTS: tuple[str, ...] = ("mpo", "sld", "vgr", "dso", "hbw")
 
-# Longer than the position feed's lag, so the feed shows where the previous
-# move ended before the next one is computed from it.
-SWEEP_DWELL_S = 8.0
+# Each move is relative and computed from the reported position. After a
+# move the feed is distrusted for its lag (about 6 s), so the dwell has to
+# leave a few seconds after that for the feed to be read back; otherwise a
+# lost command is never noticed and every later pose is off.
+SWEEP_DWELL_S = 12.0
 
 
 class CameraSweep:
