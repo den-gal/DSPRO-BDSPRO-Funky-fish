@@ -14,6 +14,7 @@ factory                   --MQTT--> NES (queries/capture/) --> ${NES_SINK_DIR}/*
 | `queries/analytics/` | Windowed analytics: `environment_trends.sql`, `station_utilization.sql` |
 | `queries/dev/` | Earlier steps, debug and experiments, kept for reference |
 | `render.py` | Fills the address placeholders of a query from `.env` |
+| `worker.py` | Python wrappers around `nes-single-node-worker` and `nes-repl` |
 | `queries/capture/` | One projection query per factory topic, writing JSONL files. Their output from 2026-10-26 is `datasets/recorded/idle_long_20261026/` |
 
 The tools around the queries (replay a dataset, convert a recording, check
@@ -29,7 +30,7 @@ addresses, and `nes.render` fills them before submission:
 | `${FACTORY_BROKER_URI}` | every MQTT source |
 | `${TWIN_BROKER_URI}` | every MQTT sink (`twin/...`) |
 | `${NES_WORKER_GRPC}`, `${NES_WORKER_DATA}` | worker addresses in the capture queries |
-| `${NES_SINK_DIR}` | directory the capture queries write to |
+| `${NES_SINK_DIR}` | directory the capture queries write to; not in `.env`, set per run by `harness.nes_capture` or `--sink-dir` |
 
 Copy `.env.example` to `.env` once. Reading the live factory or a local
 replay is then a matter of `FACTORY_BROKER_URI`; there are no separate
@@ -105,29 +106,36 @@ broker.
 
 ## Run the capture queries (native build)
 
-The capture queries write `factory_*.jsonl` into `NES_SINK_DIR`. NES fails
-if that directory does not exist, so `nes.render` creates it when the path
-is absolute. Pointing it below `runs/` keeps the output out of git; a
-recording worth keeping is moved into `datasets/`.
-The Nix dev shell sets the paths of the two binaries (`NES_REPL_PATH`,
-`NES_SINGLE_NODE_WORKER_PATH`); load `.env` into the shell for the rest:
+One command starts a local worker, submits all ten capture queries and
+records until the duration is over or Ctrl-C:
+
+```bash
+uv run python -m harness.nes_capture --label idle --duration 60
+```
+
+Output goes to `runs/nes_capture/<YYYYMMDD_HHMMSS>_<label>_<live|sim>/`:
+one `factory_*.jsonl` per topic, `nes_repl.log`, the worker logs and a
+`run.json` with the line count per file. The directory is created first,
+because NES fails on a missing sink directory. A recording worth keeping is
+moved into `datasets/`.
+
+It uses the binaries of the Nix dev shell (`NES_REPL_PATH`,
+`NES_SINGLE_NODE_WORKER_PATH`) through `nes/worker.py`. Two things that
+wrapper does on purpose:
+
+- All queries go through **one** `nes-repl` session. With one `nes-repl`
+  call per query, every call was accepted but only the first query wrote
+  any output.
+- The session is closed before the worker is stopped, so the queries are
+  stopped (`--on-exit STOP_QUERIES`) and the file sinks flush. Killing the
+  worker first lost almost all records.
+
+By hand, the same steps are:
 
 ```bash
 set -a; source .env; set +a
-```
-
-Start the single-node-worker (by default 4 worker threads and JIT
-compilation):
-
-```bash
 "$NES_SINGLE_NODE_WORKER_PATH" -- --grpc="$NES_WORKER_GRPC" --data_address="$NES_WORKER_DATA"
-```
-
-Submit one query, or all of them:
-
-```bash
-uv run python -m nes.render nes/queries/capture/bme680.sql | "$NES_REPL_PATH"
-for f in nes/queries/capture/*.sql; do uv run python -m nes.render "$f" | "$NES_REPL_PATH"; done
+mkdir -p /tmp/sink && uv run python -m nes.render --sink-dir /tmp/sink nes/queries/capture/bme680.sql | "$NES_REPL_PATH"
 ```
 
 When NES runs on a server that cannot reach the factory network, forward the
@@ -144,6 +152,10 @@ ssh -N -R 11883:192.168.0.10:1883 <server-id>
   and the twin counts.
 - Window results appear when the first message after the window's end
   arrives (event time).
-- All queries use the configuration keys of the NES version they were
-  written against (`"SOURCE"."SERVER_URI"`, `"SINK"."OUTPUT_FORMAT"`). Newer
-  NES builds rename these; the queries have not been migrated.
+- **Two NES dialects.** `queries/capture/` uses the configuration keys of
+  the current NES build (`"MQTT_SOURCE"."SERVER_URI"`,
+  `"FILE_SINK"."FILE_PATH"`, `"OUTPUT_FORMATTER"."TYPE"`) and was run with
+  it on 2026-12-04. `queries/twin/`, `analytics/` and `dev/` still use the
+  older keys (`"SOURCE"."SERVER_URI"`, `"SINK"."OUTPUT_FORMAT"`) of the
+  Docker image they were verified on, and are rejected by the current
+  build. The new key names for MQTT sinks have not been looked up yet.

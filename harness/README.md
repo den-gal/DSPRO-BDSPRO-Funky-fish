@@ -6,6 +6,7 @@ holds the experiments that use that machinery.
 | Path | Role |
 |---|---|
 | `capture.py` | Record all factory MQTT topics to JSONL, without NES |
+| `nes_capture.py` | Record the same topics through NES into a dated run directory (see `nes/README.md`) |
 | `replay.py` | Replay a CSV dataset folder onto an MQTT broker in the live factory format, in real time or faster |
 | `log_to_csv.py` | Convert a raw `mosquitto_sub` recording into `factory_*.csv` in the format of the given datasets |
 | `runs.py` | Where a run writes its output; the `run.json` manifest |

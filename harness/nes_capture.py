@@ -1,0 +1,129 @@
+"""Record factory topics through NES into a dated run directory.
+
+Starts a local NES worker, submits the capture queries through one nes-repl
+session with their file sinks pointed at
+runs/nes_capture/<stamp>_<label>_<target>/, and stops queries and worker
+after --duration seconds or on Ctrl-C. NES fails on a missing sink
+directory, so the run directory is created before anything is submitted.
+
+    uv run python -m harness.nes_capture --label idle --duration 60
+
+This only subscribes to the broker in FACTORY_BROKER_URI; it publishes
+nothing. The same recording without NES: harness.capture.
+"""
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+from harness.runs import REPO_ROOT, RunTarget, new_run_dir, write_manifest
+from nes.render import SINK_DIR_PLACEHOLDER, render
+from nes.worker import NesReplSession, NesWorker
+from settings import factory_broker, real_factory_broker_host, setting
+
+EXPERIMENT = "nes_capture"
+CAPTURE_QUERIES_DIR = REPO_ROOT / "nes" / "queries" / "capture"
+WORKER_LOG_NAME = "nes_worker.log"
+REPL_LOG_NAME = "nes_repl.log"
+
+
+def capture_target() -> RunTarget:
+    return "live" if factory_broker()[0] == real_factory_broker_host() else "sim"
+
+
+def sink_line_counts(run_dir: Path) -> dict[str, int]:
+    """Lines per sink file; the first line of each is the NES schema header."""
+    return {
+        path.name: sum(1 for _ in path.open())
+        for path in sorted(run_dir.glob("factory_*.jsonl"))
+    }
+
+
+def one_session_query(query: str, *, first: bool) -> str:
+    """Drop CREATE WORKER from every query but the first.
+
+    Each capture file declares the worker so it can be submitted alone; in
+    one session the second declaration is an error.
+    """
+    if first:
+        return query
+    return "\n".join(
+        line for line in query.splitlines() if not line.startswith("CREATE WORKER")
+    )
+
+
+def repl_errors(repl_log: Path) -> list[str]:
+    """Error lines nes-repl printed; it reports them inline, not by exit code."""
+    if not repl_log.exists():
+        return []
+    return [
+        line.strip()
+        for line in repl_log.read_text().splitlines()
+        if "Error encountered" in line or "failed to process" in line
+    ]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--label", default="capture", help="short name that goes into the run directory")
+    parser.add_argument("--duration", type=float, help="seconds to record (default: until Ctrl-C)")
+    parser.add_argument(
+        "--queries",
+        nargs="+",
+        type=Path,
+        help="query files to submit (default: every file in nes/queries/capture)",
+    )
+    args = parser.parse_args()
+
+    query_paths = args.queries or sorted(CAPTURE_QUERIES_DIR.glob("*.sql"))
+    target = capture_target()
+    run_dir = new_run_dir(EXPERIMENT, args.label, target)
+    values = {SINK_DIR_PLACEHOLDER: str(run_dir)}
+    repl_log = run_dir / REPL_LOG_NAME
+    ended_by = "duration"
+    started = time.time()
+    print(f"run directory: {run_dir}", file=sys.stderr)
+
+    try:
+        with NesWorker(run_dir, run_dir / WORKER_LOG_NAME), NesReplSession(repl_log) as repl:
+            for position, path in enumerate(query_paths):
+                repl.submit(one_session_query(render(path.read_text(), values), first=position == 0))
+            print(f"submitted {len(query_paths)} queries, recording", file=sys.stderr)
+            try:
+                if args.duration is None:
+                    while True:
+                        time.sleep(3600)
+                else:
+                    time.sleep(args.duration)
+            except KeyboardInterrupt:
+                ended_by = "interrupt"
+    except RuntimeError as error:
+        print(f"error: {error}", file=sys.stderr)
+        ended_by = f"error: {error}"
+
+    counts = sink_line_counts(run_dir)
+    errors = repl_errors(repl_log)
+    write_manifest(
+        run_dir,
+        EXPERIMENT,
+        target,
+        {
+            "label": args.label,
+            "broker": setting("FACTORY_BROKER_URI"),
+            "seconds": round(time.time() - started, 1),
+            "ended_by": ended_by,
+            "queries": [path.name for path in query_paths],
+            "repl_errors": errors,
+            "sink_line_counts": counts,
+        },
+    )
+    for name, count in counts.items():
+        print(f"{count:7d} lines  {name}", file=sys.stderr)
+    for repl_error in errors:
+        print(f"nes-repl: {repl_error}", file=sys.stderr)
+    return 1 if errors or ended_by.startswith("error") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
