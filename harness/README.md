@@ -118,10 +118,14 @@ uv run python -m harness.experiments.order_run.compare runs/order_run/<run>
   (or after `--max-minutes`). For `delivery` it orders nothing: insert the
   raw material after pressing Enter. The camera goes home at the end, except
   after Ctrl-C or an abort.
-  - `--camera sweep` (default): step through `SWEEP_WAYPOINTS` in
+  - `--camera track` (default): keep the workpiece in view. Starts at the
+    rack, then moves to each station as it turns active (`piece_tracker.py`),
+    and is at the output before the gripper arrives.
+  - `--camera sweep`: step through `SWEEP_WAYPOINTS` in
     `camera_sweep.py` (mpo, sld, vgr, dso, hbw and back), 12 s per pose,
     independent of what the factory does.
-  - `--camera follow`: point at each station when it turns active.
+  - `--camera follow`: the older variant of track; stays home until the
+    first station turns active.
   - `--camera fixed:<name>`: stay on one named position.
   - `--recorder both` (default): NES sink files (`factory_*.jsonl`, with
     header line) in the run directory, raw payloads from `harness.capture`

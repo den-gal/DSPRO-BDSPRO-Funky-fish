@@ -362,3 +362,23 @@ def test_feed_that_shows_home_stays_in_use(order_run_with_fakes: OrderRunFactory
     run, _calls = order_run_with_fakes(scenario="WHITE", camera="sweep")
     run.run(max_minutes=1, assume_yes=True)
     assert run.position_feed_is_trusted
+
+
+def test_track_mode_goes_to_the_rack_once_the_order_is_placed(
+    order_run_with_fakes: OrderRunFactory,
+) -> None:
+    run, calls = order_run_with_fakes(scenario="WHITE", camera="track")
+    assert run.run(max_minutes=1, assume_yes=True).startswith("all stations idle")
+    assert calls.events[:3] == ["home", "order", "move"]
+    assert run.camera_moves[0]["to"] == "hbw"
+
+
+def test_track_mode_moves_to_the_station_that_turns_active(
+    order_run_with_fakes: OrderRunFactory,
+) -> None:
+    run, calls = order_run_with_fakes(scenario="WHITE", camera="track")
+    run.camera_position = named_position("home")
+    run.handle("f/i/state/mpo", {"station": "mpo", "active": True, "target": ""})
+    run.handle("f/i/state/mpo", {"station": "mpo", "active": True, "target": ""})
+    assert [move["to"] for move in run.camera_moves] == ["mpo"]
+    assert calls.camera_moves[0][0] == named_position("mpo")

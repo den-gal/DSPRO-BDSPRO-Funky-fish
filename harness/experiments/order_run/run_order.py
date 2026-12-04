@@ -8,8 +8,9 @@ conveyor, oven) and consumes one stocked workpiece. Run from the repo root:
 
 Sequence: start the recorders, check that NES accepted its queries and that
 a raw workpiece is in stock, ask for Enter, send the camera home, place the
-order, then step the camera through a fixed set of station poses until no
-station has been active for a while. For "delivery" nothing is ordered: a
+order, then keep the camera on the station that has the workpiece (or, with
+--camera sweep, step through a fixed set of poses) until no station has
+been active for a while. For "delivery" nothing is ordered: a
 person inserts the raw material after pressing Enter.
 
 Output goes to runs/order_run/<time>_<scenario>_live/: the NES sink files
@@ -40,6 +41,7 @@ from camera_control.ptu_client import (
 from camera_control.ptu_position import NAMED_POSITIONS, PtuPosition, named_position
 from harness.capture import MessageListener, MqttCapture
 from harness.experiments.order_run.camera_sweep import CameraSweep
+from harness.experiments.order_run.piece_tracker import PieceTracker
 from harness.nes_capture import NesCapture
 from harness.runs import new_run_dir, write_manifest
 from settings import factory_broker
@@ -146,6 +148,7 @@ class OrderRun:
         self.move_camera_fn = move_camera_fn
         self.nes_capture_factory = nes_capture_factory
         self.sweep = CameraSweep() if camera_mode == "sweep" else None
+        self.tracker = PieceTracker() if camera_mode == "track" else None
 
         # Messages are handed from the MQTT thread to the main thread, so that
         # camera commands are never published from inside an MQTT callback.
@@ -194,10 +197,18 @@ class OrderRun:
                 self.order_states.append(state)
                 print(f"order state: {state}", flush=True)
         elif topic.startswith(STATION_STATE_PREFIX):
-            self.handle_station_state(topic.removeprefix(STATION_STATE_PREFIX), bool(payload.get("active")))
+            self.handle_station_state(
+                topic.removeprefix(STATION_STATE_PREFIX),
+                bool(payload.get("active")),
+                str(payload.get("target") or ""),
+            )
 
-    def handle_station_state(self, station: str, active: bool) -> None:
+    def handle_station_state(self, station: str, active: bool, target: str) -> None:
         if active:
+            if self.tracker is not None:
+                pose = self.tracker.station_active(station, target, time.monotonic())
+                if pose is not None:
+                    self.point_camera_at(pose)
             self.seen_activity = True
             self.last_activity_at = time.monotonic()
             if station not in self.active_stations:
@@ -207,6 +218,8 @@ class OrderRun:
                     self.point_camera_at(station)
         else:
             self.active_stations.discard(station)
+            if self.tracker is not None:
+                self.tracker.station_idle(station)
 
     def point_camera_at(self, position_name: str) -> None:
         if position_name not in NAMED_POSITIONS or self.camera_position is None:
@@ -342,7 +355,7 @@ class OrderRun:
         if self.nes is not None and (errors := self.nes.errors()):
             return f"aborted: NES failed before the start: {errors[0]}"
 
-        if self.sweep is not None and not self.dry_run:
+        if (self.sweep is not None or self.tracker is not None) and not self.dry_run:
             # Every run starts from the same pose, so recordings line up.
             try:
                 self.send_camera_home()
@@ -359,6 +372,8 @@ class OrderRun:
         self.last_activity_at = started_at
         if self.colour is not None and not self.dry_run:
             print("placed:", self.place_order_fn(self.colour), flush=True)
+        if self.tracker is not None:
+            self.point_camera_at(self.tracker.start())
 
         end_reason = self.wait_for_end(started_at, max_minutes)
         if not self.dry_run:
@@ -375,6 +390,8 @@ class OrderRun:
             now = time.monotonic()
             if self.sweep is not None and (waypoint := self.sweep.due(now)) is not None:
                 self.point_camera_at(waypoint)
+            if self.tracker is not None and (pose := self.tracker.due(now)) is not None:
+                self.point_camera_at(pose)
             if self.dry_run and now - started_at > DRY_RUN_SECONDS:
                 return "dry run finished"
             idle_for = now - self.last_activity_at
@@ -385,10 +402,10 @@ class OrderRun:
 
 
 def validated_camera_mode(camera: str) -> str:
-    if camera in ("sweep", "follow"):
+    if camera in ("track", "sweep", "follow"):
         return camera
     if not camera.startswith("fixed:"):
-        raise ValueError('--camera must be "sweep", "follow" or "fixed:<named position>"')
+        raise ValueError('--camera must be "track", "sweep", "follow" or "fixed:<named position>"')
     named_position(camera.removeprefix("fixed:"))
     return camera
 
@@ -398,9 +415,10 @@ def main() -> None:
     parser.add_argument("scenario", choices=SCENARIOS)
     parser.add_argument(
         "--camera",
-        default="sweep",
-        help='"sweep" (step through the station poses, default), "follow" (point at each '
-        'station as it turns active) or "fixed:<named position>"',
+        default="track",
+        help='"track" (keep the workpiece in view, default), "sweep" (step through the station '
+        'poses regardless of the factory), "follow" (point at each station as it turns '
+        'active) or "fixed:<named position>"',
     )
     parser.add_argument(
         "--recorder",
