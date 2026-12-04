@@ -40,8 +40,20 @@ py-modules = ["settings"]
 [tool.setuptools.packages.find]
 include = ["camera_control*", "harness*", "nes*"]
 
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
 # The repo root has an __init__.py, which would otherwise make mypy name the
 # modules bdspro.camera_control.* instead of camera_control.*.
 [tool.mypy]
 explicit_package_bases = true
 mypy_path = "."
+
+# The repo root has an __init__.py, so pytest would otherwise treat the
+# parent directory as the import root and not find camera_control, harness.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--import-mode=importlib"
