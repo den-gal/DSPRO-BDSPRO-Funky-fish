@@ -1,7 +1,8 @@
 """Replay recorded FischerTechnik Learning Factory datasets to an MQTT broker.
 
-Reads the CSV captures in a dataset folder (datasets/given/<Dataset>/factory_*.csv),
-converts every row back into the JSON payload shape the factory publishes and
+Reads a dataset folder with factory_*.csv or factory_*.jsonl files (any set
+under datasets/, including camera frames where recorded), converts every row
+back into the JSON payload shape the factory publishes and
 sends the messages to an MQTT broker in their original timestamp order, with
 the original pauses between them (optionally sped up).
 
@@ -109,6 +110,7 @@ def _fixed(topic: str) -> Callable[[Payload], str]:
 TOPIC_SPECS: dict[str, TopicSpec] = {
     "factory_bme680": TopicSpec(_fixed("i/bme680"), _flat),
     "factory_broadcast": TopicSpec(_fixed("f/i/broadcast"), _flat),
+    "factory_cam": TopicSpec(_fixed("i/cam"), _flat),
     "factory_ldr": TopicSpec(_fixed("i/ldr"), _flat),
     "factory_nfc_ds_local": TopicSpec(_fixed("fl/i/nfc/ds"), _workpiece),
     "factory_order": TopicSpec(_fixed("f/i/order"), _flat),
@@ -119,6 +121,14 @@ TOPIC_SPECS: dict[str, TopicSpec] = {
 
 # f/i/nfc/ds carries no timestamp, so its rows cannot be placed on the replay timeline.
 UNTIMED_FILES: frozenset[str] = frozenset({"factory_nfc_ds"})
+
+# Recorded commands (o/ptu, f/o/order). Replaying them would not reproduce
+# what the factory sent, it would issue the commands again.
+COMMAND_FILES: frozenset[str] = frozenset({"factory_ptu_cmd", "factory_order_cmd"})
+
+# The factory stamps some messages with placeholder dates (1601 during a
+# failure, 1990 while waiting for an order). Anything before this is one.
+EARLIEST_REAL_TS_MS = 946_684_800_000  # 2000-01-01
 
 
 def parse_header(header: Sequence[str]) -> list[Column]:
@@ -183,23 +193,80 @@ def read_messages(csv_path: Path, spec: TopicSpec, start_order: int, iso_ts: boo
     return messages
 
 
+def iso_to_epoch_ms(text: str) -> int:
+    """'2026-09-30T13:05:40.420Z' -> epoch milliseconds."""
+    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
+    return round(datetime.fromisoformat(normalized).timestamp() * 1000)
+
+
+def read_jsonl_messages(jsonl_path: Path, spec: TopicSpec, start_order: int, iso_ts: bool) -> list[Message]:
+    """Read one factory_*.jsonl file of either capture method.
+
+    NES captures start with a schema header line and hold flattened rows,
+    which get the same reshaping as CSV rows. Python captures (harness.capture)
+    have no header and hold the payload as the factory sent it, so it is
+    published unchanged.
+    """
+    with jsonl_path.open(encoding="utf-8") as handle:
+        lines = [line for line in handle if line.strip()]
+    if not lines:
+        return []
+    flattened = not lines[0].lstrip().startswith("{")
+    if flattened:
+        lines = lines[1:]
+
+    rows: list[tuple[int | None, Payload]] = []
+    for line_no, line in enumerate(lines, start=2 if flattened else 1):
+        row: Payload = json.loads(line)
+        ts = row.get("ts")
+        if not isinstance(ts, str):
+            raise ValueError(f"{jsonl_path.name}:{line_no}: missing timestamp")  # noqa: TRY004 - main() reports ValueError as a bad dataset
+        ts_ms = iso_to_epoch_ms(ts)
+        if not iso_ts:
+            row["ts"] = ts_ms
+        rows.append((ts_ms if ts_ms >= EARLIEST_REAL_TS_MS else None, row))
+
+    # A placeholder date says nothing about when the message was sent, but
+    # file order is arrival order: such a message takes the position of its
+    # nearest dated neighbour, and its payload keeps the placeholder.
+    known = [real_ts for real_ts, _ in rows if real_ts is not None]
+    if not known:
+        print(f"skip   {jsonl_path.name}: no message with a real timestamp", file=sys.stderr)
+        return []
+    messages: list[Message] = []
+    position: int = known[0]
+    for real_ts, row in rows:
+        if real_ts is not None:
+            position = real_ts
+        payload = spec.shape(row) if flattened else row
+        messages.append(Message(position, spec.topic(row), payload, start_order + len(messages)))
+    return messages
+
+
+READERS = {".csv": read_messages, ".jsonl": read_jsonl_messages}
+
+
 def load_dataset(dataset_dir: Path, only: frozenset[str] | None, iso_ts: bool = True) -> list[Message]:
     if not dataset_dir.is_dir():
         raise FileNotFoundError(f"dataset directory not found: {dataset_dir}")
     messages: list[Message] = []
-    for csv_path in sorted(dataset_dir.glob("factory_*.csv")):
-        name = csv_path.stem
+    paths = sorted(path for path in dataset_dir.glob("factory_*") if path.suffix in READERS)
+    for path in paths:
+        name = path.stem
         if only is not None and name not in only:
             continue
         if name in UNTIMED_FILES:
-            print(f"skip   {csv_path.name}: topic has no timestamp", file=sys.stderr)
+            print(f"skip   {path.name}: topic has no timestamp", file=sys.stderr)
+            continue
+        if name in COMMAND_FILES:
+            print(f"skip   {path.name}: recorded commands are not replayed", file=sys.stderr)
             continue
         spec = TOPIC_SPECS.get(name)
         if spec is None:
-            print(f"skip   {csv_path.name}: no topic mapping", file=sys.stderr)
+            print(f"skip   {path.name}: no topic mapping", file=sys.stderr)
             continue
-        loaded = read_messages(csv_path, spec, len(messages), iso_ts)
-        print(f"load   {csv_path.name}: {len(loaded)} messages", file=sys.stderr)
+        loaded = READERS[path.suffix](path, spec, len(messages), iso_ts)
+        print(f"load   {path.name}: {len(loaded)} messages", file=sys.stderr)
         messages.extend(loaded)
     messages.sort(key=lambda message: (message.ts, message.order))
     return messages
@@ -265,7 +332,7 @@ def resolve_broker(host: str | None, port: int | None) -> tuple[str, int]:
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("dataset", type=Path, help="folder with factory_*.csv, e.g. datasets/given/Idle")
+    parser.add_argument("dataset", type=Path, help="folder with factory_*.csv or factory_*.jsonl, e.g. datasets/given/Idle")
     parser.add_argument("--host", help="MQTT broker host (default: from FACTORY_BROKER_URI in .env)")
     parser.add_argument("--port", type=int, help="MQTT broker port (default: from FACTORY_BROKER_URI in .env)")
     parser.add_argument("--qos", type=int, choices=(0, 1, 2), default=0, help="MQTT QoS (default: 0)")
