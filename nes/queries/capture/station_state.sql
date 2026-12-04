@@ -1,5 +1,5 @@
 -- Status of all six stations; the wildcard covers f/i/state/<station>, the payload carries the station name.
-CREATE WORKER 'localhost:8080' SET ('localhost:19090' AS DATA);
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
 
 CREATE LOGICAL SOURCE STATION_STATE(
     "ts" VARSIZED NOT NULL,
@@ -11,8 +11,8 @@ CREATE LOGICAL SOURCE STATION_STATE(
 );
 
 CREATE PHYSICAL SOURCE FOR STATION_STATE TYPE MQTT SET(
-    'localhost:8080' AS "SOURCE"."HOST",
-    'tcp://localhost:11883' AS "SOURCE"."SERVER_URI",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'f/i/state/+' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",
@@ -26,8 +26,8 @@ CREATE SINK STATION_STATE_SINK(
     "active" BOOLEAN NOT NULL,
     "target" VARSIZED
 ) TYPE File SET(
-    'localhost:8080' AS "SINK"."HOST",
-    'fisher_sink/factory_station_state.jsonl' AS "SINK"."FILE_PATH",
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${NES_SINK_DIR}/factory_station_state.jsonl' AS "SINK"."FILE_PATH",
     'JSON' AS "SINK"."OUTPUT_FORMAT"
 );
 

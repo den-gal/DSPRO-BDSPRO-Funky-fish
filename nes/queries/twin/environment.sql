@@ -3,8 +3,7 @@
 --   (rt, rh, gr are always 0 and are dropped), plus status labels -> twin/environment/bme680
 -- i/ldr: br = brightness %, ldr = raw resistance (FLOAT64: the recorded datasets store it as 1136.0) -> twin/environment/ldr
 -- Broker address (used by every source and sink in this file):
---   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
---   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
+--   set in .env: FACTORY_BROKER_URI for sources, TWIN_BROKER_URI for MQTT sinks. Submit via nes.render (nes/README.md).
 -- Every result carries the factory time twice: "ts" (original string) and "ts_ms" (Unix epoch milliseconds).
 -- NES may put several result lines into one MQTT message: split the payload by lines before json.loads.
 
@@ -26,7 +25,7 @@ CREATE LOGICAL SOURCE BME680(
     "aq" UINT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR BME680 TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'i/bme680' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",
@@ -45,7 +44,7 @@ CREATE SINK TWIN_BME680(
     "h_status" VARSIZED NOT NULL,
     "iaq_status" VARSIZED NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
+    '${TWIN_BROKER_URI}' AS "SINK"."SERVER_URI",
     'twin/environment/bme680' AS "SINK"."TOPIC",
     1 AS "SINK"."QOS",
     'JSON' AS "SINK"."OUTPUT_FORMAT"
@@ -71,7 +70,7 @@ CREATE LOGICAL SOURCE LDR(
     "ldr" FLOAT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR LDR TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'i/ldr' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",
@@ -84,7 +83,7 @@ CREATE SINK TWIN_LDR(
     "br" FLOAT64 NOT NULL,
     "ldr" FLOAT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
+    '${TWIN_BROKER_URI}' AS "SINK"."SERVER_URI",
     'twin/environment/ldr' AS "SINK"."TOPIC",
     1 AS "SINK"."QOS",
     'JSON' AS "SINK"."OUTPUT_FORMAT"

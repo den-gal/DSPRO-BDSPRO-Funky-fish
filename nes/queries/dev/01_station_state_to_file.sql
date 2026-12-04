@@ -2,14 +2,13 @@
 --
 -- Run with nes-repl-embedded (single embedded worker, so no CREATE WORKER and no HOST settings).
 -- Broker address:
---   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
---   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
+--   set in .env: FACTORY_BROKER_URI for sources, TWIN_BROKER_URI for MQTT sinks. Submit via nes.render (nes/README.md).
 --
 -- Every station publishes on f/i/state/<station> about every 2 s; the "+" wildcard covers all six,
 -- and the station name is inside the payload, e.g.
 --   {"ts":"2026-11-02T11:22:03.121Z","station":"vgr","code":2,"description":"","active":true,"target":"mpo"}
--- Schema follows tests-datasets/CollectedDataSet/fisher_queries/station_state.sql (Van Hoa),
--- which produced fisher_sink/factory_station_state.jsonl from the live factory.
+-- Schema follows nes/queries/capture/station_state.sql (Van Hoa),
+-- which produced factory_station_state.jsonl from the live factory.
 
 CREATE LOGICAL SOURCE STATION_STATE(
     "ts" VARSIZED NOT NULL,
@@ -21,7 +20,7 @@ CREATE LOGICAL SOURCE STATION_STATE(
 );
 
 CREATE PHYSICAL SOURCE FOR STATION_STATE TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'f/i/state/+' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",

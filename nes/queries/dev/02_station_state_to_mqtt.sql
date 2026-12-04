@@ -4,8 +4,7 @@
 --
 -- Run with nes-repl-embedded, exactly like 01_station_state_to_file.sql.
 -- Broker address (source and sink use the same broker):
---   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
---   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
+--   set in .env: FACTORY_BROKER_URI for sources, TWIN_BROKER_URI for MQTT sinks. Submit via nes.render (nes/README.md).
 -- All station updates are forwarded (active true AND false): the twin needs both to know when a
 -- station starts and stops working.
 
@@ -19,7 +18,7 @@ CREATE LOGICAL SOURCE STATION_STATE(
 );
 
 CREATE PHYSICAL SOURCE FOR STATION_STATE TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'f/i/state/+' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",
@@ -33,7 +32,7 @@ CREATE SINK TWIN_STATIONS(
     "active" BOOLEAN NOT NULL,
     "target" VARSIZED
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
+    '${TWIN_BROKER_URI}' AS "SINK"."SERVER_URI",
     'twin/stations' AS "SINK"."TOPIC",
     1 AS "SINK"."QOS",
     'JSON' AS "SINK"."OUTPUT_FORMAT"

@@ -1,5 +1,5 @@
 -- Same NFC reader, read directly off the TXT's I2C bus. Payload shape not verified against the live broker.
-CREATE WORKER 'localhost:8080' SET ('localhost:19090' AS DATA);
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
 
 CREATE LOGICAL SOURCE NFC_DS_LOCAL(
     "ts" VARSIZED,
@@ -9,8 +9,8 @@ CREATE LOGICAL SOURCE NFC_DS_LOCAL(
 );
 
 CREATE PHYSICAL SOURCE FOR NFC_DS_LOCAL TYPE MQTT SET(
-    'localhost:8080' AS "SOURCE"."HOST",
-    'tcp://localhost:11883' AS "SOURCE"."SERVER_URI",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'fl/i/nfc/ds' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",
@@ -23,8 +23,8 @@ CREATE SINK NFC_DS_LOCAL_SINK(
     "workpiece_type" VARSIZED,
     "workpiece_state" VARSIZED
 ) TYPE File SET(
-    'localhost:8080' AS "SINK"."HOST",
-    'fisher_sink/factory_nfc_ds_local.jsonl' AS "SINK"."FILE_PATH",
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${NES_SINK_DIR}/factory_nfc_ds_local.jsonl' AS "SINK"."FILE_PATH",
     'JSON' AS "SINK"."OUTPUT_FORMAT"
 );
 

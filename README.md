@@ -16,3 +16,5 @@ or
 ```bash
 direnv allow .     # once; the environment then loads whenever you cd in
 ```
+
+Then copy `.env.example` to `.env` and set the broker addresses.

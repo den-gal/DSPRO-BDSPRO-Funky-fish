@@ -8,8 +8,7 @@
 --   {"ts":"2026-09-30T12:36:39.076Z","ts_ms":1790771799076,"white":2,"red":2,"blue":2}
 --
 -- Run with nes-repl-embedded. Broker address (used by source and sink):
---   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
---   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
+--   set in .env: FACTORY_BROKER_URI for sources, TWIN_BROKER_URI for MQTT sinks. Submit via nes.render (nes/README.md).
 
 CREATE LOGICAL SOURCE STOCK(
     "ts" VARSIZED NOT NULL,
@@ -25,7 +24,7 @@ CREATE LOGICAL SOURCE STOCK(
 );
 
 CREATE PHYSICAL SOURCE FOR STOCK TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'f/i/stock' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",
@@ -39,7 +38,7 @@ CREATE SINK TWIN_STOCK(
     "red" INT32 NOT NULL,
     "blue" INT32 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
+    '${TWIN_BROKER_URI}' AS "SINK"."SERVER_URI",
     'twin/stock' AS "SINK"."TOPIC",
     1 AS "SINK"."QOS",
     'JSON' AS "SINK"."OUTPUT_FORMAT"

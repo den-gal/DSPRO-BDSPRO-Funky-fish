@@ -1,5 +1,5 @@
 -- TXT controller identity/keep-alive; fires on connect, then rarely. Topic and payload shape not verified against the live broker.
-CREATE WORKER 'localhost:8080' SET ('localhost:19090' AS DATA);
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
 
 CREATE LOGICAL SOURCE BROADCAST(
     "ts" VARSIZED,
@@ -11,8 +11,8 @@ CREATE LOGICAL SOURCE BROADCAST(
 );
 
 CREATE PHYSICAL SOURCE FOR BROADCAST TYPE MQTT SET(
-    'localhost:8080' AS "SOURCE"."HOST",
-    'tcp://localhost:11883' AS "SOURCE"."SERVER_URI",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
     'f/i/broadcast' AS "SOURCE"."TOPIC",
     2 AS "SOURCE"."QOS",
     100 AS "SOURCE"."FLUSH_INTERVAL_MS",
@@ -27,8 +27,8 @@ CREATE SINK BROADCAST_SINK(
     "softwareVersion" VARSIZED,
     "message" VARSIZED
 ) TYPE File SET(
-    'localhost:8080' AS "SINK"."HOST",
-    'fisher_sink/factory_broadcast.jsonl' AS "SINK"."FILE_PATH",
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${NES_SINK_DIR}/factory_broadcast.jsonl' AS "SINK"."FILE_PATH",
     'JSON' AS "SINK"."OUTPUT_FORMAT"
 );
 
