@@ -41,7 +41,11 @@ from camera_control.ptu_client import (
 from camera_control.ptu_position import NAMED_POSITIONS, PtuPosition, named_position
 from harness.capture import MessageListener, MqttCapture
 from harness.experiments.order_run.camera_sweep import CameraSweep
-from harness.experiments.order_run.piece_tracker import PieceTracker
+from harness.experiments.order_run.piece_tracker import (
+    DELIVERY_START_POSE,
+    ORDER_START_POSE,
+    PieceTracker,
+)
 from harness.nes_capture import NesCapture
 from harness.runs import new_run_dir, write_manifest
 from settings import factory_broker
@@ -148,7 +152,8 @@ class OrderRun:
         self.move_camera_fn = move_camera_fn
         self.nes_capture_factory = nes_capture_factory
         self.sweep = CameraSweep() if camera_mode == "sweep" else None
-        self.tracker = PieceTracker() if camera_mode == "track" else None
+        start_pose = DELIVERY_START_POSE if scenario == DELIVERY else ORDER_START_POSE
+        self.tracker = PieceTracker(start_pose) if camera_mode == "track" else None
 
         # Messages are handed from the MQTT thread to the main thread, so that
         # camera commands are never published from inside an MQTT callback.

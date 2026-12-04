@@ -86,3 +86,30 @@ def test_station_that_went_idle_is_followed_when_it_turns_active_again() -> None
     assert tracker.station_active("sld", "", 93.0) == "sld"
     tracker.station_idle("mpo")
     assert tracker.station_active("mpo", "", 120.0) == "mpo"
+
+
+def test_a_delivery_starts_at_the_input_where_the_piece_is_inserted() -> None:
+    assert PieceTracker(start_pose="dso").start() == "dso"
+
+
+def test_nothing_moves_before_the_start() -> None:
+    tracker = PieceTracker()
+    assert tracker.station_active("vgr", "hbw", 1.0) is None
+    assert tracker.due(100.0) is None
+
+
+def test_start_goes_to_a_station_that_is_already_busy() -> None:
+    # A delivery that began before the recording did: the piece is at the
+    # gripper, not at the input any more.
+    tracker = PieceTracker(start_pose="dso")
+    tracker.station_active("vgr", "hbw", 1.0)
+    assert tracker.start() == "vgr"
+    assert tracker.station_active("vgr", "hbw", 2.0) is None
+    assert tracker.station_active("hbw", "", 60.0) == "hbw"
+
+
+def test_start_ignores_a_station_that_went_idle_again() -> None:
+    tracker = PieceTracker(start_pose="dso")
+    tracker.station_active("vgr", "hbw", 1.0)
+    tracker.station_idle("vgr")
+    assert tracker.start() == "dso"

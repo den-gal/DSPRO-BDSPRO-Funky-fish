@@ -378,7 +378,16 @@ def test_track_mode_moves_to_the_station_that_turns_active(
 ) -> None:
     run, calls = order_run_with_fakes(scenario="WHITE", camera="track")
     run.camera_position = named_position("home")
+    assert run.tracker is not None
+    run.tracker.start()
     run.handle("f/i/state/mpo", {"station": "mpo", "active": True, "target": ""})
     run.handle("f/i/state/mpo", {"station": "mpo", "active": True, "target": ""})
     assert [move["to"] for move in run.camera_moves] == ["mpo"]
     assert calls.camera_moves[0][0] == named_position("mpo")
+
+
+def test_delivery_in_track_mode_starts_at_the_input(order_run_with_fakes: OrderRunFactory) -> None:
+    run, calls = order_run_with_fakes(scenario="delivery", camera="track")
+    run.run(max_minutes=1, assume_yes=True)
+    assert run.camera_moves[0]["to"] == "dso"
+    assert calls.orders == []

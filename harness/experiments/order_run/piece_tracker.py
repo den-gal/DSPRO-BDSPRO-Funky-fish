@@ -26,7 +26,9 @@ POSE_BY_STATION = {
 TRACKED_POSES = tuple(sorted(set(POSE_BY_STATION.values())))
 
 # The rack is the first station to act on an order, some 15 to 50 s after it.
-START_POSE = "hbw"
+ORDER_START_POSE = "hbw"
+# A delivery starts where a person inserts the raw material.
+DELIVERY_START_POSE = "dso"
 
 OUTPUT_STATION = "dso"
 OUTPUT_POSE = "dso"
@@ -37,16 +39,26 @@ HANDOVER_TO_OUTPUT_S = 15.0
 
 
 class PieceTracker:
-    def __init__(self) -> None:
+    def __init__(self, start_pose: str = ORDER_START_POSE) -> None:
+        self.start_pose = start_pose
+        self.started = False
         self.pose: str | None = None
         # Target each active station was last seen with.
         self.active_targets: dict[str, str] = {}
         self.output_due_at: float | None = None
 
     def start(self) -> str:
-        """The pose to take when the order is placed."""
-        self.pose = START_POSE
-        return START_POSE
+        """The pose to take when the scenario starts.
+
+        Until then station states are only remembered: the camera is sent
+        home first and must not be moved under that. If a station is busy
+        already (the scenario began before the recording), the piece is
+        there, not at the start pose.
+        """
+        self.started = True
+        busy = [POSE_BY_STATION[station] for station in self.active_targets]
+        self.pose = busy[-1] if busy else self.start_pose
+        return self.pose
 
     def station_active(self, station: str, target: str, now: float) -> str | None:
         """A station reports active; returns the pose to move to, or None.
@@ -58,6 +70,8 @@ class PieceTracker:
         if station not in POSE_BY_STATION or self.active_targets.get(station) == target:
             return None
         self.active_targets[station] = target
+        if not self.started:
+            return None
         if station == "vgr" and target == OUTPUT_STATION:
             self.output_due_at = now + HANDOVER_TO_OUTPUT_S
         return self.move_to(POSE_BY_STATION[station])
@@ -67,7 +81,7 @@ class PieceTracker:
 
     def due(self, now: float) -> str | None:
         """A move that is due by time alone, or None."""
-        if self.output_due_at is None or now < self.output_due_at:
+        if not self.started or self.output_due_at is None or now < self.output_due_at:
             return None
         self.output_due_at = None
         return self.move_to(OUTPUT_POSE)
