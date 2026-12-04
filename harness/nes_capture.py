@@ -15,7 +15,11 @@ nothing. The same recording without NES: harness.capture.
 import argparse
 import sys
 import time
+from collections.abc import Sequence
+from contextlib import ExitStack
 from pathlib import Path
+from types import TracebackType
+from typing import Self
 
 from harness.runs import REPO_ROOT, RunTarget, new_run_dir, write_manifest
 from nes.render import SINK_DIR_PLACEHOLDER, render
@@ -64,6 +68,47 @@ def repl_errors(repl_log: Path) -> list[str]:
     ]
 
 
+class NesCapture:
+    """A worker recording query_paths into run_dir for as long as it is entered.
+
+    run_dir must exist: NES fails on a missing sink directory. Raises
+    RuntimeError on entry if the worker does not come up. Rejected queries
+    do not raise; nes-repl reports them in its log, see errors().
+    """
+
+    def __init__(self, run_dir: Path, query_paths: Sequence[Path] | None = None) -> None:
+        self.run_dir = run_dir
+        self.query_paths = list(query_paths or sorted(CAPTURE_QUERIES_DIR.glob("*.sql")))
+        self.repl_log = run_dir / REPL_LOG_NAME
+        self.stack = ExitStack()
+
+    def __enter__(self) -> Self:
+        values = {SINK_DIR_PLACEHOLDER: str(self.run_dir)}
+        with ExitStack() as stack:
+            stack.enter_context(NesWorker(self.run_dir, self.run_dir / WORKER_LOG_NAME))
+            # Entered after the worker, so it is closed before it: sinks
+            # only flush when the session stops its queries first.
+            repl = stack.enter_context(NesReplSession(self.repl_log))
+            for position, path in enumerate(self.query_paths):
+                repl.submit(one_session_query(render(path.read_text(), values), first=position == 0))
+            self.stack = stack.pop_all()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.stack.close()
+
+    def errors(self) -> list[str]:
+        return repl_errors(self.repl_log)
+
+    def line_counts(self) -> dict[str, int]:
+        return sink_line_counts(self.run_dir)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--label", default="capture", help="short name that goes into the run directory")
@@ -76,20 +121,16 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    query_paths = args.queries or sorted(CAPTURE_QUERIES_DIR.glob("*.sql"))
     target = capture_target()
     run_dir = new_run_dir(EXPERIMENT, args.label, target)
-    values = {SINK_DIR_PLACEHOLDER: str(run_dir)}
-    repl_log = run_dir / REPL_LOG_NAME
+    capture = NesCapture(run_dir, args.queries)
     ended_by = "duration"
     started = time.time()
     print(f"run directory: {run_dir}", file=sys.stderr)
 
     try:
-        with NesWorker(run_dir, run_dir / WORKER_LOG_NAME), NesReplSession(repl_log) as repl:
-            for position, path in enumerate(query_paths):
-                repl.submit(one_session_query(render(path.read_text(), values), first=position == 0))
-            print(f"submitted {len(query_paths)} queries, recording", file=sys.stderr)
+        with capture:
+            print(f"submitted {len(capture.query_paths)} queries, recording", file=sys.stderr)
             try:
                 if args.duration is None:
                     while True:
@@ -102,8 +143,8 @@ def main() -> int:
         print(f"error: {error}", file=sys.stderr)
         ended_by = f"error: {error}"
 
-    counts = sink_line_counts(run_dir)
-    errors = repl_errors(repl_log)
+    counts = capture.line_counts()
+    errors = capture.errors()
     write_manifest(
         run_dir,
         EXPERIMENT,
@@ -113,7 +154,7 @@ def main() -> int:
             "broker": setting("FACTORY_BROKER_URI"),
             "seconds": round(time.time() - started, 1),
             "ended_by": ended_by,
-            "queries": [path.name for path in query_paths],
+            "queries": [path.name for path in capture.query_paths],
             "repl_errors": errors,
             "sink_line_counts": counts,
         },
