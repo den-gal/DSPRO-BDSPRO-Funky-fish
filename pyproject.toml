@@ -13,10 +13,35 @@ requires-python = ">=3.14"
 dependencies = [
     "paho-mqtt (>=2.2.0,<3.0.0)",
     "ruff",
-    "mypy"
+    "mypy",
+    "pillow>=13.0.0",
+    "anthropic>=2.14.0",
+    "python-dotenv>=1.2.4",
 ]
 
 
+# Installed in editable mode by `uv sync`, so camera_control, harness, nes
+# and settings import from anywhere (notebooks in analysis/, tests), not
+# only from the repo root. factory_twin is left out: its modules import
+# each other by bare name and only work from inside that directory.
+[tool.poetry]
+package-mode = false
+
+[tool.uv]
+package = true
+
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["settings"]
+
+[tool.setuptools.packages.find]
+include = ["camera_control*", "harness*", "nes*"]
+
+# The repo root has an __init__.py, which would otherwise make mypy name the
+# modules bdspro.camera_control.* instead of camera_control.*.
+[tool.mypy]
+explicit_package_bases = true
+mypy_path = "."
