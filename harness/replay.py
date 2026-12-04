@@ -124,7 +124,9 @@ UNTIMED_FILES: frozenset[str] = frozenset({"factory_nfc_ds"})
 
 # Recorded commands (o/ptu, f/o/order). Replaying them would not reproduce
 # what the factory sent, it would issue the commands again.
-COMMAND_FILES: frozenset[str] = frozenset({"factory_ptu_cmd", "factory_order_cmd"})
+COMMAND_FILES: frozenset[str] = frozenset(
+    {"factory_ptu_cmd", "factory_order_cmd", "factory_state_ack", "factory_nfc_ds_cmd"}
+)
 
 # The factory stamps some messages with placeholder dates (1601 during a
 # failure, 1990 while waiting for an order). Anything before this is one.

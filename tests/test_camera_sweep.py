@@ -1,7 +1,11 @@
 import pytest
 
 from camera_control.ptu_position import named_position
-from harness.experiments.order_run.camera_sweep import SWEEP_DWELL_S, SWEEP_WAYPOINTS, CameraSweep
+from harness.experiments.order_run.camera_sweep import (
+    SWEEP_DWELL_S,
+    SWEEP_WAYPOINTS,
+    CameraSweep,
+)
 from harness.experiments.order_run.run_order import POSITION_FEED_LAG_S
 
 
