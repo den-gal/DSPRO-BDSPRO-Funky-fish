@@ -5,7 +5,7 @@
   inputs.nebulastream.url = "github:nebulastream/nebulastream/be6e6cf0bc1da8a5112e4f27b6ab49808883a702";
 
   outputs =
-    { nebulastream, ... }:
+    { self, nebulastream, ... }:
     let
       systems = [
         "x86_64-linux"
@@ -60,6 +60,34 @@
               runHook postInstall
             '';
           });
+        }
+      );
+
+      devShells = forEachSystem (
+        system:
+        let
+          pkgs = nebulastream.inputs.nixpkgs.legacyPackages.${system};
+          nes = self.packages.${system}.default;
+        in
+        {
+          # No compiler on purpose: the Python environment is uv's, the shell only supplies the tools.
+          default = pkgs.mkShellNoCC {
+            packages = [
+              pkgs.uv
+              pkgs.just
+              nes
+            ];
+            # settings.py lets the process environment win over .env, so inside the shell the
+            # binaries always belong to the pinned commit.
+            NES_REPL_PATH = "${nes}/bin/nes-repl";
+            NES_SINGLE_NODE_WORKER_PATH = "${nes}/bin/nes-single-node-worker";
+            # Sync only when the environment is missing: a plain sync on every entry
+            # would remove optional groups (analysis) somebody installed on purpose.
+            shellHook = ''
+              [ -d .venv ] || uv sync
+              source .venv/bin/activate
+            '';
+          };
         }
       );
     };
