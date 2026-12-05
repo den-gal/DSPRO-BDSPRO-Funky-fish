@@ -6,7 +6,8 @@ holds the experiments that use that machinery.
 | Path | Role |
 |---|---|
 | `capture.py` | Record all factory MQTT topics to JSONL, without NES |
-| `replay.py` | Replay a CSV dataset folder onto an MQTT broker in the live factory format, in real time or faster |
+| `nes_capture.py` | Record the same topics through NES into a dated run directory (see `nes/README.md`) |
+| `replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
 | `log_to_csv.py` | Convert a raw `mosquitto_sub` recording into `factory_*.csv` in the format of the given datasets |
 | `runs.py` | Where a run writes its output; the `run.json` manifest |
 | `frame_labels.py` | Label camera frames with Claude Haiku (shared by experiments) |
@@ -15,9 +16,8 @@ holds the experiments that use that machinery.
 One rule: code under `experiments/` may import the machinery beside it, never
 the other way round.
 
-Planned here, not written yet: replay of the JSONL captures and their camera
-frames (`replay.py` reads the CSV sets only), a data generator that
-fabricates streams instead of replaying them, and the dummy camera on MQTT.
+Planned here, not written yet: a data generator that fabricates streams
+instead of replaying them, and the dummy camera on MQTT.
 
 Everything runs from the repo root as a module, for example
 `uv run python -m harness.capture OUT_DIR`.
@@ -29,7 +29,14 @@ uv run python -m harness.replay datasets/given/TwoOrdersComplete --speed 10
 uv run python -m harness.log_to_csv recording.log --template datasets/given/TwoOrdersComplete --out <dataset folder>
 ```
 
-- `replay`: `--only factory_stock` replays a single file, `--dry-run` prints
+- `replay` reads every set under `datasets/`. Messages keep their recorded
+  timestamps and are sent at their original offsets from the first one.
+  Not replayed: `f/i/nfc/ds` (no timestamp), recorded commands (`o/ptu`,
+  `f/o/order`), and files in which every message carries a placeholder date.
+  The NES-captured JSONL sets only contain the fields their capture query
+  kept (for example no `rt`, `rh`, `gr` on `i/bme680`), so a consumer that
+  requires the full factory payload will not accept them.
+- `replay` options: `--only factory_stock` replays a single file, `--dry-run` prints
   instead of publishing. The broker is `FACTORY_BROKER_URI` from `.env`
   unless `--host` / `--port` are given, and the real factory broker is
   refused: replayed messages would be indistinguishable from live ones.

@@ -11,6 +11,8 @@
 -- time "1601-01-01T00:00:00.000Z". CASTTOUNIXTS cannot convert times before 1970 and the whole query failed,
 -- so every query drops messages with that placeholder time before converting "ts".
 
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
+
 CREATE LOGICAL SOURCE STOCK(
     "ts" VARSIZED NOT NULL,
     "stockItems/0/location" VARSIZED,
@@ -33,10 +35,11 @@ CREATE LOGICAL SOURCE STOCK(
     "stockItems/8/workpiece/type" VARSIZED
 );
 CREATE PHYSICAL SOURCE FOR STOCK TYPE MQTT SET(
-    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
-    'f/i/stock' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'f/i/stock' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -62,10 +65,11 @@ CREATE SINK TWIN_STOCK(
     "slot8_location" VARSIZED,
     "slot8_type" VARSIZED
 ) TYPE MQTT SET(
-    '${TWIN_BROKER_URI}' AS "SINK"."SERVER_URI",
-    'twin/stock' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${TWIN_BROKER_URI}' AS "MQTT_SINK"."SERVER_URI",
+    'twin/stock' AS "MQTT_SINK"."TOPIC",
+    1 AS "MQTT_SINK"."QOS",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT "ts",

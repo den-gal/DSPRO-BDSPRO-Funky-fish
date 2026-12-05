@@ -55,9 +55,9 @@ Camera frames are the `data` field of `factory_cam.jsonl` or `poses.jsonl`: a
 
     uv run python -m camera_control.cam_frame datasets/recorded/order_white_20261130/factory_cam.jsonl OUT_DIR
 
-Only the CSV sets can be replayed onto a broker today
-(`uv run python -m harness.replay datasets/given/Idle`). The JSONL sets have
-no replayer yet.
+Every set can be replayed onto a broker
+(`uv run python -m harness.replay datasets/given/Idle --host localhost`);
+limits are listed in `harness/README.md`.
 
 ## Open points
 

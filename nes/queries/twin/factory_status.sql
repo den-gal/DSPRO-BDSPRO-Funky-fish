@@ -12,6 +12,8 @@
 -- time "1601-01-01T00:00:00.000Z". CASTTOUNIXTS cannot convert times before 1970 and the whole query failed,
 -- so every query drops messages with that placeholder time before converting "ts".
 
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
+
 CREATE LOGICAL SOURCE STATION_STATE(
     "ts" VARSIZED NOT NULL,
     "station" VARSIZED NOT NULL,
@@ -21,10 +23,11 @@ CREATE LOGICAL SOURCE STATION_STATE(
     "target" VARSIZED
 );
 CREATE PHYSICAL SOURCE FOR STATION_STATE TYPE MQTT SET(
-    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
-    'f/i/state/+' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'f/i/state/+' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -36,10 +39,11 @@ CREATE SINK TWIN_STATIONS(
     "active" BOOLEAN NOT NULL,
     "target" VARSIZED
 ) TYPE MQTT SET(
-    '${TWIN_BROKER_URI}' AS "SINK"."SERVER_URI",
-    'twin/stations' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${TWIN_BROKER_URI}' AS "MQTT_SINK"."SERVER_URI",
+    'twin/stations' AS "MQTT_SINK"."TOPIC",
+    1 AS "MQTT_SINK"."QOS",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "station", "code", "active", "target"
@@ -57,10 +61,11 @@ CREATE LOGICAL SOURCE ORDERS(
     "type" VARSIZED
 );
 CREATE PHYSICAL SOURCE FOR ORDERS TYPE MQTT SET(
-    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
-    'f/i/order' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'f/i/order' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -70,10 +75,11 @@ CREATE SINK TWIN_ORDER(
     "state" VARSIZED NOT NULL,
     "type" VARSIZED
 ) TYPE MQTT SET(
-    '${TWIN_BROKER_URI}' AS "SINK"."SERVER_URI",
-    'twin/order' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${TWIN_BROKER_URI}' AS "MQTT_SINK"."SERVER_URI",
+    'twin/order' AS "MQTT_SINK"."TOPIC",
+    1 AS "MQTT_SINK"."QOS",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "state", "type"

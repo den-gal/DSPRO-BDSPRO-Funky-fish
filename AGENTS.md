@@ -16,9 +16,9 @@ camera_control/   pan-tilt camera over MQTT, frame decoding, dummy camera
 datasets/         given/, recorded/, camera/; index in datasets/README.md
 docs/             findings about the factory; diagrams in docs/diagrams/
 factory_twin/     digital twin model of the factory units
-harness/          capture, replay, log_to_csv, run directories
+harness/          capture (Python and NES), replay, log_to_csv, run directories
   experiments/    one directory per question; may import harness, never the reverse
-nes/              render.py and queries/{twin,analytics,capture,dev}
+nes/              render.py, worker.py (wraps the NES binaries), queries/{twin,analytics,capture,dev}
 runs/             local run output; only run.json is tracked
 settings.py       reads .env (broker and NES addresses); no defaults
 ```
