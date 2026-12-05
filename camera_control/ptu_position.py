@@ -1,0 +1,98 @@
+from dataclasses import dataclass
+
+# Measured on the real unit: relative moves of 2, 5, 10 and 25 degrees changed
+# the pan and tilt values reported on i/ptu/pos by about this much per degree.
+PTU_UNITS_PER_DEGREE = 0.0112
+
+# Where the limit commands (start_pan, end_pan, start_tilt, end_tilt) settle,
+# as the mean of 5 to 7 runs each. Individual runs scatter by about +/-0.003
+# units (0.3 degrees), so these are not exact to the last digit.
+PAN_MIN_UNITS = -0.9945
+PAN_MAX_UNITS = 0.9965
+TILT_MIN_UNITS = -0.9940
+TILT_MAX_UNITS = 0.9897
+
+
+def units_to_degrees(units: float) -> float:
+    """Convert a raw pan or tilt value from i/ptu/pos into degrees."""
+    return units / PTU_UNITS_PER_DEGREE
+
+
+def degrees_to_units(degrees: float) -> float:
+    """Convert degrees into the raw pan or tilt value used on i/ptu/pos."""
+    return degrees * PTU_UNITS_PER_DEGREE
+
+
+PAN_MIN_DEG = units_to_degrees(PAN_MIN_UNITS)
+PAN_MAX_DEG = units_to_degrees(PAN_MAX_UNITS)
+TILT_MIN_DEG = units_to_degrees(TILT_MIN_UNITS)
+TILT_MAX_DEG = units_to_degrees(TILT_MAX_UNITS)
+
+
+@dataclass(frozen=True)
+class PtuPosition:
+    """Absolute camera pose in degrees.
+
+    Pan grows to the right and tilt grows upwards; (0, 0) is the middle of
+    both axes, which is not the home pose.
+    """
+
+    pan_deg: float
+    tilt_deg: float
+
+    @classmethod
+    def from_units(cls, pan: float, tilt: float) -> PtuPosition:
+        return cls(units_to_degrees(pan), units_to_degrees(tilt))
+
+    def is_reachable(self) -> bool:
+        return (
+            PAN_MIN_DEG <= self.pan_deg <= PAN_MAX_DEG
+            and TILT_MIN_DEG <= self.tilt_deg <= TILT_MAX_DEG
+        )
+
+    def to_units(self) -> tuple[float, float]:
+        return degrees_to_units(self.pan_deg), degrees_to_units(self.tilt_deg)
+
+
+def relative_moves_between(
+    current: PtuPosition, target: PtuPosition
+) -> list[tuple[str, int]]:
+    """Return the (cmd, degree) relative moves that take current to target.
+
+    The unit has no absolute move and only accepts whole degrees, so the
+    result lands within half a degree of target on each axis.
+    """
+    moves: list[tuple[str, int]] = []
+    pan_delta = round(target.pan_deg - current.pan_deg)
+    tilt_delta = round(target.tilt_deg - current.tilt_deg)
+    if pan_delta:
+        moves.append(("relmove_right" if pan_delta > 0 else "relmove_left", abs(pan_delta)))
+    if tilt_delta:
+        moves.append(("relmove_up" if tilt_delta > 0 else "relmove_down", abs(tilt_delta)))
+    return moves
+
+
+# Add a pose here to make it reachable by name.
+NAMED_POSITIONS: dict[str, PtuPosition] = {
+    # Where the real unit settles after the "home" command.
+    "home": PtuPosition(pan_deg=9.0, tilt_deg=-6.0),
+    # Station ids as in f/i/state/<id>. Picked by eye from the sweep frames
+    # in datasets/camera/poses. hbw and vgr were confirmed by the recorded
+    # order run (datasets/recorded/order_white_20261130); mpo and sld are
+    # probable; dsi and dso are guesses, since the camera sits on that
+    # station.
+    "vgr": PtuPosition(pan_deg=15.0, tilt_deg=-20.0),
+    "hbw": PtuPosition(pan_deg=80.0, tilt_deg=-20.0),
+    "mpo": PtuPosition(pan_deg=-50.0, tilt_deg=-25.0),
+    "sld": PtuPosition(pan_deg=-10.0, tilt_deg=-20.0),
+    "dsi": PtuPosition(pan_deg=60.0, tilt_deg=-30.0),
+    "dso": PtuPosition(pan_deg=60.0, tilt_deg=-30.0),
+}
+
+
+def named_position(name: str) -> PtuPosition:
+    if name not in NAMED_POSITIONS:
+        raise ValueError(
+            f"unknown position: {name!r}, expected one of {sorted(NAMED_POSITIONS)}"
+        )
+    return NAMED_POSITIONS[name]

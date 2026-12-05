@@ -1,0 +1,34 @@
+-- Pan/tilt position of the camera mount.
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
+
+CREATE LOGICAL SOURCE PTU_POS(
+    "ts" VARSIZED NOT NULL,
+    "pan" FLOAT64 NOT NULL,
+    "tilt" FLOAT64 NOT NULL
+);
+
+CREATE PHYSICAL SOURCE FOR PTU_POS TYPE MQTT SET(
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
+    'i/ptu/pos' AS "SOURCE"."TOPIC",
+    2 AS "SOURCE"."QOS",
+    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    'JSON' AS "INPUT_FORMATTER"."TYPE"
+);
+
+CREATE SINK PTU_POS_SINK(
+    "ts" VARSIZED NOT NULL,
+    "pan" FLOAT64 NOT NULL,
+    "tilt" FLOAT64 NOT NULL
+) TYPE File SET(
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${NES_SINK_DIR}/factory_ptu_pos.jsonl' AS "SINK"."FILE_PATH",
+    'JSON' AS "SINK"."OUTPUT_FORMAT"
+);
+
+SELECT
+    "ts",
+    "pan",
+    "tilt"
+FROM PTU_POS
+INTO PTU_POS_SINK;

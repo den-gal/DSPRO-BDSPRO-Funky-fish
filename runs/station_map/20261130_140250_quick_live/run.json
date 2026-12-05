@@ -1,0 +1,19 @@
+{
+  "experiment": "station_map",
+  "target": "live",
+  "commit": null,
+  "label": "quick",
+  "grid": {
+    "pan_min": -80,
+    "pan_max": 80,
+    "pan_step": 20,
+    "tilt_min": -15,
+    "tilt_max": 0,
+    "tilt_step": 15
+  },
+  "poses_planned": 18,
+  "ended_local": "20261130_140250",
+  "end_reason": "completed",
+  "promoted_to": "datasets/camera/poses (source quick_sweep)",
+  "note": "manifest written after the fact; start time was not recorded; code was uncommitted working-tree state at the time"
+}

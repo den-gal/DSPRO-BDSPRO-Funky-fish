@@ -1,0 +1,31 @@
+-- Camera frames. "data" is a data URI holding a base64 encoded JPEG (data:image/jpeg;base64,...).
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
+
+CREATE LOGICAL SOURCE CAM(
+    "ts" VARSIZED NOT NULL,
+    "data" VARSIZED NOT NULL
+);
+
+CREATE PHYSICAL SOURCE FOR CAM TYPE MQTT SET(
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "SOURCE"."SERVER_URI",
+    'i/cam' AS "SOURCE"."TOPIC",
+    2 AS "SOURCE"."QOS",
+    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    'JSON' AS "INPUT_FORMATTER"."TYPE"
+);
+
+CREATE SINK CAM_SINK(
+    "ts" VARSIZED NOT NULL,
+    "data" VARSIZED NOT NULL
+) TYPE File SET(
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${NES_SINK_DIR}/factory_cam.jsonl' AS "SINK"."FILE_PATH",
+    'JSON' AS "SINK"."OUTPUT_FORMAT"
+);
+
+SELECT
+    "ts",
+    "data"
+FROM CAM
+INTO CAM_SINK;
