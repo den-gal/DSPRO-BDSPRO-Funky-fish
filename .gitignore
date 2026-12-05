@@ -224,3 +224,7 @@ __marimo__/
 
 # WP1: large factory recording shared outside git (camera frames)
 fisher_sink/
+
+# Nix build links at the repo root
+/result
+/result-*
