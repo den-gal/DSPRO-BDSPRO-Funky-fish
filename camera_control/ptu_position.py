@@ -78,15 +78,20 @@ NAMED_POSITIONS: dict[str, PtuPosition] = {
     "home": PtuPosition(pan_deg=9.0, tilt_deg=-6.0),
     # Station ids as in f/i/state/<id>. Picked by eye from the sweep frames
     # in datasets/camera/poses. hbw and vgr were confirmed by the recorded
-    # order run (datasets/recorded/order_white_20261130); mpo and sld are
-    # probable; dsi and dso are guesses, since the camera sits on that
-    # station.
+    # order run (datasets/recorded/order_white_20261130). mpo and sld were
+    # retuned after the white order of 2026-12-04: at pan -50 the oven pose
+    # showed mostly the room, and the conveyor sat at the lower edge of the
+    # sld pose. mpo now holds oven, saw and the start of the conveyor.
+    # dsi and dso share one pose. It is centred on where the white piece
+    # stood at the input in the delivery of 2026-12-04 (seen at the upper
+    # left of a frame taken at pan 35, tilt -40). Confirmed for the input
+    # only; the earlier pan 60, tilt -30 never showed a piece.
     "vgr": PtuPosition(pan_deg=15.0, tilt_deg=-20.0),
     "hbw": PtuPosition(pan_deg=80.0, tilt_deg=-20.0),
-    "mpo": PtuPosition(pan_deg=-50.0, tilt_deg=-25.0),
-    "sld": PtuPosition(pan_deg=-10.0, tilt_deg=-20.0),
-    "dsi": PtuPosition(pan_deg=60.0, tilt_deg=-30.0),
-    "dso": PtuPosition(pan_deg=60.0, tilt_deg=-30.0),
+    "mpo": PtuPosition(pan_deg=-30.0, tilt_deg=-30.0),
+    "sld": PtuPosition(pan_deg=-10.0, tilt_deg=-29.0),
+    "dsi": PtuPosition(pan_deg=25.0, tilt_deg=-27.0),
+    "dso": PtuPosition(pan_deg=25.0, tilt_deg=-27.0),
 }
 
 

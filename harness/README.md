@@ -100,6 +100,50 @@ plate (see `datasets/camera/poses/`), so the default grid skips it.
 
 ## experiments/order_run
 
+What does a full order, or a raw material delivery, look like on MQTT and on
+camera?
+
+```bash
+uv run python -m harness.experiments.order_run.run_order WHITE
+uv run python -m harness.experiments.order_run.run_order delivery
+uv run python -m harness.experiments.order_run.classify runs/order_run/<run>
+uv run python -m harness.experiments.order_run.compare runs/order_run/<run>
+```
+
+- `run_order` (factory) records one scenario per call: `WHITE`, `RED`,
+  `BLUE` or `delivery`. It starts the recorders, aborts if NES rejected a
+  query or no raw workpiece of that colour is in stock, waits for Enter,
+  sends the camera home, places **one** order on `f/o/order` like the
+  dashboard button does, and stops once no station has been active for 20 s
+  (or after `--max-minutes`). For `delivery` it orders nothing: insert the
+  raw material after pressing Enter. The camera goes home at the end, except
+  after Ctrl-C or an abort.
+  - `--camera track` (default): keep the workpiece in view. Starts at the
+    rack, then moves to each station as it turns active (`piece_tracker.py`),
+    and is at the output before the gripper arrives.
+  - `--camera sweep`: step through `SWEEP_WAYPOINTS` in
+    `camera_sweep.py` (mpo, sld, vgr, dso, hbw and back), 12 s per pose,
+    independent of what the factory does.
+  - `--camera follow`: the older variant of track; stays home until the
+    first station turns active.
+  - `--camera fixed:<name>`: stay on one named position.
+  - `--recorder both` (default): NES sink files (`factory_*.jsonl`, with
+    header line) in the run directory, raw payloads from `harness.capture`
+    in `raw/`. `nes` or `python` record with one of them only.
+  - `--dry-run`: everything except the order and the camera commands.
+  - `run.json` has why the run ended, every camera move (`camera_moves`:
+    time, target pose, pose it started from), NES errors and line counts.
+- `classify` (offline, untested) adds `labels.jsonl`: the stations Haiku sees
+  per pose, the primary one and how well it is centred.
+- `build_map` (offline, untested) writes `station_map.json`, `stations.png`
+  and `sweep.png`, and prints entries for `NAMED_POSITIONS` in
+  `camera_control/ptu_position.py`.
+
+Tilt below about -45 degrees only shows the camera's own mount and the base
+plate (see `datasets/camera/poses/`), so the default grid skips it.
+
+## experiments/order_run
+
 What does a full order look like on MQTT and on camera?
 
 ```bash

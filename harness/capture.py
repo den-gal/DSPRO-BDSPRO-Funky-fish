@@ -4,9 +4,9 @@ Run from the repo root:
 
     uv run python -m harness.capture OUT_DIR [--duration S] [--no-cam]
 
-Writes one file per topic, named like the NES sinks in
+Writes one file per known topic, named like the NES sinks in
 datasets/recorded/idle_long_20261026, plus all_topics.jsonl with every
-message in arrival order.
+message on the broker in arrival order, known topic or not.
 
 Differences from the NES sinks, on purpose:
 - no schema header line;
@@ -45,14 +45,32 @@ FILE_BY_SUBSCRIPTION = {
     # Commands, so a recording shows what was asked of the factory and when.
     "o/ptu": "factory_ptu_cmd.jsonl",
     "f/o/order": "factory_order_cmd.jsonl",
+    "f/o/state/ack": "factory_state_ack.jsonl",
+    "fl/o/nfc/ds": "factory_nfc_ds_cmd.jsonl",
 }
 ALL_TOPICS_FILE = "all_topics.jsonl"
+
+# Everything, so topics nobody listed (other teams' topics, new firmware)
+# still end up in all_topics.jsonl.
+EVERY_TOPIC = "#"
 
 MessageListener = Callable[[str, Any], None]
 
 
+def files_for_topic(topic: str) -> list[str]:
+    """The per-topic files a message on topic is written to."""
+    return [
+        file_name
+        for subscription, file_name in FILE_BY_SUBSCRIPTION.items()
+        if mqtt.topic_matches_sub(subscription, topic)
+    ]
+
+
 class MqttCapture:
-    """Writes every message on the factory topics to out_dir until stopped.
+    """Writes every message on the broker to out_dir until stopped.
+
+    message_counts is keyed by topic. With out_dir None nothing is written:
+    the capture only counts and calls the listener.
 
     listener, if given, is called with (topic, decoded payload) for every
     message, on the MQTT network thread: keep it quick and do not publish
@@ -61,40 +79,44 @@ class MqttCapture:
 
     def __init__(
         self,
-        out_dir: Path,
+        out_dir: Path | None,
         include_cam: bool = True,
         listener: MessageListener | None = None,
     ) -> None:
         self.out_dir = out_dir
         self.listener = listener
         self.message_counts: Counter[str] = Counter()
-        self.subscriptions = [
-            subscription
-            for subscription in FILE_BY_SUBSCRIPTION
-            if include_cam or subscription != CAM_TOPIC
-        ]
+        self.include_cam = include_cam
         self.files: dict[str, IO[str]] = {}
         self.all_topics: IO[str] | None = None
         self.client = mqtt.Client(CallbackAPIVersion.VERSION2)
         self.client.on_connect = self.on_connect
         self.client.on_message = self.on_message
 
-    def start(self) -> None:
+    def open_files(self) -> None:
+        if self.out_dir is None:
+            return
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        for subscription in self.subscriptions:
-            path = self.out_dir / FILE_BY_SUBSCRIPTION[subscription]
-            self.files[subscription] = path.open("a")
+        for subscription, file_name in FILE_BY_SUBSCRIPTION.items():
+            if self.include_cam or subscription != CAM_TOPIC:
+                self.files[file_name] = (self.out_dir / file_name).open("a")
         self.all_topics = (self.out_dir / ALL_TOPICS_FILE).open("a")
+
+    def close_files(self) -> None:
+        for file in self.files.values():
+            file.close()
+        if self.all_topics is not None:
+            self.all_topics.close()
+
+    def start(self) -> None:
+        self.open_files()
         self.client.connect(*factory_broker())
         self.client.loop_start()
 
     def stop(self) -> None:
         self.client.loop_stop()
         self.client.disconnect()
-        for file in self.files.values():
-            file.close()
-        if self.all_topics is not None:
-            self.all_topics.close()
+        self.close_files()
 
     def on_connect(
         self,
@@ -104,22 +126,23 @@ class MqttCapture:
         reason_code: Any,
         properties: Any,
     ) -> None:
-        # Subscribing here renews the subscriptions after a reconnect.
-        for subscription in self.subscriptions:
-            client.subscribe(subscription)
+        # Subscribing here renews the subscription after a reconnect.
+        client.subscribe(EVERY_TOPIC)
 
     def on_message(self, client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
+        if msg.topic == CAM_TOPIC and not self.include_cam:
+            return
         text = msg.payload.decode("utf-8", errors="replace")
         try:
             payload: Any = json.loads(text)
         except json.JSONDecodeError:
             payload = text
 
-        for subscription, file in self.files.items():
-            if mqtt.topic_matches_sub(subscription, msg.topic):
-                file.write(json.dumps(payload, separators=(",", ":")) + "\n")
-                file.flush()
-                self.message_counts[subscription] += 1
+        self.message_counts[msg.topic] += 1
+        for file_name in files_for_topic(msg.topic) if self.files else ():
+            file = self.files[file_name]
+            file.write(json.dumps(payload, separators=(",", ":")) + "\n")
+            file.flush()
 
         logged_payload = payload
         if msg.topic == CAM_TOPIC and isinstance(payload, dict):
@@ -153,8 +176,8 @@ def main() -> None:
         pass
     finally:
         capture.stop()
-    for subscription, count in sorted(capture.message_counts.items()):
-        print(f"{count:>7}  {subscription}")
+    for topic, count in sorted(capture.message_counts.items()):
+        print(f"{count:>7}  {topic}")
 
 
 if __name__ == "__main__":
