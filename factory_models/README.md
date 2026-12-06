@@ -1,0 +1,56 @@
+# factory_models
+
+3D models of the factory. 
+
+`docs/camera/model.md` has the full list of references and what we know
+about each source.
+
+## Structure
+
+```
+factory_models/
+  factory_24v/                  built here   our 24 V factory
+  camera_station/               built here   the camera station with pan and tilt joints
+  imt_atlantique/               download     9 V factory, glTF, named station nodes
+  smart_factory_digital_twin/   download     factory as glTF, most detail
+  modular_gui/                  download     9 V factory, FBX
+  sintef_sindit/                download     four single stations, STEP
+  aws_lowpoly/                  download     simple factory made by hand
+```
+
+## Models built here
+
+Both come from `imt_atlantique/` and can be made again at any time. Blender
+is not in the dev shell; `nix shell nixpkgs#blender -c blender ...` runs it.
+
+| File | Made by | What it is |
+|---|---|---|
+| `factory_24v/factory_24v.glb` | `blender -b -P assets/factory_24v/build.py` | Our factory (Art. 560840). Stations HBW, VGR, DPS, MPO, SLD, SSC, ENV from the 9 V CAD; BASE, PLC, IOT_GATEWAY, ADAPTER_BOARDS drawn as boxes from our photos; TXT from the CAD. Every node has a `source` property. |
+| `camera_station/camera_station.glb` | `blender -b -P assets/camera_station/from_cad.py -- --source factory_models/imt_atlantique/training_factory_industry_simplified.glb` | The camera station alone, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this file. `factory_24v/` needs it. |
+
+## Downloads
+
+| Folder | File | Source | Notes |
+|---|---|---|---|
+| `imt_atlantique/` | `training_factory_industry_simplified.glb` | https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`) | 9 V factory with TXT controllers. Every station and part is a named node (`HBW`, `MPO`, `MPOSensorUnit`, ...). The only download the code reads. |
+| `smart_factory_digital_twin/` | `training_factory_official.gltf`, `training_factory_official.bin` | https://github.com/jonathangu0/Smart-Factory-Digital-Twin | 4.7 million triangles. The repository speaks of the 24 V factory, but the geometry shows the layout without PLC. The file requires the extension `NV_materials_mdl`, so Blender imports it only after `extensionsRequired` is removed, and then without colours. `docs/STATIONS.md` in the repository describes the moving axes. |
+| `modular_gui/` | `Gesamtmodell_5_18_09.fbx` | https://github.com/TomasSedlacek99/Modular_GUI | Whole 9 V factory. Comes into Blender lying on its side. |
+| `sintef_sindit/` | `hbw.step`, `mpo.step`, `sld.step`, `vgr.step` | https://github.com/SINTEF-9012/SINDIT (folder `learning_factory_instance/binaries_import/`) | Single stations, no input station and no camera station. A note in that folder says fischertechnik has the copyright. Blender cannot read STEP; FreeCAD can. |
+| `aws_lowpoly/` | `factory_modell_elements_named.glb` | https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS | Made by hand, not from CAD. Blocks only. |
+
+## Not downloaded
+
+- No CAD of the 24 V factory is public. fischertechnik gives it on request
+  and under a non-disclosure agreement:
+  https://apps.fischer.de/ecom/fischertechnik/ePaper/Industry-Solution-Guide-2025-EN/
+  and
+  https://riunet.upv.es/server/api/core/bitstreams/97a2b9bf-96c8-450c-ab24-b0223b38cc93/content
+- Hand-made FreeCAD models of 24 V parts (encoder motor 144643, mini motor,
+  switch, valve, compressor, an adapter board), shapes simplified:
+  https://github.com/soham10i/stf-hw
+- Siemens CAD of the PLC (ET 200SP, CPU 1512SP F-1 PN): CAx Download Manager,
+  free account needed: https://support.industry.siemens.com/My/ww/en/CAxOnline
+- List of the PLC modules of our factory:
+  https://fiproductmedia.azureedge.net/media/Marketing%20Materials/Operating%20instructions/BA_BAUGRUPPEN_SIEMENS_S7_1500_LERNFABRIK_4_0_24V_EN.pdf
+- Vacuum gripper as STL and Blender files, 9 V parts:
+  https://gitlab.com/YBachmann/digitaler-zwilling-eines-fischertechnik-roboters
