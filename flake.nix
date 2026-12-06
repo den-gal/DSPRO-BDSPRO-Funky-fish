@@ -31,6 +31,11 @@
             };
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.rustPlatform.cargoSetupHook ];
 
+            # DECODE_JPEG, our function plugin, turns a camera frame into the pixels a model reads.
+            # It lives here as a patch because upstream has no image decoding.
+            patches = (old.patches or [ ]) ++ [ ./nes/patches/decode-jpeg-function.patch ];
+            buildInputs = old.buildInputs ++ [ pkgs.libjpeg ];
+
             # CMake generates a standalone cargo workspace per executable. It copies the root Cargo.lock
             # but not the root [patch.crates-io], so cargo asks crates.io for the crates that the lock
             # and the vendored set only know as git forks. Carry the section over.
@@ -68,6 +73,27 @@
         let
           pkgs = nebulastream.inputs.nixpkgs.legacyPackages.${system};
           nes = self.packages.${system}.default;
+          # The page of factory_io.camera.viewer imports three.js from here, so it also works
+          # on the factory network, which has no Internet.
+          threeJs = pkgs.fetchzip {
+            url = "https://registry.npmjs.org/three/-/three-0.170.0.tgz";
+            hash = "sha256-m7NO2HuRKEA+XRi10SLYCRCZ9jgpI4PRY14EomAV/vc=";
+          };
+          # The model of nes/queries/dev/cam_classify.sql, at a fixed revision.
+          # The big files are in Git LFS, hence fetchLFS.
+          camModel = pkgs.fetchgit {
+            name = "mobilenet-v3-small";
+            url = "https://huggingface.co/Dimitre/mobilenet_v3_small";
+            rev = "e8d5673c1ba9c9efced1284827e582e51c0caec0";
+            fetchLFS = true;
+            hash = "sha256-oFPlrs1Km/AGvyJUAmTsYOFQMVrcxM3gdq+I2xqInOQ=";
+          };
+          # NES calls a bare "ovc" to convert a model. It must be the converter of the OpenVINO
+          # version NES links, and that version has no wheel for the Python of this project,
+          # so uv runs it with a Python of its own. The first call downloads it.
+          ovc = pkgs.writeShellScriptBin "ovc" ''
+            exec ${pkgs.uv}/bin/uv tool run --python 3.12 --from openvino==2025.3.0 ovc "$@"
+          '';
         in
         {
           # No compiler on purpose: the Python environment is uv's, the shell only supplies the tools.
@@ -75,12 +101,23 @@
             packages = [
               pkgs.uv
               pkgs.just
+              # factory_models/ is in Git LFS (.gitattributes); `just fetch-models` fetches it.
+              pkgs.git-lfs
+              # The simulation at home: factory_io.sim.mock_broker runs mosquitto, mqttui shows what is on it.
+              pkgs.mosquitto
+              pkgs.mqttui
               nes
+              ovc
             ];
             # settings.py lets the process environment win over .env, so inside the shell the
             # binaries always belong to the pinned commit.
             NES_REPL_PATH = "${nes}/bin/nes-repl";
             NES_SINGLE_NODE_WORKER_PATH = "${nes}/bin/nes-single-node-worker";
+            THREE_JS_DIR = "${threeJs}";
+            CAM_MODEL_PATH = "${camModel}";
+            # Naming the build inputs here makes the direnv profile a GC root for them. Without it
+            # nix-collect-garbage keeps one protobuf output and the next NES build fails (NixOS/nix#16485).
+            NES_BUILD_INPUTS = "${nes.inputDerivation}";
             # Sync only when the environment is missing: a plain sync on every entry
             # would remove optional groups (analysis) somebody installed on purpose.
             shellHook = ''

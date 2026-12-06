@@ -3,7 +3,7 @@
 NebulaStream (NES) queries that read the factory's MQTT topics.
 
 ```
-factory or harness.replay --MQTT--> NES --MQTT--> twin/...                (queries/twin, analytics)
+factory or factory_io.sim.replay --MQTT--> NES --MQTT--> twin/...                (queries/twin, analytics)
 factory                   --MQTT--> NES --> runs/nes_capture/<run>/*.jsonl (queries/capture)
 ```
 
@@ -13,6 +13,7 @@ factory                   --MQTT--> NES --> runs/nes_capture/<run>/*.jsonl (quer
 | `queries/twin/` | The live queries one by one: `factory_status.sql`, `stock.sql`, `environment.sql` |
 | `queries/analytics/` | 1-minute windows: `environment_trends.sql`, `station_utilization.sql` |
 | `queries/capture/` | One projection query per factory topic, writing JSONL files |
+| `queries/camera_control/` | Queries that publish `o/ptu` commands and so move the camera: `follow_active_station.sql` |
 | `queries/dev/` | Earlier steps, debug and experiments, kept for reference |
 | `render.py` | Fills the `${...}` placeholders of a query |
 | `worker.py` | Python wrappers around `nes-single-node-worker` and `nes-repl` |
@@ -41,15 +42,17 @@ else is configured anywhere: the queries hold placeholders, not addresses.
 | Placeholder | Filled from |
 | --- | --- |
 | `${FACTORY_BROKER_URI}` | `.env`; every MQTT source |
-| `${TWIN_BROKER_URI}` | `.env`; every MQTT sink |
+| `${TWIN_BROKER_URI}` | `.env`; every MQTT sink of the twin and analytics queries |
+| `${CAMERA_CONTROL_BROKER_URI}` | `.env`; the `o/ptu` sinks of `queries/camera_control/`. On the factory address the camera moves |
 | `${NES_WORKER_GRPC}`, `${NES_WORKER_DATA}` | `.env`; the worker the query runs on |
 | `${NES_SINK_DIR}` | per run; directory for file sinks |
+| `${CAM_MODEL_PATH}` | dev shell, or `.env`; model of `queries/dev/cam_classify.sql` |
 
 ## Run
 
 ```bash
-uv run python -m harness.nes_capture --label idle --duration 60
-uv run python -m harness.nes_capture --label twin --queries nes/queries/twin_all.sql
+uv run python -m factory_io.record.nes_capture --label idle --duration 60
+uv run python -m factory_io.record.nes_capture --label twin --queries nes/queries/twin_all.sql
 ```
 
 This starts a worker, submits the queries (default: all of
@@ -67,6 +70,54 @@ Add `--sink-dir <existing directory>` for queries with a file sink. Submit
 all queries of a run through one `nes-repl` session and end that session
 before stopping the worker: with one call per query only the first query
 produced output, and killing the worker first loses buffered records.
+
+## Models on camera frames
+
+`queries/dev/cam_classify.sql` runs an image model on every frame of
+`i/cam` with the NES operator `MODEL_INFERENCE` and writes the model output
+to a file sink.
+
+NES itself cannot read a picture. `flake.nix` therefore builds NES with
+`patches/decode-jpeg-function.patch`, which adds one function:
+
+```sql
+DECODE_JPEG("data", 224, 224)
+```
+
+It takes the `data` field of `i/cam` as it is (data URI, bare base64 or raw
+JPEG bytes), resizes the picture to the given width and height (stretched,
+bilinear) and returns width * height * 3 float32 values in 0..1, rows first,
+RGB. A value that is no picture gives a black picture of the same size, not
+an error: the model operator copies the bytes without checking their number.
+A NES build without the patch rejects the query.
+
+What a model must look like: one float32 input of exactly that layout, one
+float32 output, and a file that OpenVINO's `ovc` can convert. Names given in
+`CREATE MODEL ... INPUT (...) OUTPUT (...)` are upper case inside NES, so
+refer to them without quotes.
+
+The dev shell brings both things the query needs besides NES:
+
+- `CAM_MODEL_PATH` points at MobileNetV3-small, fetched by `flake.nix` at a
+  fixed revision from Hugging Face. It is an ImageNet classifier and only
+  shows that the pipeline works. To try another model, set `CAM_MODEL_PATH`
+  in the environment of the command.
+- `ovc`, the OpenVINO model converter that NES calls when it reads
+  `CREATE MODEL`. It has to be the converter of the OpenVINO version NES
+  links (2025.3), which has no wheel for Python 3.14, so the `ovc` of the
+  shell is a wrapper that lets uv run it with a Python of its own. The first
+  call downloads it and needs Internet.
+
+```bash
+uv run python -m factory_io.record.nes_capture --label classify \
+    --queries nes/queries/dev/cam_classify.sql
+```
+
+`tests/test_cam_classify.py` runs recorded frames through the query; outside
+the dev shell it is skipped.
+
+To change the function: edit it in a nebulastream checkout at the pinned
+commit, then `git add -N nes-plugins && git diff > nes/patches/decode-jpeg-function.patch`.
 
 ## Twin output topics
 
@@ -101,7 +152,7 @@ before 1970.
   `twin/environment/bme680` and `twin/environment/ldr`. Not seen:
   `twin/order` (the idle factory published no `f/i/order` message) and all
   three `twin/analytics/*` topics (nothing within 170 s). The
-  `harness/experiments/twin_output` check has not been rerun.
+  `experiments/twin_output` check has not been rerun.
 - Counting colours inside NES (27 conditions in one expression) did not
   finish compiling in the Debug build; `twin/stock` therefore sends the
   slots and the twin counts.

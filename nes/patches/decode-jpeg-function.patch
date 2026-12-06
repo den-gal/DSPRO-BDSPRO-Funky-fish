@@ -1,0 +1,721 @@
+diff --git a/nes-plugins/CMakeLists.txt b/nes-plugins/CMakeLists.txt
+index dfac92e..764dbd1 100644
+--- a/nes-plugins/CMakeLists.txt
++++ b/nes-plugins/CMakeLists.txt
+@@ -27,6 +27,7 @@ add_plugin("InputFormatters/JSONInputFormatter")
+ add_plugin("OutputFormatters/JSONOutputFormatter")
+ add_plugin("Rules/RedundantUnionRemovalRule")
+ add_plugin("Functions/Conditional")
++add_plugin("Functions/DecodeJpeg")
+ add_plugin("OutputFormatters/JSONOutputFormatter/Serializers")
+ add_plugin("InputFormatters/JSONInputFormatter/Deserializers")
+ 
+diff --git a/nes-plugins/Functions/DecodeJpeg/CMakeLists.txt b/nes-plugins/Functions/DecodeJpeg/CMakeLists.txt
+new file mode 100644
+index 0000000..f4b2055
+--- /dev/null
++++ b/nes-plugins/Functions/DecodeJpeg/CMakeLists.txt
+@@ -0,0 +1,41 @@
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++
++#    https://www.apache.org/licenses/LICENSE-2.0
++
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++include(${PROJECT_SOURCE_DIR}/cmake/RuntimeRegistrationUtil.cmake)
++include(${PROJECT_SOURCE_DIR}/cmake/UnreflectionRegistrationUtil.cmake)
++
++find_package(reflectcpp CONFIG REQUIRED)
++find_package(libjpeg-turbo CONFIG REQUIRED)
++
++# Logical function: contributes to the factory and the serialized plan reconstruction registries
++# owned by nes-logical-operators.
++add_library(decode_jpeg_logical_function_plugin_library STATIC DecodeJpegLogicalFunction.cpp)
++target_link_libraries(decode_jpeg_logical_function_plugin_library PRIVATE nes-logical-operators reflectcpp::reflectcpp)
++target_include_directories(decode_jpeg_logical_function_plugin_library PUBLIC include PRIVATE .)
++link_plugin_library(nes-logical-operators decode_jpeg_logical_function_plugin_library)
++add_registry_entry(LogicalFunction DecodeJpeg KEY DECODE_JPEG)
++add_unreflection_entry(LogicalFunction DecodeJpeg KEY DECODE_JPEG)
++
++# Physical function: contributes to the factory registry owned by nes-physical-operators.
++# JpegTensor.cpp holds the image code and knows nothing of NES, so it can be tested alone.
++add_library(decode_jpeg_physical_function_plugin_library STATIC DecodeJpegPhysicalFunction.cpp JpegTensor.cpp)
++target_link_libraries(decode_jpeg_physical_function_plugin_library PRIVATE nes-physical-operators libjpeg-turbo::turbojpeg)
++target_include_directories(decode_jpeg_physical_function_plugin_library PUBLIC include PRIVATE .)
++link_plugin_library(nes-physical-operators decode_jpeg_physical_function_plugin_library)
++add_registry_entry(PhysicalFunction DecodeJpeg KEY DECODE_JPEG)
++
++# Each generated glue translation unit includes the plugin header by basename, and the headers of
++# this plugin sit one directory deeper than the plugin root that the glue picks up by itself.
++foreach (registry IN ITEMS LogicalFunction LogicalFunctionUnreflection PhysicalFunction)
++    get_property(glue_lib GLOBAL PROPERTY "${registry}_RUNTIME_REGISTRY_GLUE_LIB")
++    target_include_directories(${glue_lib} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/Functions)
++endforeach ()
+diff --git a/nes-plugins/Functions/DecodeJpeg/DecodeJpegLogicalFunction.cpp b/nes-plugins/Functions/DecodeJpeg/DecodeJpegLogicalFunction.cpp
+new file mode 100644
+index 0000000..25db07e
+--- /dev/null
++++ b/nes-plugins/Functions/DecodeJpeg/DecodeJpegLogicalFunction.cpp
+@@ -0,0 +1,134 @@
++/*
++    Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++        https://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++*/
++
++#include <Functions/DecodeJpegLogicalFunction.hpp>
++
++#include <string>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++#include <DataTypes/DataType.hpp>
++#include <DataTypes/DataTypeProvider.hpp>
++#include <Functions/LogicalFunction.hpp>
++#include <Schema/Field.hpp>
++#include <Schema/Schema.hpp>
++#include <Schema/SchemaFwd.hpp>
++#include <Serialization/DataTypeSerializationUtil.hpp> /// NOLINT(misc-include-cleaner)
++#include <Serialization/LogicalFunctionReflection.hpp>
++#include <Util/PlanRenderer.hpp>
++#include <Util/Reflection.hpp>
++#include <fmt/format.h>
++#include <ErrorHandling.hpp>
++#include <LogicalFunctionRegistry.hpp>
++#include <SerializableVariantDescriptor.pb.h> /// NOLINT(misc-include-cleaner)
++
++namespace NES
++{
++
++DecodeJpegLogicalFunction::DecodeJpegLogicalFunction(LogicalFunction picture, LogicalFunction width, LogicalFunction height)
++    : dataType(DataTypeProvider::provideDataType(DataType::Type::VARSIZED))
++    , picture(std::move(picture))
++    , width(std::move(width))
++    , height(std::move(height))
++{
++}
++
++bool DecodeJpegLogicalFunction::operator==(const DecodeJpegLogicalFunction& rhs) const
++{
++    return picture == rhs.picture and width == rhs.width and height == rhs.height;
++}
++
++std::string DecodeJpegLogicalFunction::explain(ExplainVerbosity verbosity) const
++{
++    return fmt::format("DECODE_JPEG({}, {}, {})", picture.explain(verbosity), width.explain(verbosity), height.explain(verbosity));
++}
++
++DataType DecodeJpegLogicalFunction::getDataType() const
++{
++    return dataType;
++}
++
++LogicalFunction DecodeJpegLogicalFunction::withInferredDataType(const Schema<Field, Unordered>& schema) const
++{
++    auto inferred = DecodeJpegLogicalFunction{
++        picture.withInferredDataType(schema), width.withInferredDataType(schema), height.withInferredDataType(schema)};
++    if (not inferred.picture.getDataType().isType(DataType::Type::VARSIZED))
++    {
++        throw DifferentFieldTypeExpected("DECODE_JPEG expects a VARSIZED picture but got {}", inferred.picture.getDataType());
++    }
++    if (not inferred.width.getDataType().isInteger() or not inferred.height.getDataType().isInteger())
++    {
++        throw DifferentFieldTypeExpected(
++            "DECODE_JPEG expects an integer width and height but got {} and {}",
++            inferred.width.getDataType(),
++            inferred.height.getDataType());
++    }
++    inferred.dataType = DataTypeProvider::provideDataType(DataType::Type::VARSIZED);
++    inferred.dataType.nullable = inferred.picture.getDataType().nullable;
++    return inferred;
++}
++
++std::vector<LogicalFunction> DecodeJpegLogicalFunction::getChildren() const
++{
++    return {picture, width, height};
++}
++
++DecodeJpegLogicalFunction DecodeJpegLogicalFunction::withChildren(const std::vector<LogicalFunction>& children) const
++{
++    PRECONDITION(
++        children.size() == NUMBER_OF_ARGUMENTS, "DecodeJpegLogicalFunction expects three children but got {}", children.size());
++    auto copy = *this;
++    copy.picture = children[0];
++    copy.width = children[1];
++    copy.height = children[2];
++    return copy;
++}
++
++/// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
++std::string_view DecodeJpegLogicalFunction::getType() const
++{
++    return NAME;
++}
++
++Reflected
++Reflector<DecodeJpegLogicalFunction>::operator()(const DecodeJpegLogicalFunction& function, const ReflectionContext& context) const
++{
++    return context.reflect(detail::ReflectedDecodeJpegLogicalFunction{.children = function.getChildren()});
++}
++
++DecodeJpegLogicalFunction
++Unreflector<DecodeJpegLogicalFunction>::operator()(const Reflected& reflected, const ReflectionContext& context) const
++{
++    const auto [children] = context.unreflect<detail::ReflectedDecodeJpegLogicalFunction>(reflected);
++    /// The shape of a serialized plan is not trusted, so a bad child count is reported rather than asserted.
++    if (children.size() != DecodeJpegLogicalFunction::NUMBER_OF_ARGUMENTS)
++    {
++        throw CannotDeserialize("DecodeJpegLogicalFunction requires three children, but got {}", children.size());
++    }
++    return DecodeJpegLogicalFunction{children[0], children[1], children[2]};
++}
++
++/// NOLINTNEXTLINE(readability-identifier-naming, readability-convert-member-functions-to-static)
++LogicalFunctionRegistryReturnType DecodeJpegLogicalFunction::createDECODE_JPEG(LogicalFunctionRegistryArguments arguments)
++{
++    /// The argument count comes straight from the user's query, so a bad count is reported rather than asserted.
++    if (arguments.children.size() != NUMBER_OF_ARGUMENTS)
++    {
++        throw CannotDeserialize("DECODE_JPEG requires three arguments (picture, width, height), but got {}", arguments.children.size());
++    }
++    return DecodeJpegLogicalFunction(arguments.children[0], arguments.children[1], arguments.children[2]);
++}
++
++}
+diff --git a/nes-plugins/Functions/DecodeJpeg/DecodeJpegPhysicalFunction.cpp b/nes-plugins/Functions/DecodeJpeg/DecodeJpegPhysicalFunction.cpp
+new file mode 100644
+index 0000000..e244d30
+--- /dev/null
++++ b/nes-plugins/Functions/DecodeJpeg/DecodeJpegPhysicalFunction.cpp
+@@ -0,0 +1,99 @@
++/*
++    Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++        https://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++*/
++
++#include <Functions/DecodeJpegPhysicalFunction.hpp>
++
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <span>
++#include <utility>
++#include <vector>
++#include <DataTypes/VarVal.hpp>
++#include <DataTypes/VariableSizedData.hpp>
++#include <Functions/JpegTensor.hpp>
++#include <Functions/PhysicalFunction.hpp>
++#include <Interface/Record.hpp>
++#include <nautilus/function.hpp>
++#include <Arena.hpp>
++#include <ErrorHandling.hpp>
++#include <PhysicalFunctionRegistry.hpp>
++#include <val_arith.hpp>
++
++namespace NES
++{
++
++DecodeJpegPhysicalFunction::DecodeJpegPhysicalFunction(PhysicalFunction picture, PhysicalFunction width, PhysicalFunction height)
++    : picture(std::move(picture)), width(std::move(width)), height(std::move(height))
++{
++}
++
++namespace
++{
++/// Width and height may come from a field of the record, so they are bounded before anything is allocated.
++/// No image model reads a picture near this size.
++constexpr uint64_t MAX_SIDE = 4096;
++
++bool isUsableSize(uint64_t width, uint64_t height)
++{
++    return width >= 1 and width <= MAX_SIDE and height >= 1 and height <= MAX_SIDE;
++}
++
++/// Native function called via nautilus::invoke. A size out of bounds gives an empty result.
++uint64_t tensorSizeInBytes(uint64_t width, uint64_t height)
++{
++    return isUsableSize(width, height) ? JpegTensor::tensorSizeInBytes(width, height) : 0;
++}
++
++/// Native function called via nautilus::invoke. outputPtr holds tensorSizeInBytes(width, height) bytes.
++void decodeInto(int8_t* inputPtr, uint64_t inputSize, uint64_t width, uint64_t height, int8_t* outputPtr)
++{
++    if (not isUsableSize(width, height))
++    {
++        return;
++    }
++    /// The arena hands out bytes without the alignment of a float, so the pixels are computed aside and copied.
++    std::vector<float> pixels(width * height * JpegTensor::CHANNELS);
++    /// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) the record holds bytes as int8_t, the decoder reads uint8_t
++    const std::span<const uint8_t> input(reinterpret_cast<const uint8_t*>(inputPtr), inputSize);
++    /// A picture that cannot be decoded leaves the pixels black. The size stays the same, which the
++    /// model operator relies on: it copies the bytes into its input without looking at their number.
++    JpegTensor::decode(input, static_cast<uint32_t>(width), static_cast<uint32_t>(height), pixels);
++    std::memcpy(outputPtr, pixels.data(), pixels.size() * sizeof(float));
++}
++}
++
++VarVal DecodeJpegPhysicalFunction::execute(const Record& record, ArenaRef& arena) const
++{
++    const auto input = picture.execute(record, arena).getRawValueAs<VariableSizedData>();
++    const auto targetWidth = width.execute(record, arena).getRawValueAs<nautilus::val<uint64_t>>();
++    const auto targetHeight = height.execute(record, arena).getRawValueAs<nautilus::val<uint64_t>>();
++
++    const auto outputSize = nautilus::invoke(tensorSizeInBytes, targetWidth, targetHeight);
++    auto output = arena.allocateVariableSizedData(outputSize);
++    nautilus::invoke(decodeInto, input.getContent(), input.getSize(), targetWidth, targetHeight, output.getContent());
++    return VariableSizedData(output.getContent(), outputSize);
++}
++
++/// NOLINTNEXTLINE(readability-identifier-naming, readability-convert-member-functions-to-static)
++PhysicalFunctionRegistryReturnType
++DecodeJpegPhysicalFunction::createDECODE_JPEG(PhysicalFunctionRegistryArguments physicalFunctionRegistryArguments)
++{
++    PRECONDITION(physicalFunctionRegistryArguments.childFunctions.size() == 3, "DECODE_JPEG function must have exactly three child functions");
++    return DecodeJpegPhysicalFunction(
++        physicalFunctionRegistryArguments.childFunctions[0],
++        physicalFunctionRegistryArguments.childFunctions[1],
++        physicalFunctionRegistryArguments.childFunctions[2]);
++}
++}
+diff --git a/nes-plugins/Functions/DecodeJpeg/JpegTensor.cpp b/nes-plugins/Functions/DecodeJpeg/JpegTensor.cpp
+new file mode 100644
+index 0000000..50800c9
+--- /dev/null
++++ b/nes-plugins/Functions/DecodeJpeg/JpegTensor.cpp
+@@ -0,0 +1,214 @@
++/*
++    Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++        https://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++*/
++
++#include <Functions/JpegTensor.hpp>
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <optional>
++#include <span>
++#include <string_view>
++#include <vector>
++#include <turbojpeg.h>
++
++namespace NES::JpegTensor
++{
++
++namespace
++{
++
++/// A camera frame has well under a megapixel. The bound keeps a forged header from asking for gigabytes.
++constexpr int MAX_SOURCE_PIXELS = 64 * 1024 * 1024;
++
++struct Picture
++{
++    int width = 0;
++    int height = 0;
++    std::vector<uint8_t> rgb;
++};
++
++constexpr std::array<int8_t, 256> base64Table()
++{
++    std::array<int8_t, 256> table{};
++    table.fill(-1);
++    constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    for (size_t i = 0; i < alphabet.size(); ++i)
++    {
++        table.at(static_cast<uint8_t>(alphabet[i])) = static_cast<int8_t>(i);
++    }
++    /// The URL-safe alphabet differs in these two characters only.
++    table.at('-') = 62;
++    table.at('_') = 63;
++    return table;
++}
++
++/// Characters outside the alphabet (padding, line breaks) are skipped instead of refused:
++/// whether the bytes are a picture is decided by the JPEG decoder afterwards.
++std::vector<uint8_t> fromBase64(std::span<const uint8_t> text)
++{
++    static constexpr auto TABLE = base64Table();
++    std::vector<uint8_t> bytes;
++    bytes.reserve(text.size() / 4 * 3 + 3);
++    uint32_t bits = 0;
++    int bitCount = 0;
++    for (const uint8_t character : text)
++    {
++        const int8_t value = TABLE.at(character);
++        if (value < 0)
++        {
++            continue;
++        }
++        bits = (bits << 6U) | static_cast<uint32_t>(value);
++        bitCount += 6;
++        if (bitCount >= 8)
++        {
++            bitCount -= 8;
++            bytes.push_back(static_cast<uint8_t>((bits >> static_cast<uint32_t>(bitCount)) & 0xFFU));
++        }
++    }
++    return bytes;
++}
++
++bool isJpeg(std::span<const uint8_t> bytes)
++{
++    return bytes.size() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
++}
++
++/// The text after the comma of a data URI, or the whole input if it is not one.
++std::span<const uint8_t> withoutDataUriHeader(std::span<const uint8_t> input)
++{
++    constexpr std::string_view scheme = "data:";
++    if (input.size() < scheme.size() || not std::equal(scheme.begin(), scheme.end(), input.begin()))
++    {
++        return input;
++    }
++    const auto comma = std::ranges::find(input, static_cast<uint8_t>(','));
++    if (comma == input.end())
++    {
++        return input;
++    }
++    return input.subspan(static_cast<size_t>(comma - input.begin()) + 1);
++}
++
++std::optional<Picture> decompress(std::span<const uint8_t> jpeg)
++{
++    const std::unique_ptr<void, void (*)(tjhandle)> decoder(tj3Init(TJINIT_DECOMPRESS), tj3Destroy);
++    if (decoder == nullptr)
++    {
++        return std::nullopt;
++    }
++    if (tj3Set(decoder.get(), TJPARAM_MAXPIXELS, MAX_SOURCE_PIXELS) != 0
++        || tj3DecompressHeader(decoder.get(), jpeg.data(), jpeg.size()) != 0)
++    {
++        return std::nullopt;
++    }
++    Picture picture;
++    picture.width = tj3Get(decoder.get(), TJPARAM_JPEGWIDTH);
++    picture.height = tj3Get(decoder.get(), TJPARAM_JPEGHEIGHT);
++    if (picture.width <= 0 || picture.height <= 0)
++    {
++        return std::nullopt;
++    }
++    picture.rgb.resize(static_cast<size_t>(picture.width) * static_cast<size_t>(picture.height) * CHANNELS);
++    /// A frame cut off on the way decodes with a warning and grey rows. That is not the picture
++    /// the camera took, so it counts as a failure like any other.
++    if (tj3Decompress8(decoder.get(), jpeg.data(), jpeg.size(), picture.rgb.data(), 0, TJPF_RGB) != 0)
++    {
++        return std::nullopt;
++    }
++    return picture;
++}
++
++struct Tap
++{
++    size_t low = 0;
++    size_t high = 0;
++    float highWeight = 0.0F;
++};
++
++/// Where a target pixel reads in the source: pixel centres are mapped onto each other, so a
++/// target of the same size as the source reads every source pixel exactly.
++std::vector<Tap> taps(size_t sourceLength, size_t targetLength)
++{
++    std::vector<Tap> result(targetLength);
++    const float scale = static_cast<float>(sourceLength) / static_cast<float>(targetLength);
++    const float last = static_cast<float>(sourceLength - 1);
++    for (size_t i = 0; i < targetLength; ++i)
++    {
++        const float position = std::clamp((static_cast<float>(i) + 0.5F) * scale - 0.5F, 0.0F, last);
++        const auto low = static_cast<size_t>(position);
++        result[i] = Tap{.low = low, .high = std::min(low + 1, sourceLength - 1), .highWeight = position - static_cast<float>(low)};
++    }
++    return result;
++}
++
++void resample(const Picture& picture, uint32_t width, uint32_t height, std::span<float> output)
++{
++    const auto columns = taps(static_cast<size_t>(picture.width), width);
++    const auto rows = taps(static_cast<size_t>(picture.height), height);
++    const size_t stride = static_cast<size_t>(picture.width) * CHANNELS;
++    constexpr float scaleToUnit = 1.0F / 255.0F;
++    size_t out = 0;
++    for (const auto& row : rows)
++    {
++        const uint8_t* upper = picture.rgb.data() + row.low * stride;
++        const uint8_t* lower = picture.rgb.data() + row.high * stride;
++        for (const auto& column : columns)
++        {
++            for (size_t channel = 0; channel < CHANNELS; ++channel)
++            {
++                const auto left = column.low * CHANNELS + channel;
++                const auto right = column.high * CHANNELS + channel;
++                const float top = static_cast<float>(upper[left]) + (static_cast<float>(upper[right]) - static_cast<float>(upper[left])) * column.highWeight;
++                const float bottom = static_cast<float>(lower[left]) + (static_cast<float>(lower[right]) - static_cast<float>(lower[left])) * column.highWeight;
++                output[out++] = (top + (bottom - top) * row.highWeight) * scaleToUnit;
++            }
++        }
++    }
++}
++
++}
++
++bool decode(std::span<const uint8_t> input, uint32_t width, uint32_t height, std::span<float> output)
++{
++    std::ranges::fill(output, 0.0F);
++    if (width == 0 || height == 0 || output.size() != static_cast<size_t>(width) * height * CHANNELS)
++    {
++        return false;
++    }
++    std::vector<uint8_t> decoded;
++    std::span<const uint8_t> jpeg = input;
++    if (not isJpeg(jpeg))
++    {
++        decoded = fromBase64(withoutDataUriHeader(input));
++        jpeg = decoded;
++    }
++    if (not isJpeg(jpeg))
++    {
++        return false;
++    }
++    const auto picture = decompress(jpeg);
++    if (not picture.has_value())
++    {
++        return false;
++    }
++    resample(*picture, width, height, output);
++    return true;
++}
++
++}
+diff --git a/nes-plugins/Functions/DecodeJpeg/include/Functions/DecodeJpegLogicalFunction.hpp b/nes-plugins/Functions/DecodeJpeg/include/Functions/DecodeJpegLogicalFunction.hpp
+new file mode 100644
+index 0000000..2b06471
+--- /dev/null
++++ b/nes-plugins/Functions/DecodeJpeg/include/Functions/DecodeJpegLogicalFunction.hpp
+@@ -0,0 +1,93 @@
++/*
++    Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++        https://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++*/
++
++#pragma once
++
++#include <string>
++#include <string_view>
++#include <vector>
++#include <DataTypes/DataType.hpp>
++#include <Functions/LogicalFunction.hpp>
++#include <Schema/Field.hpp>
++#include <Schema/Schema.hpp>
++#include <Schema/SchemaFwd.hpp>
++#include <Util/Logger/Formatter.hpp>
++#include <Util/PlanRenderer.hpp>
++#include <Util/Reflection.hpp>
++#include <LogicalFunctionRegistry.hpp>
++
++namespace NES
++{
++
++/// DECODE_JPEG(picture, width, height): the pixels of a JPEG picture as the input tensor of an image model.
++/// The result is a VARSIZED of width * height * 3 float32 values in [0, 1] (rows, then columns, then
++/// red-green-blue), which is what MODEL_INFERENCE copies into a model with a VARSIZED input.
++/// picture holds the JPEG bytes, their base64 text or a data URI.
++class DecodeJpegLogicalFunction final
++{
++public:
++    static constexpr std::string_view NAME = "DECODE_JPEG";
++    static constexpr size_t NUMBER_OF_ARGUMENTS = 3;
++
++    DecodeJpegLogicalFunction(LogicalFunction picture, LogicalFunction width, LogicalFunction height);
++
++    [[nodiscard]] bool operator==(const DecodeJpegLogicalFunction& rhs) const;
++
++    [[nodiscard]] DataType getDataType() const;
++    /// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
++    [[nodiscard]] LogicalFunction withInferredDataType(const Schema<Field, Unordered>& schema) const;
++
++    [[nodiscard]] std::vector<LogicalFunction> getChildren() const;
++    [[nodiscard]] DecodeJpegLogicalFunction withChildren(const std::vector<LogicalFunction>& children) const;
++
++    /// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
++    [[nodiscard]] std::string_view getType() const;
++    [[nodiscard]] std::string explain(ExplainVerbosity verbosity) const;
++
++    /// NOLINTNEXTLINE(readability-identifier-naming)
++    static LogicalFunctionRegistryReturnType createDECODE_JPEG(LogicalFunctionRegistryArguments arguments);
++
++private:
++    DataType dataType;
++    LogicalFunction picture;
++    LogicalFunction width;
++    LogicalFunction height;
++
++    friend Reflector<DecodeJpegLogicalFunction>;
++};
++
++template <>
++struct Reflector<DecodeJpegLogicalFunction>
++{
++    Reflected operator()(const DecodeJpegLogicalFunction& function, const ReflectionContext& context) const;
++};
++
++template <>
++struct Unreflector<DecodeJpegLogicalFunction>
++{
++    DecodeJpegLogicalFunction operator()(const Reflected& reflected, const ReflectionContext& context) const;
++};
++
++static_assert(LogicalFunctionConcept<DecodeJpegLogicalFunction>);
++}
++
++namespace NES::detail
++{
++struct ReflectedDecodeJpegLogicalFunction
++{
++    std::vector<LogicalFunction> children;
++};
++}
++
++FMT_OSTREAM(NES::DecodeJpegLogicalFunction);
+diff --git a/nes-plugins/Functions/DecodeJpeg/include/Functions/DecodeJpegPhysicalFunction.hpp b/nes-plugins/Functions/DecodeJpeg/include/Functions/DecodeJpegPhysicalFunction.hpp
+new file mode 100644
+index 0000000..0453436
+--- /dev/null
++++ b/nes-plugins/Functions/DecodeJpeg/include/Functions/DecodeJpegPhysicalFunction.hpp
+@@ -0,0 +1,44 @@
++/*
++    Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++        https://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++*/
++
++#pragma once
++
++#include <DataTypes/VarVal.hpp>
++#include <Functions/PhysicalFunction.hpp>
++#include <Interface/Record.hpp>
++#include <Arena.hpp>
++#include <PhysicalFunctionRegistry.hpp>
++
++namespace NES
++{
++
++/// Physical function that turns a JPEG picture into width * height * 3 float32 pixel values (see JpegTensor.hpp).
++class DecodeJpegPhysicalFunction final
++{
++public:
++    DecodeJpegPhysicalFunction(PhysicalFunction picture, PhysicalFunction width, PhysicalFunction height);
++    [[nodiscard]] VarVal execute(const Record& record, ArenaRef& arena) const;
++
++    /// NOLINTNEXTLINE(readability-identifier-naming)
++    static PhysicalFunctionRegistryReturnType createDECODE_JPEG(PhysicalFunctionRegistryArguments arguments);
++
++private:
++    PhysicalFunction picture;
++    PhysicalFunction width;
++    PhysicalFunction height;
++};
++
++static_assert(PhysicalFunctionConcept<DecodeJpegPhysicalFunction>);
++
++}
+diff --git a/nes-plugins/Functions/DecodeJpeg/include/Functions/JpegTensor.hpp b/nes-plugins/Functions/DecodeJpeg/include/Functions/JpegTensor.hpp
+new file mode 100644
+index 0000000..4a9f2eb
+--- /dev/null
++++ b/nes-plugins/Functions/DecodeJpeg/include/Functions/JpegTensor.hpp
+@@ -0,0 +1,42 @@
++/*
++    Licensed under the Apache License, Version 2.0 (the "License");
++    you may not use this file except in compliance with the License.
++    You may obtain a copy of the License at
++
++        https://www.apache.org/licenses/LICENSE-2.0
++
++    Unless required by applicable law or agreed to in writing, software
++    distributed under the License is distributed on an "AS IS" BASIS,
++    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++    See the License for the specific language governing permissions and
++    limitations under the License.
++*/
++
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <span>
++
++namespace NES::JpegTensor
++{
++
++inline constexpr size_t CHANNELS = 3;
++
++/// Number of bytes of the tensor for a picture of the given size: float32, three channels.
++[[nodiscard]] constexpr uint64_t tensorSizeInBytes(uint64_t width, uint64_t height)
++{
++    return width * height * CHANNELS * sizeof(float);
++}
++
++/// Turns a JPEG picture into the pixels an image model reads: height x width x 3 float32 values in [0, 1],
++/// row by row, red-green-blue per pixel. The picture is stretched to width x height (bilinear), not cropped.
++///
++/// The input is either the JPEG bytes themselves, their base64 text, or a data URI ("data:image/jpeg;base64,...").
++///
++/// Always fills all of output. Returns false and fills it with zeros (a black picture) if the input is not
++/// a picture that can be decoded, so the size of the result never depends on the input.
++/// output must hold width * height * 3 values.
++bool decode(std::span<const uint8_t> input, uint32_t width, uint32_t height, std::span<float> output);
++
++}
