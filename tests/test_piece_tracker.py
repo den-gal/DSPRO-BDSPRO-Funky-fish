@@ -1,9 +1,9 @@
-from camera_control.ptu_position import named_position
-from harness.experiments.order_run.piece_tracker import (
+from experiments.order_run.piece_tracker import (
     HANDOVER_TO_OUTPUT_S,
     TRACKED_POSES,
     PieceTracker,
 )
+from factory_io.camera.ptu_position import named_position
 
 
 def test_starts_at_the_rack_the_piece_comes_from() -> None:

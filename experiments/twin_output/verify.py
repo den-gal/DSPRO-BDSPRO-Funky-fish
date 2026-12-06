@@ -4,11 +4,11 @@ Workflow (home, local Mosquitto):
   1. start NES with nes/queries/twin_all.sql
   2. record the NES output:
        docker run --rm eclipse-mosquitto:2 mosquitto_sub -h host.docker.internal -t 'twin/#' -F '%I %t %p' > twin.log
-  3. replay a dataset with harness.replay
+  3. replay a dataset with factory_io.sim.replay
   4. stop the recording and run:
-       uv run python -m harness.experiments.twin_output.verify <dataset folder> twin.log
+       uv run python -m experiments.twin_output.verify <dataset folder> twin.log
 
-The expected output is derived from exactly the payloads harness.replay publishes (load_dataset), so the
+The expected output is derived from exactly the payloads factory_io.sim.replay publishes (load_dataset), so the
 check covers what the queries do: field selection, ts -> ts_ms, status labels and the 1601 placeholder filter.
 For every twin topic the script compares expected and received records as multisets (order does not matter,
 NES may batch several JSON lines into one MQTT message) and also checks that ts_ms equals ts in milliseconds.
@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from harness.replay import Message, load_dataset
+from factory_io.sim.replay import Message, load_dataset
 
 PLACEHOLDER_TS = "1601-01-01T00:00:00.000Z"
 FLOAT_DIGITS = 6

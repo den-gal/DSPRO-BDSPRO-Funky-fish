@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 
-# Installed in editable mode by `uv sync`, so camera_control, harness, nes
+# Installed in editable mode by `uv sync`, so factory_io, experiments, nes
 # and settings import from anywhere (notebooks in analysis/, tests), not
 # only from the repo root. factory_twin is left out: its modules import
 # each other by bare name and only work from inside that directory.
@@ -38,21 +38,32 @@ build-backend = "setuptools.build_meta"
 py-modules = ["settings"]
 
 [tool.setuptools.packages.find]
-include = ["camera_control*", "harness*", "nes*"]
+include = ["factory_io*", "experiments*", "nes*"]
 
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
 ]
+# For the notebooks in analysis/: uv sync --group analysis
+analysis = [
+    "jupyterlab",
+    "matplotlib",
+    "pandas",
+]
 
 # The repo root has an __init__.py, which would otherwise make mypy name the
-# modules bdspro.camera_control.* instead of camera_control.*.
+# modules bdspro.factory_io.* instead of factory_io.*.
 [tool.mypy]
 explicit_package_bases = true
 mypy_path = "."
 
+# assets/*/build.py are Blender scripts; bpy only exists inside Blender.
+[[tool.mypy.overrides]]
+module = ["bpy"]
+ignore_missing_imports = true
+
 # The repo root has an __init__.py, so pytest would otherwise treat the
-# parent directory as the import root and not find camera_control, harness.
+# parent directory as the import root and not find factory_io, experiments.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

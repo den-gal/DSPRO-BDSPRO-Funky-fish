@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from harness.capture import MqttCapture, files_for_topic
-from harness.replay import COMMAND_FILES
+from factory_io.record.capture import MqttCapture, files_for_topic
+from factory_io.sim.replay import COMMAND_FILES
 
 
 def test_station_state_wildcard() -> None:

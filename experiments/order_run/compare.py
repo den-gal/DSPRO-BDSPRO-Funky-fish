@@ -1,6 +1,6 @@
 """Compare Haiku's frame labels with what the factory itself reported.
 
-    uv run python -m harness.experiments.order_run.compare RUN_DIR
+    uv run python -m experiments.order_run.compare RUN_DIR
 
 Ground truth comes from the recording: which stations were active at the time
 of each frame (f/i/state/*) and which colour was ordered (run.json).
@@ -11,7 +11,7 @@ import bisect
 import json
 from pathlib import Path
 
-from harness.frame_labels import read_jsonl
+from experiments.frame_labels import read_jsonl
 
 
 def active_stations_timeline(run_dir: Path) -> list[tuple[str, frozenset[str]]]:

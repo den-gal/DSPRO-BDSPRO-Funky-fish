@@ -21,5 +21,5 @@ Two sweeps were merged:
 
 What the rows show: at tilt -89 the camera's own mount, at -59 mostly the
 base plate, from -29 to -15 the stations, at 0 mostly the room behind the
-factory. The station poses in `camera_control/ptu_position.py` were picked
+factory. The station poses in `factory_io/camera/ptu_position.py` were picked
 from these frames by eye.

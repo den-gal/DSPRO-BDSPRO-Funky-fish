@@ -1,6 +1,6 @@
 """Turn labelled poses into a station map and pictures to check it by eye.
 
-    uv run python -m harness.experiments.station_map.build_map POSES_JSONL LABELS_JSONL [--out-dir DIR]
+    uv run python -m experiments.station_map.build_map POSES_JSONL LABELS_JSONL [--out-dir DIR]
 
 Writes station_map.json, stations.png (best frame per station) and sweep.png
 (every pose laid out by pan and tilt), and prints NAMED_POSITIONS entries.
@@ -13,8 +13,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from camera_control.cam_frame import decode_cam_frame
-from harness.frame_labels import STATIONS, read_jsonl
+from experiments.frame_labels import STATIONS, read_jsonl
+from factory_io.camera.cam_frame import decode_cam_frame
 
 TILE_SIZE = (320, 240)
 CAPTION_HEIGHT = 14
@@ -79,7 +79,7 @@ def build_map(poses_path: Path, labels_path: Path, out_dir: Path) -> None:
 
     missing = [station for station in STATIONS if station not in station_map]
     print(f"found {len(station_map)} of {len(STATIONS)} stations; missing: {missing or 'none'}")
-    print("Paste into NAMED_POSITIONS in camera_control/ptu_position.py after checking stations.png:")
+    print("Paste into NAMED_POSITIONS in factory_io/camera/ptu_position.py after checking stations.png:")
     for station_id, best in station_map.items():
         print(
             f'    "{station_id}": PtuPosition(pan_deg={best["pan_deg"]}, tilt_deg={best["tilt_deg"]}),'

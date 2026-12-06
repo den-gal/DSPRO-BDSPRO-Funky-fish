@@ -1,6 +1,6 @@
 # One WHITE order, camera following (2026-11-30)
 
-Recorded with `harness/experiments/order_run/run_order.py`. One order placed
+Recorded with `experiments/order_run/run_order.py`. One order placed
 at 13:03:31 UTC from stock slot A1; the run ended when all stations had been
 idle for 20 s. `run.json` has the summary.
 

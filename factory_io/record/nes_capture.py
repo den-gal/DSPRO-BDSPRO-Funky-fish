@@ -6,10 +6,10 @@ runs/nes_capture/<stamp>_<label>_<target>/, and stops queries and worker
 after --duration seconds or on Ctrl-C. NES fails on a missing sink
 directory, so the run directory is created before anything is submitted.
 
-    uv run python -m harness.nes_capture --label idle --duration 60
+    uv run python -m factory_io.record.nes_capture --label idle --duration 60
 
 This only subscribes to the broker in FACTORY_BROKER_URI; it publishes
-nothing. The same recording without NES: harness.capture.
+nothing. The same recording without NES: factory_io.record.capture.
 """
 
 import argparse
@@ -21,7 +21,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-from harness.runs import REPO_ROOT, RunTarget, new_run_dir, write_manifest
+from factory_io.record.runs import REPO_ROOT, RunTarget, new_run_dir, write_manifest
 from nes.render import SINK_DIR_PLACEHOLDER, render
 from nes.worker import NesReplSession, NesWorker
 from settings import factory_broker, real_factory_broker_host, setting

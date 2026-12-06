@@ -40,6 +40,16 @@ def factory_broker() -> tuple[str, int]:
     return broker_host_port(setting("FACTORY_BROKER_URI"))
 
 
+def mock_factory_broker() -> tuple[str, int]:
+    """Host and port of the local broker that stands in for the factory's.
+
+    Everything that fabricates factory messages (replay, the mock camera)
+    publishes here and never reads FACTORY_BROKER_URI, so it works the same
+    whether the consumers currently look at the real factory or at the mock.
+    """
+    return broker_host_port(setting("MOCK_FACTORY_BROKER_URI"))
+
+
 def real_factory_broker_host() -> str:
     """Host of the physical factory's broker.
 

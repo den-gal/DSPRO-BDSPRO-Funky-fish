@@ -9,16 +9,18 @@
 ## Project structure
 
 Directories are named by role, not by work package. Python runs from the
-repo root as modules (`uv run python -m harness.replay ...`).
+repo root as modules (`uv run python -m factory_io.sim.replay ...`).
 
 ```
-camera_control/   pan-tilt camera over MQTT, frame decoding, dummy camera
 datasets/         given/, recorded/, camera/; index in datasets/README.md
 docs/             findings about the factory; diagrams in docs/diagrams/
+experiments/      one directory per question; may import factory_io and nes, never the reverse
+factory_io/       talks MQTT to the factory or stands in for it
+  camera/         pan-tilt camera over MQTT, frame decoding, dummy camera
+  record/         capture (Python and NES), log_to_csv, run directories
+  sim/            mock broker, replay, mock camera
 factory_twin/     digital twin model of the factory units
-harness/          capture (Python and NES), replay, log_to_csv, run directories
-  experiments/    one directory per question; may import harness, never the reverse
-nes/              render.py, worker.py (wraps the NES binaries), queries/{twin,analytics,capture,dev}
+nes/              render.py, worker.py (wraps the NES binaries), queries/{twin,analytics,capture,camera_control,dev}
 runs/             local run output; only run.json is tracked
 settings.py       reads .env (broker and NES addresses); no defaults
 ```

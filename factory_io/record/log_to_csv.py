@@ -6,7 +6,7 @@ where every line is "<receive time> <topic> <json payload>".
 
 Output: one factory_*.csv per topic, with exactly the same columns and header
 format (name:TYPE:NULLABILITY) as the professor's test datasets, so the files
-can be replayed with harness.replay or pasted into NES system tests.
+can be replayed with factory_io.sim.replay or pasted into NES system tests.
 The column layout is copied from an existing dataset folder (--template).
 
 The factory sends "ts" as an ISO-8601 string ("2026-11-02T12:22:45.861Z");
@@ -14,7 +14,7 @@ it is converted to Unix epoch milliseconds like in the test datasets.
 Camera frames (i/cam) and command topics (f/o/..., fl/o/...) are not converted.
 
 Example:
-    uv run python -m harness.log_to_csv recordings/factory_20261102_1322.log \
+    uv run python -m factory_io.record.log_to_csv recordings/factory_20261102_1322.log \
         --template datasets/given/TwoOrdersComplete
 """
 

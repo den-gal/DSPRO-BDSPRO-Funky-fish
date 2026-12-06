@@ -2,7 +2,7 @@
 
 Needs no factory network, only the recording and API credentials:
 
-    uv run python -m harness.experiments.order_run.classify RUN_DIR [--every N]
+    uv run python -m experiments.order_run.classify RUN_DIR [--every N]
 
 Safe to rerun: frames that already have a label are skipped.
 """
@@ -15,7 +15,7 @@ from typing import Literal
 import anthropic
 from pydantic import BaseModel, Field
 
-from harness.frame_labels import (
+from experiments.frame_labels import (
     LabelRefused,
     StationName,
     label_frame,

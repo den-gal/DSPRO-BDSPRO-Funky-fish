@@ -1,7 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from harness.nes_capture import NesCapture, one_session_query, repl_errors
+from factory_io.record.nes_capture import NesCapture, one_session_query, repl_errors
 
 
 def test_only_first_query_keeps_create_worker() -> None:

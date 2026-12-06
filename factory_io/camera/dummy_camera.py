@@ -1,5 +1,8 @@
-from camera_control.ptu_client import RELATIVE_MOVE_BY_DIRECTION, validate_ptu_command
-from camera_control.ptu_position import (
+from factory_io.camera.ptu_client import (
+    RELATIVE_MOVE_BY_DIRECTION,
+    validate_ptu_command,
+)
+from factory_io.camera.ptu_position import (
     PAN_MAX_DEG,
     PAN_MIN_DEG,
     TILT_MAX_DEG,

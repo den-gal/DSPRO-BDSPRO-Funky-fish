@@ -1,0 +1,110 @@
+# factory_io
+
+Everything that talks MQTT to the factory, or stands in for it.
+
+| Path | Role |
+|---|---|
+| `camera/` | The pan-tilt camera: commands, positions, frame decoding (see `camera/README.md`) |
+| `record/capture.py` | Record all factory MQTT topics to JSONL, without NES |
+| `record/nes_capture.py` | Record the same topics through NES into a dated run directory (see `nes/README.md`) |
+| `record/log_to_csv.py` | Convert a raw `mosquitto_sub` recording into `factory_*.csv` in the format of the given datasets |
+| `record/runs.py` | Where a run writes its output; the `run.json` manifest |
+| `sim/mock_broker.py` | A local MQTT broker (mosquitto on loopback) that stands in for the factory's broker at home |
+| `sim/replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
+| `sim/mock_camera.py` | A virtual pan-tilt camera on the mock broker: `o/ptu` moves it, `i/ptu/pos` reports it. With `--frames datasets/camera/poses/poses.jsonl` it also publishes on `i/cam` the recorded frame nearest to its pose; with `--room-view` a drawn room instead. With `--viewer` it serves the 3D model itself, turned from its own state, so the model also shows the camera on its way |
+| `sim/room_view.py` | The picture behind `mock_camera --room-view`: an empty room with a marker where each station is seen, drawn for the pose the camera points at, also in the middle of a move. A stand-in until a real view or a factory model replaces it |
+| `camera/viewer.py` | A local page with the 3D model of the camera station, turned to the position on `i/ptu/pos`, and the latest frame of `i/cam` beside it. Read-only |
+
+One rule: `experiments/` at the repo root may import from here, never the
+other way round.
+
+
+Planned here, not written yet: a data generator that fabricates streams
+instead of replaying them.
+
+Everything runs from the repo root as a module, for example
+`uv run python -m factory_io.record.capture OUT_DIR`.
+
+## The factory at home
+
+The at-home setup is a broker of our own, a replay that feeds it, a mock
+camera that answers commands, and a viewer. All of it runs on
+`MOCK_FACTORY_BROKER_URI` from `.env`, wherever `FACTORY_BROKER_URI` points.
+
+```bash
+uv run python -m factory_io.sim.mock_broker        # 1: the broker
+uv run python -m factory_io.sim.replay datasets/given/TwoOrdersComplete --speed 10 --exclude factory_ptu_pos   # 2: the factory's messages
+uv run python -m factory_io.sim.mock_camera # 3: o/ptu moves a virtual camera, i/ptu/pos reports it (--instant: without delay)
+uv run python -m factory_io.camera.viewer   # 4: http://localhost:8137 shows the camera move and its picture (reads FACTORY_BROKER_URI)
+mqttui -b mqtt://localhost:1883             # 4: watch the topics
+```
+
+To let NES, a capture or an experiment consume the simulation, set
+`FACTORY_BROKER_URI` to the same address as `MOCK_FACTORY_BROKER_URI`.
+
+- Recorded datasets contain camera positions. Leave them out with
+  `--exclude factory_ptu_pos` while the mock camera runs, or two sources
+  publish `i/ptu/pos`.
+- To see a recorded run again, camera included, let the mock camera go
+  through the moves of the run. It starts where the run started, the replay
+  sends the recorded camera commands and leaves the recorded positions out,
+  and the viewer shows the recorded frames beside the model:
+
+  ```sh
+  uv run python -m factory_io.sim.mock_camera --start-from datasets/recorded/order_white_20261130
+  uv run python -m factory_io.sim.replay datasets/recorded/order_white_20261130 --drive-mock-camera
+  ```
+
+  Model and picture agree as long as the real camera did what it was told.
+  In `order_white_20261130` it did not: three pan moves were lost
+  (`docs/camera/pan_tilt_unit.md`), and the mock camera does not lose them.
+  During a move the model is ahead of the picture, because the mock camera
+  is faster than the real one.
+- Only the camera reacts. An order published to the mock broker reaches
+  nobody: the stations are a recording.
+
+- The mock broker only listens on loopback and refuses any other address,
+  so it cannot stand in for the real factory broker by accident.
+- It refuses to start when something already listens on the port (often a
+  mosquitto system service: `sudo systemctl stop mosquitto`). Reusing a
+  foreign broker would bring its retained messages into the simulation.
+- It keeps nothing on disk: every start is an empty broker.
+
+## Replay and convert
+
+```bash
+uv run python -m factory_io.sim.replay datasets/given/TwoOrdersComplete --speed 10
+uv run python -m factory_io.record.log_to_csv recording.log --template datasets/given/TwoOrdersComplete --out <dataset folder>
+```
+
+- `replay` reads every set under `datasets/`. Messages keep their recorded
+  timestamps and are sent at their original offsets from the first one.
+  Not replayed: files recorded without a `ts` column (`factory_nfc_ds` in
+  `datasets/given/` and in the NES captures made before the query kept it;
+  the topic itself carries one), recorded commands (`o/ptu`, `f/o/order`),
+  and files in which every message carries a placeholder date.
+  The NES-captured JSONL sets only contain the fields their capture query
+  kept (for example no `rt`, `rh`, `gr` on `i/bme680`), so a consumer that
+  requires the full factory payload will not accept them.
+- `replay` options: `--only factory_stock` replays a single file, `--dry-run` prints
+  instead of publishing. The broker is `MOCK_FACTORY_BROKER_URI` from `.env`
+  unless `--host` / `--port` are given, and the real factory broker is
+  refused: replayed messages would be indistinguishable from live ones.
+- `log_to_csv` reads a log written by
+  `mosquitto_sub -h 192.168.0.10 -t 'f/i/#' -t 'fl/i/#' -t 'i/bme680' -t 'i/ldr' -F '%I %t %p'`.
+  This is a second way to record next to `capture.py`: it yields CSV in the
+  given format without camera frames, while `capture.py` keeps the payloads
+  whole as JSONL with frames.
+
+## Run output
+
+Each run writes to `runs/<experiment>/<YYYYMMDD_HHMMSS>_<label>_<live|sim>/`.
+
+- `runs/` is local history. Git ignores everything in it except each run's
+  `run.json`, so the repo keeps a log of what was run without the data.
+- Ignored data is unprotected: a disk failure or `git clean -fdx` removes it,
+  and factory recordings cannot be re-created. Set `FACTORY_RUNS_DIR` to keep
+  the history on a backed-up path.
+- To keep a recording, promote it: move it into `datasets/` (see
+  `datasets/README.md`), commit it there, and add a `promoted_to` field to
+  its `run.json`.

@@ -1,4 +1,4 @@
-from camera_control.ptu_position import named_position
+from factory_io.camera.ptu_position import named_position
 
 
 def test_named_position_home() -> None:

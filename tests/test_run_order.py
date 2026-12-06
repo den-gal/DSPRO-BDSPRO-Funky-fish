@@ -7,11 +7,11 @@ from typing import Any, Self
 
 import pytest
 
-from camera_control.ptu_client import COMMAND_GAP_S
-from camera_control.ptu_position import PtuPosition, named_position
-from harness.experiments.order_run import run_order
-from harness.experiments.order_run.camera_sweep import SWEEP_DWELL_S
-from harness.experiments.order_run.run_order import OrderRun
+from experiments.order_run import run_order
+from experiments.order_run.camera_sweep import SWEEP_DWELL_S
+from experiments.order_run.run_order import OrderRun
+from factory_io.camera.ptu_client import COMMAND_GAP_S
+from factory_io.camera.ptu_position import PtuPosition, named_position
 
 STOCK_WITH_RAW_WHITE = {
     "stockItems": [

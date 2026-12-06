@@ -1,12 +1,12 @@
 import pytest
 
-from camera_control.ptu_position import named_position
-from harness.experiments.order_run.camera_sweep import (
+from experiments.order_run.camera_sweep import (
     SWEEP_DWELL_S,
     SWEEP_WAYPOINTS,
     CameraSweep,
 )
-from harness.experiments.order_run.run_order import POSITION_FEED_LAG_S
+from experiments.order_run.run_order import POSITION_FEED_LAG_S
+from factory_io.camera.ptu_position import named_position
 
 
 def test_first_call_is_first_waypoint_then_waits() -> None:

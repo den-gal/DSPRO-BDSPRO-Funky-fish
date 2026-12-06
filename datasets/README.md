@@ -38,7 +38,7 @@ message is stored:
   list in `given/dataset_description.txt`.
 - **mosquitto_sub CSV** (`order_blue*`): same columns and header as the NES
   CSV sets, so they replay the same way. Recorded as a raw `mosquitto_sub`
-  log and converted with `harness/log_to_csv.py`; camera frames and command
+  log and converted with `factory_io/record/log_to_csv.py`; camera frames and command
   topics are not converted.
 - **NES JSONL** (`idle_long`, `errors/`): first line is a schema header
   (`"name":TYPE:NULLABILITY`), then one flat JSON object per message with
@@ -48,16 +48,16 @@ message is stored:
   payload kept whole. Also has `all_topics.jsonl`, every message in arrival
   order as `{"recv_ts", "topic", "payload"}`, and the command topics
   (`factory_ptu_cmd.jsonl`, `factory_order_cmd.jsonl`). Written by
-  `harness/capture.py`.
+  `factory_io/record/capture.py`.
 
 Camera frames are the `data` field of `factory_cam.jsonl` or `poses.jsonl`: a
 `data:image/jpeg;base64,...` URI, 320x240. Export them as JPEGs with:
 
-    uv run python -m camera_control.cam_frame datasets/recorded/order_white_20261130/factory_cam.jsonl OUT_DIR
+    uv run python -m factory_io.camera.cam_frame datasets/recorded/order_white_20261130/factory_cam.jsonl OUT_DIR
 
 Every set can be replayed onto a broker
-(`uv run python -m harness.replay datasets/given/Idle --host localhost`);
-limits are listed in `harness/README.md`.
+(`uv run python -m factory_io.sim.replay datasets/given/Idle --host localhost`);
+limits are listed in `factory_io/README.md`.
 
 ## Open points
 

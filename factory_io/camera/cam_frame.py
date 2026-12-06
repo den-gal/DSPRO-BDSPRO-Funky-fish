@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from camera_control.ptu_client import read_topic_json
+from factory_io.camera.ptu_client import read_topic_json
 
 CAM_TOPIC = "i/cam"
 
@@ -19,6 +19,13 @@ def decode_cam_frame(data_uri: str) -> Image.Image:
     """
     encoded = data_uri.split(",", 1)[-1]
     return Image.open(io.BytesIO(base64.b64decode(encoded)))
+
+
+def encode_cam_frame(image: Image.Image) -> str:
+    """Encode an image as the "data" field of an i/cam message: a JPEG data URI."""
+    jpeg = io.BytesIO()
+    image.save(jpeg, format="JPEG")
+    return "data:image/jpeg;base64," + base64.b64encode(jpeg.getvalue()).decode("ascii")
 
 
 def read_cam_frame() -> Image.Image:

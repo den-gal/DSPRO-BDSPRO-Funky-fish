@@ -2,7 +2,7 @@
 
 Needs the factory network and MOVES THE CAMERA. Run from the repo root:
 
-    uv run python -m harness.experiments.station_map.collect [grid options]
+    uv run python -m experiments.station_map.collect [grid options]
 
 Output goes to runs/station_map/<time>_<label>_live/ (poses.jsonl, run.json).
 
@@ -16,8 +16,8 @@ import json
 import time
 from pathlib import Path
 
-from camera_control.cam_frame import CAM_TOPIC
-from camera_control.ptu_client import (
+from factory_io.camera.cam_frame import CAM_TOPIC
+from factory_io.camera.ptu_client import (
     COMMAND_GAP_S,
     generate_ts,
     read_ptu_position,
@@ -25,8 +25,8 @@ from camera_control.ptu_client import (
     send_ptu,
     send_ptu_and_settle,
 )
-from camera_control.ptu_position import PtuPosition, relative_moves_between
-from harness.runs import new_run_dir, write_manifest
+from factory_io.camera.ptu_position import PtuPosition, relative_moves_between
+from factory_io.record.runs import new_run_dir, write_manifest
 
 # About what one settled pose costs: the position feed lags a few seconds.
 SECONDS_PER_POSE = 7

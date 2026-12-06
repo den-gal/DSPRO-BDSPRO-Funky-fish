@@ -3,8 +3,8 @@
 Needs the factory network. An order STARTS A PRODUCTION RUN (robots,
 conveyor, oven) and consumes one stocked workpiece. Run from the repo root:
 
-    uv run python -m harness.experiments.order_run.run_order WHITE
-    uv run python -m harness.experiments.order_run.run_order delivery
+    uv run python -m experiments.order_run.run_order WHITE
+    uv run python -m experiments.order_run.run_order delivery
 
 Sequence: start the recorders, check that NES accepted its queries and that
 a raw workpiece is in stock, ask for Enter, send the camera home, place the
@@ -32,22 +32,22 @@ from typing import Any, Protocol
 
 import paho.mqtt.publish as mqtt_publish
 
-from camera_control.ptu_client import (
+from experiments.order_run.camera_sweep import CameraSweep
+from experiments.order_run.piece_tracker import (
+    DELIVERY_START_POSE,
+    ORDER_START_POSE,
+    PieceTracker,
+)
+from factory_io.camera.ptu_client import (
     PTU_POSITION_TOPIC,
     generate_ts,
     move_camera_to,
     send_ptu,
 )
-from camera_control.ptu_position import NAMED_POSITIONS, PtuPosition, named_position
-from harness.capture import MessageListener, MqttCapture
-from harness.experiments.order_run.camera_sweep import CameraSweep
-from harness.experiments.order_run.piece_tracker import (
-    DELIVERY_START_POSE,
-    ORDER_START_POSE,
-    PieceTracker,
-)
-from harness.nes_capture import NesCapture
-from harness.runs import new_run_dir, write_manifest
+from factory_io.camera.ptu_position import NAMED_POSITIONS, PtuPosition, named_position
+from factory_io.record.capture import MessageListener, MqttCapture
+from factory_io.record.nes_capture import NesCapture
+from factory_io.record.runs import new_run_dir, write_manifest
 from settings import factory_broker
 
 ORDER_COMMAND_TOPIC = "f/o/order"

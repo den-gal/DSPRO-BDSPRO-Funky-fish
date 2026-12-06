@@ -2,7 +2,7 @@
 
 Needs no factory network, only the recording and API credentials:
 
-    uv run python -m harness.experiments.station_map.classify POSES_JSONL [--out LABELS_JSONL]
+    uv run python -m experiments.station_map.classify POSES_JSONL [--out LABELS_JSONL]
 
 Safe to rerun: poses that already have a label are skipped.
 """
@@ -15,7 +15,7 @@ from typing import Literal
 import anthropic
 from pydantic import BaseModel, Field
 
-from harness.frame_labels import (
+from experiments.frame_labels import (
     LabelRefused,
     StationName,
     label_frame,

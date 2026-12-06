@@ -6,7 +6,7 @@ moves the camera.
 
 from collections.abc import Sequence
 
-# Station poses from camera_control.ptu_position, ordered by pan from left to
+# Station poses from factory_io.camera.ptu_position, ordered by pan from left to
 # right. Chosen from the pose frames in datasets/camera/poses: at tilt 0 the
 # camera mostly sees the room, so all of these look down at the stations.
 SWEEP_WAYPOINTS: tuple[str, ...] = ("mpo", "sld", "vgr", "dso", "hbw")

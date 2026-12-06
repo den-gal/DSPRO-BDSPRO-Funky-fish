@@ -2,7 +2,7 @@
 
 Run from the repo root:
 
-    uv run python -m harness.capture OUT_DIR [--duration S] [--no-cam]
+    uv run python -m factory_io.record.capture OUT_DIR [--duration S] [--no-cam]
 
 Writes one file per known topic, named like the NES sinks in
 datasets/recorded/idle_long_20261026, plus all_topics.jsonl with every
@@ -27,8 +27,8 @@ from typing import IO, Any
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 
-from camera_control.cam_frame import CAM_TOPIC
-from camera_control.ptu_client import generate_ts
+from factory_io.camera.cam_frame import CAM_TOPIC
+from factory_io.camera.ptu_client import generate_ts
 from settings import factory_broker
 
 FILE_BY_SUBSCRIPTION = {

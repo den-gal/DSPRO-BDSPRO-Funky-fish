@@ -7,7 +7,7 @@ addresses are substituted here and the result is piped into nes-repl:
 
 Values come from .env, except NES_SINK_DIR: where a capture writes is a
 property of one run, not of the site, so the caller passes it
-(harness.nes_capture does, or --sink-dir here).
+(factory_io.record.nes_capture does, or --sink-dir here).
 """
 
 import argparse
@@ -37,7 +37,7 @@ def render(query: str, values: Mapping[str, str] | None = None) -> str:
         if name == SINK_DIR_PLACEHOLDER:
             raise RuntimeError(
                 "this query writes to a file sink: pass --sink-dir, or run it "
-                "through harness.nes_capture, which creates a run directory"
+                "through factory_io.record.nes_capture, which creates a run directory"
             )
         return setting(name)
 

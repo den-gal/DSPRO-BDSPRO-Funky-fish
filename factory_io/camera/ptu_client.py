@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import paho.mqtt.publish as mqtt_publish
 import paho.mqtt.subscribe as mqtt_subscribe
 
-from camera_control.ptu_position import PtuPosition, relative_moves_between
+from factory_io.camera.ptu_position import PtuPosition, relative_moves_between
 from settings import factory_broker
 
 PTU_COMMAND_TOPIC = "o/ptu"
@@ -16,9 +16,11 @@ PTU_POSITION_TOPIC = "i/ptu/pos"
 POSITION_CHANGE_TIMEOUT_S = 8.0
 
 # Two commands a few milliseconds apart race in the Node-RED to PLC bridge:
-# in a recorded order run, 3 of 4 pan+tilt pairs lost the pan move. Commands
-# seconds apart have always worked; the smallest safe gap is not measured.
-COMMAND_GAP_S = 1.5
+# in the order run of 2026-11-30, 3 of 4 pan+tilt pairs sent 5 to 9 ms apart
+# lost the pan move. With 1.5 s between them, all 44 command groups of
+# 2026-12-04 arrived, and so did the one group sent 0.37 s apart. The
+# smallest safe gap is not measured; 0.5 s stays above the one that worked.
+COMMAND_GAP_S = 0.5
 
 RELATIVE_MOVE_BY_DIRECTION = {
     "up": "relmove_up",

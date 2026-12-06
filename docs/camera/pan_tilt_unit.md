@@ -4,19 +4,19 @@ Findings from reading the Node-RED flows and probing the real camera on
 2026-11-30. Everything under "Measured behaviour" was observed on the unit;
 where something was not tested it says so.
 
-Code that relies on this: `camera_control/ptu_client.py` (real unit),
-`camera_control/ptu_position.py` (units, limits, named positions),
-`camera_control/dummy_camera.py` (in-process fake),
-`camera_control/cam_frame.py` (decode `i/cam` frames),
-`harness/capture.py` (record all topics without NES),
-`harness/experiments/` (station map and recorded order runs; see
-`harness/README.md`).
+Code that relies on this: `factory_io/camera/ptu_client.py` (real unit),
+`factory_io/camera/ptu_position.py` (units, limits, named positions),
+`factory_io/camera/dummy_camera.py` (in-process fake),
+`factory_io/camera/cam_frame.py` (decode `i/cam` frames),
+`factory_io/record/capture.py` (record all topics without NES),
+`experiments/` (station map and recorded order runs; see
+`factory_io/README.md`).
 
 Recorded data: `datasets/camera/poses/` (pose-labelled frames) and
 `datasets/recorded/order_white_20261130/` (a full order with camera).
 
 All of these run from the repo root as modules, for example
-`uv run python -m camera_control.dummy_camera`.
+`uv run python -m factory_io.camera.dummy_camera`.
 
 ## Signal path
 
@@ -110,12 +110,19 @@ Mean of 5 to 7 runs per limit. Single runs scatter by about +/-0.003 units
     run: both executed once, and 3 times the pan move was lost. In one of
     those the tilt move appears to have run twice (10.8 degrees for a
     5 degree command).
-  Commands sent seconds apart have always worked. `move_camera_to` therefore
-  waits 1.5 s between its pan and tilt command; the smallest safe gap has
-  not been measured.
+  - pan and tilt moves 1.5 s apart, in the seven order runs of 2026-12-04:
+    all 44 command groups ended within 1 degree of the asked position;
+  - four moves sent 0.37 s to 1.5 s apart, once on 2026-12-04: all executed.
+  `move_camera_to` waits 0.5 s between its pan and tilt command
+  (`COMMAND_GAP_S`). It was 1.5 s for the runs above. 0.5 s is above the
+  shortest gap that worked, but that gap worked only once: the smallest
+  safe gap lies between 9 ms and 0.37 s and has not been measured.
 - **The position feed lags.** After a command, `i/ptu/pos` keeps the old
-  value for 2 to 5 seconds and then jumps to the new one. It never shows
-  intermediate positions, so motion in progress cannot be tracked from it.
+  value and then jumps to the new one. It never shows intermediate
+  positions, so motion in progress cannot be tracked from it. How long it
+  lags depends on the size of the move, see "Delay of the position feed".
+  (An earlier version of this page said 2 to 5 seconds; that was an
+  impression, not a measurement.)
 - **`stop` did not interrupt anything.** Sent 0.3 s and 1.5 s after
   `end_pan` from the opposite limit, the camera still ended at the far
   limit both times. Either moves complete too fast to interrupt or `stop`
@@ -129,16 +136,81 @@ Mean of 5 to 7 runs per limit. Single runs scatter by about +/-0.003 units
   camera, from either MQTT or the dashboard, while the position feed stayed
   alive. Later the same commands worked. The cause was not found.
 
-## What the dummy reproduces
+### Delay of the position feed
+
+Not from a planned experiment: computed afterwards from the eight recorded
+runs of 2026-11-30 and 2026-12-04 (`runs/order_run/*/raw/all_topics.jsonl`
+and `datasets/recorded/order_white_20261130`). The delay is the time from a
+relative move arriving on `o/ptu` to the first `i/ptu/pos` message that
+shows the target. Moves of 5 degrees and more:
+
+| Axis | Moves | Shortest | Median | Longest |
+|---|---|---|---|---|
+| Pan | 43 | 1.5 s | 2.4 s | 4.1 s |
+| Tilt | 31 | 0.7 s | 1.4 s | 4.1 s |
+
+| Pan move | Moves | Delay |
+|---|---|---|
+| 16 to 30 degrees | 18 | 1.5 to 2.5 s, median 2.0 s |
+| 31 to 50 degrees | 12 | 2.2 to 3.4 s, median 2.7 s |
+| 51 to 71 degrees | 11 | 3.0 to 4.1 s, median 3.6 s |
+
+- A straight line through the points gives about 1.3 s plus 0.03 s per
+  degree on both axes. That is a travel speed of about 30 degrees per
+  second, inferred and not observed.
+- `i/ptu/pos` arrives every 2.0 s (median of 643 messages, range 0.9 to
+  3.0 s).
+- Receive time minus the `ts` inside the message has a median of 1.1 s.
+  This includes any difference between the clocks of the PLC and the laptop.
+- In all cases but one the first changed message already showed the target.
+
+Pan speed seen in the camera frames (2026-12-06, from the six runs of
+2026-12-04): the time for which the picture keeps changing after a pan
+command, for the moves that had no tilt command or one of 1 degree.
+
+| Pan move | Moves | Picture moving for |
+|---|---|---|
+| 25 degrees | 3 | 0.9 to 1.1 s |
+| 65 degrees | 4 | 2.3 to 2.6 s |
+
+- That is about 26 degrees per second, with almost no fixed part.
+- The picture starts to change 0.4 to 1.0 s after the command arrives on
+  `o/ptu`. This includes the delay of the camera stream.
+- Frames come about every 0.28 s, so a duration is good to a quarter of a
+  second. Seven moves is a small sample.
+- No run has a tilt move alone, so the tilt speed was not seen this way.
+
+Limits of these numbers:
+
+- The scripts send a command right after they read the feed, so the
+  commands are not spread evenly over the 2 s cycle. The fixed part
+  (1.3 s) is biased by that; the part per degree should hold.
+- A tilt move was always sent 1.5 s after a pan move and may have waited
+  for it.
+- Eight of 84 commands are left out: six never showed their target in the
+  feed, two matched only after 49 s and 64 s.
+
+## What the mocks reproduce
 
 `DummyCamera` matches the real unit on scale, home pose, the four limits and
 refusing overshooting moves. It is idealised on timing: a move shows up in
 its position at once. Code tested only against the dummy can therefore still
 fail on the real unit if it reads the position too early.
 
+The mock camera on the mock broker (`factory_io/sim/mock_camera.py`) adds
+the delay: a latency drawn from a range, then the travel time at a constant
+speed per axis, and only then does its feed show the new pose. Its default
+values (latency 0.2 to 0.6 s, uniform; pan 26 and tilt 30 degrees per second)
+are placeholders taken from the tables above. Change them with `--latency`,
+`--pan-speed` and `--tilt-speed`, or turn the delay off with `--instant`.
+It does not lose commands that come close together and its feed never
+freezes.
+
 ## Open points
 
 - Exact threshold at which an overshooting move is refused.
+- Speed of each axis and latency of a command, from a planned experiment:
+  moves of several sizes, sent at random times in the 2 s cycle of the feed.
 - Whether `stop` does anything at all, for example during `home`.
 - Behaviour of 1 degree steps and steps above 25.
 - Why the unit ignored all commands in the first session.

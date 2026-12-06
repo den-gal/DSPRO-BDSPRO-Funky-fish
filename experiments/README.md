@@ -1,63 +1,8 @@
-# Harness
+# Experiments
 
-The rig around the factory: it records streams and replays them, and it
-holds the experiments that use that machinery.
-
-| Path | Role |
-|---|---|
-| `capture.py` | Record all factory MQTT topics to JSONL, without NES |
-| `nes_capture.py` | Record the same topics through NES into a dated run directory (see `nes/README.md`) |
-| `replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
-| `log_to_csv.py` | Convert a raw `mosquitto_sub` recording into `factory_*.csv` in the format of the given datasets |
-| `runs.py` | Where a run writes its output; the `run.json` manifest |
-| `frame_labels.py` | Label camera frames with Claude Haiku (shared by experiments) |
-| `experiments/` | One directory per question |
-
-One rule: code under `experiments/` may import the machinery beside it, never
-the other way round.
-
-Planned here, not written yet: a data generator that fabricates streams
-instead of replaying them, and the dummy camera on MQTT.
-
-Everything runs from the repo root as a module, for example
-`uv run python -m harness.capture OUT_DIR`.
-
-## Replay and convert
-
-```bash
-uv run python -m harness.replay datasets/given/TwoOrdersComplete --speed 10
-uv run python -m harness.log_to_csv recording.log --template datasets/given/TwoOrdersComplete --out <dataset folder>
-```
-
-- `replay` reads every set under `datasets/`. Messages keep their recorded
-  timestamps and are sent at their original offsets from the first one.
-  Not replayed: `f/i/nfc/ds` (no timestamp), recorded commands (`o/ptu`,
-  `f/o/order`), and files in which every message carries a placeholder date.
-  The NES-captured JSONL sets only contain the fields their capture query
-  kept (for example no `rt`, `rh`, `gr` on `i/bme680`), so a consumer that
-  requires the full factory payload will not accept them.
-- `replay` options: `--only factory_stock` replays a single file, `--dry-run` prints
-  instead of publishing. The broker is `FACTORY_BROKER_URI` from `.env`
-  unless `--host` / `--port` are given, and the real factory broker is
-  refused: replayed messages would be indistinguishable from live ones.
-- `log_to_csv` reads a log written by
-  `mosquitto_sub -h 192.168.0.10 -t 'f/i/#' -t 'fl/i/#' -t 'i/bme680' -t 'i/ldr' -F '%I %t %p'`.
-  This is a second way to record next to `capture.py`: it yields CSV in the
-  given format without camera frames, while `capture.py` keeps the payloads
-  whole as JSONL with frames.
-
-## Run output
-
-Each run writes to `runs/<experiment>/<YYYYMMDD_HHMMSS>_<label>_<live|sim>/`.
-
-- `runs/` is local history. Git ignores everything in it except each run's
-  `run.json`, so the repo keeps a log of what was run without the data.
-- Ignored data is unprotected: a disk failure or `git clean -fdx` removes it,
-  and factory recordings cannot be re-created. Set `FACTORY_RUNS_DIR` to keep
-  the history on a backed-up path.
-- To keep a recording, promote it: move it into `datasets/` (see
-  `datasets/README.md`), commit it there, and add a `promoted_to` field to
-  its `run.json`.
+One directory per question. They use `factory_io` and `nes`; nothing imports
+them back. `frame_labels.py` labels camera frames with Claude Haiku and is
+shared by the experiments.
 
 ## Before running an experiment
 
@@ -81,9 +26,9 @@ back. Treat the prompt and the output handling as unvalidated.
 At which pan/tilt is each station in view?
 
 ```bash
-uv run python -m harness.experiments.station_map.collect --tilt-min -45 --tilt-max 15 --tilt-step 15
-uv run python -m harness.experiments.station_map.classify runs/station_map/<run>/poses.jsonl
-uv run python -m harness.experiments.station_map.build_map runs/station_map/<run>/poses.jsonl runs/station_map/<run>/labels.jsonl
+uv run python -m experiments.station_map.collect --tilt-min -45 --tilt-max 15 --tilt-step 15
+uv run python -m experiments.station_map.classify runs/station_map/<run>/poses.jsonl
+uv run python -m experiments.station_map.build_map runs/station_map/<run>/poses.jsonl runs/station_map/<run>/labels.jsonl
 ```
 
 - `collect` (factory) moves the camera over a pan/tilt grid, about 7 s per
@@ -93,7 +38,7 @@ uv run python -m harness.experiments.station_map.build_map runs/station_map/<run
   per pose, the primary one and how well it is centred.
 - `build_map` (offline, untested) writes `station_map.json`, `stations.png`
   and `sweep.png`, and prints entries for `NAMED_POSITIONS` in
-  `camera_control/ptu_position.py`.
+  `factory_io/camera/ptu_position.py`.
 
 Tilt below about -45 degrees only shows the camera's own mount and the base
 plate (see `datasets/camera/poses/`), so the default grid skips it.
@@ -104,10 +49,10 @@ What does a full order, or a raw material delivery, look like on MQTT and on
 camera?
 
 ```bash
-uv run python -m harness.experiments.order_run.run_order WHITE
-uv run python -m harness.experiments.order_run.run_order delivery
-uv run python -m harness.experiments.order_run.classify runs/order_run/<run>
-uv run python -m harness.experiments.order_run.compare runs/order_run/<run>
+uv run python -m experiments.order_run.run_order WHITE
+uv run python -m experiments.order_run.run_order delivery
+uv run python -m experiments.order_run.classify runs/order_run/<run>
+uv run python -m experiments.order_run.compare runs/order_run/<run>
 ```
 
 - `run_order` (factory) records one scenario per call: `WHITE`, `RED`,
@@ -128,7 +73,7 @@ uv run python -m harness.experiments.order_run.compare runs/order_run/<run>
     first station turns active.
   - `--camera fixed:<name>`: stay on one named position.
   - `--recorder both` (default): NES sink files (`factory_*.jsonl`, with
-    header line) in the run directory, raw payloads from `harness.capture`
+    header line) in the run directory, raw payloads from `factory_io.record.capture`
     in `raw/`. `nes` or `python` record with one of them only.
   - `--dry-run`: everything except the order and the camera commands.
   - `run.json` has why the run ended, every camera move (`camera_moves`:
@@ -137,7 +82,7 @@ uv run python -m harness.experiments.order_run.compare runs/order_run/<run>
   per pose, the primary one and how well it is centred.
 - `build_map` (offline, untested) writes `station_map.json`, `stations.png`
   and `sweep.png`, and prints entries for `NAMED_POSITIONS` in
-  `camera_control/ptu_position.py`.
+  `factory_io/camera/ptu_position.py`.
 
 Tilt below about -45 degrees only shows the camera's own mount and the base
 plate (see `datasets/camera/poses/`), so the default grid skips it.
@@ -147,9 +92,9 @@ plate (see `datasets/camera/poses/`), so the default grid skips it.
 What does a full order look like on MQTT and on camera?
 
 ```bash
-uv run python -m harness.experiments.order_run.run_order WHITE --camera follow
-uv run python -m harness.experiments.order_run.classify runs/order_run/<run>
-uv run python -m harness.experiments.order_run.compare runs/order_run/<run>
+uv run python -m experiments.order_run.run_order WHITE --camera follow
+uv run python -m experiments.order_run.classify runs/order_run/<run>
+uv run python -m experiments.order_run.compare runs/order_run/<run>
 ```
 
 - `run_order` (factory) records all topics, checks that a raw workpiece of
@@ -180,7 +125,7 @@ Do the NES twin queries publish what was replayed into them?
 
 ```bash
 mosquitto_sub -h localhost -t 'twin/#' -F '%I %t %p' > twin.log     # while replaying
-uv run python -m harness.experiments.twin_output.verify <replayed dataset folder> twin.log
+uv run python -m experiments.twin_output.verify <replayed dataset folder> twin.log
 ```
 
 It covers `twin/stations`, `twin/order`, `twin/stock` and

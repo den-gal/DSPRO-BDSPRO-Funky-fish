@@ -1,7 +1,8 @@
--- NFC reads at the DPS station via PLC/Node-RED; the topic has no timestamp. Payload shape not verified against the live broker.
+-- NFC reads at the DPS station via PLC/Node-RED. The payload also carries a history array (ts and code per step), which this query does not record.
 CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
 
 CREATE LOGICAL SOURCE NFC_DS(
+    "ts" VARSIZED,
     "workpiece/id" VARSIZED,
     "workpiece/type" VARSIZED,
     "workpiece/state" VARSIZED
@@ -17,6 +18,7 @@ CREATE PHYSICAL SOURCE FOR NFC_DS TYPE MQTT SET(
 );
 
 CREATE SINK NFC_DS_SINK(
+    "ts" VARSIZED,
     "workpiece_id" VARSIZED,
     "workpiece_type" VARSIZED,
     "workpiece_state" VARSIZED
@@ -27,6 +29,7 @@ CREATE SINK NFC_DS_SINK(
 );
 
 SELECT
+    "ts",
     "workpiece/id" AS "workpiece_id",
     "workpiece/type" AS "workpiece_type",
     "workpiece/state" AS "workpiece_state"

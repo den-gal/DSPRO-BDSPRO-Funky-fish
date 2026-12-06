@@ -26,12 +26,12 @@ README.
 
 ```
 .
-|-- camera_control/   control the pan-tilt camera over MQTT, decode frames, dummy camera (WP4)
 |-- datasets/         given and recorded factory datasets, index in datasets/README.md
+|-- experiments/      one directory per question, run on the factory or on a simulation (WP1, WP4)
 |-- docs/             findings about the factory (pan-tilt unit), diagrams in docs/diagrams/
+|-- factory_io/       everything that talks MQTT to the factory or stands in for it (WP4):
+|                     camera/ (pan-tilt control, frames), record/, sim/ (mock broker, replay, mock camera)
 |-- factory_twin/     digital twin model of the factory units (WP2/WP3)
-|-- harness/          record, replay and convert factory MQTT streams, plus the
-|                     experiments that run on the factory or on a replay (WP1, WP4)
 |-- nes/              NebulaStream queries: twin topics, analytics (WP1), per-topic capture (WP4)
 |-- runs/             local run history; only each run's run.json is tracked
 |-- settings.py       reads .env: broker and NES addresses
@@ -41,4 +41,4 @@ README.
 ```
 
 Python runs from the repo root as modules, for example
-`uv run python -m harness.replay datasets/given/Idle --dry-run`.
+`uv run python -m factory_io.sim.replay datasets/given/Idle --dry-run`.
