@@ -1,0 +1,155 @@
+{
+  "experiment": "order_run",
+  "target": "live",
+  "commit": "dcd6144",
+  "scenario": "WHITE",
+  "camera": "sweep",
+  "recorder": "both",
+  "dry_run": false,
+  "started": "2026-12-04T17:14:57.650Z",
+  "ended": "2026-12-04T17:18:10.780Z",
+  "end_reason": "all stations idle for 20 s",
+  "order_states": [
+    "ORDERED",
+    "IN_PROCESS",
+    "SHIPPED",
+    "WAITING_FOR_ORDER"
+  ],
+  "sweep_waypoints": [
+    "mpo",
+    "sld",
+    "vgr",
+    "dso",
+    "hbw"
+  ],
+  "sweep_dwell_s": 12.0,
+  "camera_moves": [
+    {
+      "ts": "2026-12-04T17:15:06.889Z",
+      "to": "mpo",
+      "from_pan_deg": 9.0,
+      "from_tilt_deg": -6.0
+    },
+    {
+      "ts": "2026-12-04T17:15:18.964Z",
+      "to": "sld",
+      "from_pan_deg": -49.6,
+      "from_tilt_deg": -24.8
+    },
+    {
+      "ts": "2026-12-04T17:15:31.086Z",
+      "to": "vgr",
+      "from_pan_deg": -9.7,
+      "from_tilt_deg": -19.6
+    },
+    {
+      "ts": "2026-12-04T17:15:43.162Z",
+      "to": "dso",
+      "from_pan_deg": 15.2,
+      "from_tilt_deg": -19.6
+    },
+    {
+      "ts": "2026-12-04T17:15:55.228Z",
+      "to": "hbw",
+      "from_pan_deg": 59.9,
+      "from_tilt_deg": -30.1
+    },
+    {
+      "ts": "2026-12-04T17:16:07.235Z",
+      "to": "dso",
+      "from_pan_deg": 80.0,
+      "from_tilt_deg": -20.2
+    },
+    {
+      "ts": "2026-12-04T17:16:19.289Z",
+      "to": "vgr",
+      "from_pan_deg": 60.1,
+      "from_tilt_deg": -30.4
+    },
+    {
+      "ts": "2026-12-04T17:16:31.437Z",
+      "to": "sld",
+      "from_pan_deg": 15.3,
+      "from_tilt_deg": -20.5
+    },
+    {
+      "ts": "2026-12-04T17:16:43.544Z",
+      "to": "mpo",
+      "from_pan_deg": -9.6,
+      "from_tilt_deg": -20.5
+    },
+    {
+      "ts": "2026-12-04T17:16:55.597Z",
+      "to": "sld",
+      "from_pan_deg": -49.3,
+      "from_tilt_deg": -26.0
+    },
+    {
+      "ts": "2026-12-04T17:17:07.620Z",
+      "to": "vgr",
+      "from_pan_deg": -10.4,
+      "from_tilt_deg": -20.1
+    },
+    {
+      "ts": "2026-12-04T17:17:19.923Z",
+      "to": "dso",
+      "from_pan_deg": 14.5,
+      "from_tilt_deg": -20.1
+    },
+    {
+      "ts": "2026-12-04T17:17:31.952Z",
+      "to": "hbw",
+      "from_pan_deg": 60.4,
+      "from_tilt_deg": -30.2
+    },
+    {
+      "ts": "2026-12-04T17:17:43.978Z",
+      "to": "dso",
+      "from_pan_deg": 80.3,
+      "from_tilt_deg": -20.0
+    },
+    {
+      "ts": "2026-12-04T17:17:56.064Z",
+      "to": "vgr",
+      "from_pan_deg": 60.4,
+      "from_tilt_deg": -30.1
+    }
+  ],
+  "camera_errors": [],
+  "position_feed_is_trusted": true,
+  "nes_errors": [],
+  "nes_line_counts": {
+    "factory_bme680.jsonl": 7,
+    "factory_broadcast.jsonl": 1,
+    "factory_cam.jsonl": 666,
+    "factory_ldr.jsonl": 7,
+    "factory_nfc_ds.jsonl": 2,
+    "factory_nfc_ds_local.jsonl": 2,
+    "factory_order.jsonl": 108,
+    "factory_order_cmd.jsonl": 2,
+    "factory_ptu_cmd.jsonl": 29,
+    "factory_ptu_pos.jsonl": 108,
+    "factory_state_ack.jsonl": 1,
+    "factory_station_state.jsonl": 567,
+    "factory_stock.jsonl": 96
+  },
+  "raw_message_counts": {
+    "f/i/state/dsi": 93,
+    "i/cam": 666,
+    "f/i/state/dso": 94,
+    "f/i/state/sld": 95,
+    "f/i/stock": 97,
+    "i/ptu/pos": 108,
+    "f/i/state/mpo": 94,
+    "f/i/state/hbw": 96,
+    "f/i/state/vgr": 95,
+    "fl/o/nfc/ds": 6,
+    "o/ptu": 29,
+    "f/o/order": 1,
+    "f/i/order": 107,
+    "i/bme680": 6,
+    "i/ldr": 6,
+    "fl/i/nfc/ds": 1,
+    "f/i/nfc/ds": 1
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "experiment": "order_run",
+  "target": "live",
+  "commit": "0a11a91",
+  "scenario": "RED",
+  "camera": "track",
+  "recorder": "both",
+  "dry_run": false,
+  "started": "2026-12-04T17:25:42.717Z",
+  "ended": "2026-12-04T17:29:02.556Z",
+  "end_reason": "all stations idle for 20 s",
+  "order_states": [
+    "ORDERED",
+    "IN_PROCESS",
+    "SHIPPED",
+    "WAITING_FOR_ORDER"
+  ],
+  "sweep_waypoints": [],
+  "sweep_dwell_s": null,
+  "camera_moves": [
+    {
+      "ts": "2026-12-04T17:25:51.944Z",
+      "to": "hbw",
+      "from_pan_deg": 9.0,
+      "from_tilt_deg": -6.0
+    },
+    {
+      "ts": "2026-12-04T17:26:27.612Z",
+      "to": "vgr",
+      "from_pan_deg": 79.6,
+      "from_tilt_deg": -20.4
+    },
+    {
+      "ts": "2026-12-04T17:26:44.575Z",
+      "to": "mpo",
+      "from_pan_deg": 15.1,
+      "from_tilt_deg": -20.4
+    },
+    {
+      "ts": "2026-12-04T17:27:25.506Z",
+      "to": "sld",
+      "from_pan_deg": -29.7,
+      "from_tilt_deg": -30.8
+    },
+    {
+      "ts": "2026-12-04T17:27:54.628Z",
+      "to": "vgr",
+      "from_pan_deg": -9.7,
+      "from_tilt_deg": -28.9
+    },
+    {
+      "ts": "2026-12-04T17:28:09.630Z",
+      "to": "dso",
+      "from_pan_deg": 15.4,
+      "from_tilt_deg": -20.0
+    }
+  ],
+  "camera_errors": [],
+  "position_feed_is_trusted": true,
+  "nes_errors": [],
+  "nes_line_counts": {
+    "factory_bme680.jsonl": 7,
+    "factory_broadcast.jsonl": 1,
+    "factory_cam.jsonl": 691,
+    "factory_ldr.jsonl": 9,
+    "factory_nfc_ds.jsonl": 2,
+    "factory_nfc_ds_local.jsonl": 2,
+    "factory_order.jsonl": 115,
+    "factory_order_cmd.jsonl": 2,
+    "factory_ptu_cmd.jsonl": 13,
+    "factory_ptu_pos.jsonl": 106,
+    "factory_state_ack.jsonl": 1,
+    "factory_station_state.jsonl": 583,
+    "factory_stock.jsonl": 98
+  },
+  "raw_message_counts": {
+    "f/i/state/dsi": 97,
+    "i/cam": 690,
+    "f/i/state/dso": 98,
+    "f/i/state/sld": 97,
+    "f/i/stock": 98,
+    "i/ptu/pos": 105,
+    "f/i/state/mpo": 96,
+    "f/i/state/hbw": 98,
+    "f/i/state/vgr": 98,
+    "fl/o/nfc/ds": 6,
+    "o/ptu": 13,
+    "i/ldr": 8,
+    "f/o/order": 1,
+    "f/i/order": 114,
+    "i/bme680": 6,
+    "fl/i/nfc/ds": 1,
+    "f/i/nfc/ds": 1
+  }
+}
