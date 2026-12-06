@@ -1,0 +1,270 @@
+# 3D model of the camera station
+
+Status: 2026-12-06. Third version. The layout follows the drawing of the station in the occupancy plan.
+The shapes of the blocks are simple. Only the camera body has true dimensions.
+
+## Purpose
+
+The model shows the camera station of the factory in three dimensions.
+A viewer turns the model when the camera moves.
+The viewer reads the position from the MQTT topic `i/ptu/pos`.
+Thus the same model follows the real camera and the mock camera.
+
+## Files
+
+| File | Content |
+|---|---|
+| `assets/camera_station/build.py` | The Blender script that makes the model and the images. |
+| `assets/camera_station/camera_station.glb` | The model in glTF format. The unit is the metre. |
+| `docs/camera/img/model_*.png` | Images of the model. |
+| `docs/camera/img/compare_*.png` | A photo and the model from the same side. |
+| `docs/camera/reference_photos/` | Photos of the real factory, taken on site. |
+
+Photo 03 shows a poster with faces of persons in the background.
+Remove this photo or crop it before you publish the repository.
+
+## How to make the model again
+
+Blender 5.2 is necessary. It is not in the dev shell.
+
+```
+nix shell nixpkgs#blender -c blender -b -P assets/camera_station/build.py -- --renders docs/camera/img
+```
+
+The command writes the glTF file and six images. It takes about three minutes.
+Add `--only model_head` to make one image only. Then the command does not write the glTF file.
+
+## How to see the model move
+
+```
+uv run python -m factory_io.camera.viewer
+```
+
+The command serves a page at http://localhost:8137. The page shows the model at the position on `i/ptu/pos`.
+The viewer reads the broker of `FACTORY_BROKER_URI`. It does not publish. Thus it is safe on the real factory.
+With the mock broker and the mock camera, a command on `o/ptu` moves the model.
+The position feed has no positions between two poses. The page turns the model at 90 degrees for each second to show a movement.
+The numbers on the page are always the reported values.
+Add `?pan=30&tilt=-20` to the address to see a fixed pose without a feed.
+The page uses three.js. The dev shell supplies it in `THREE_JS_DIR`.
+
+## Model from the CAD data of fischertechnik
+
+The CAD model of the factory is on the Internet in some research repositories. It is the property of fischertechnik.
+fischertechnik gives it to owners of a factory on request. Do not put it in this repository. Do not put a model made from it in this repository.
+
+`assets/camera_station/from_cad.py` cuts the camera station out of such a model and gives it the nodes and axes of our model:
+
+```
+nix shell nixpkgs#blender -c blender -b -P assets/camera_station/from_cad.py -- \
+    --source factory_models/imt_atlantique/training_factory_industry_simplified.glb
+```
+
+The command writes `factory_models/camera_station/camera_station.glb`.
+If this file is there, the viewer shows it. If not, the viewer shows the model from `build.py`.
+
+Git ignores the folder `factory_models/`. Put all CAD models from the Internet in this folder, each source in its own folder:
+
+| Folder | Content | Source in the references |
+|---|---|---|
+| `imt_atlantique/` | Full factory, glTF binary | IMT Atlantique |
+| `smart_factory_digital_twin/` | Full factory, glTF with a `.bin` file of 400 MB | jonathangu0 |
+| `modular_gui/` | Full factory, FBX | TomasSedlacek99 |
+| `sintef_sindit/` | Four stations, STEP. Blender cannot read STEP. | SINTEF |
+| `aws_lowpoly/` | Simple model made by hand | FabianBellgardt |
+| `camera_station/` | The result of `from_cad.py` | |
+The script was made for the file `training_factory_industry_simplified.glb` of IMT Atlantique
+(https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry, branch `dev`).
+In that file the camera station is the node `MPOSensorUnit`.
+
+Values from the CAD model that are different in our model from `build.py`:
+
+| Item | CAD model | Model from `build.py` |
+|---|---|---|
+| Tilt gear | outer diameter 47.6 mm (30 teeth) | 40 teeth, radius 30 mm |
+| Height of the tilt axis above the pan joint | 67.3 mm | 72.5 mm |
+| Lens | 20.6 mm to the right of the pan axis | on the pan axis |
+| Pose in the file | pan -1.2 degrees, tilt -12.3 degrees | pan 0, tilt 0 |
+
+The script turns the camera to pan 0 and tilt 0. It finds the two axes and the lens from round faces in the mesh.
+
+## Structure of the model
+
+The model has three levels. Each level is a named node in the glTF file.
+The file has 12 nodes. Each node below a level is one mesh.
+
+```
+camera_station           fixed
+|-- mpo_housing          oven housing of the multi-processing station
+|-- deck                 base plate, frame of black beams, four blocks below the ring
+|-- slew_ring            black gear ring with 58 teeth
+|-- pan_drive            pan motor, worm shaft, traffic light, red "online" lamp, label
+|-- reference_switch     switch of the pan axis
+`-- pan                  turns about the vertical axis
+    |-- pan_body         turntable, two cheeks, tilt motor, pinion, switch of the tilt axis, wires
+    `-- tilt             turns about the horizontal axis
+        |-- tilt_cradle  axle, black tilt gear with 40 teeth, block below the camera
+        |-- camera_body  camera, lens, USB cable with ferrite
+        `-- optical_centre   the point where a virtual camera goes
+```
+
+Rules for a viewer:
+
+- Set only the rotation of the node `pan` and the rotation of the node `tilt`.
+- For a pan angle `p` in degrees, turn `pan` by `-p` about the glTF axis +Y.
+- For a tilt angle `t` in degrees, turn `tilt` by `+t` about the glTF axis +X.
+- At pan 0 and tilt 0, the camera points along the glTF axis -Z.
+- Pan increases to the right. Tilt increases upward. This agrees with `i/ptu/pos`.
+- Each joint node has the properties `joint_axis_gltf` and `range_deg` in its `extras`.
+
+A better model can replace this model. It must have the same node names and the same axes.
+
+## Dimensions
+
+| Item | Value | Source |
+|---|---|---|
+| Camera body | 45 x 30 x 30.5 mm | Datasheet of the USB camera, part 152522 |
+| Grid of the building blocks | 15 mm | fischertechnik standard |
+| Pan range | -88.8 to +89.0 degrees | Measured, `docs/camera/pan_tilt_unit.md` |
+| Tilt range | -88.8 to +88.4 degrees | Measured, `docs/camera/pan_tilt_unit.md` |
+| Camera housing without the lens | 16 mm deep | Estimate from the drawing |
+| Slewing ring | 58 teeth, radius 43.5 mm | Drawing. The radius assumes module 1.5. |
+| Tilt gear | 40 teeth, radius 30 mm | Drawing. The radius assumes module 1.5. |
+| Pinion of the tilt gear | 10 teeth, radius 7.5 mm | Drawing. The radius assumes module 1.5. |
+| Height of the base plate above the table | 150 mm | Estimate. No photo shows it clearly. |
+| Height of the pan joint above the base plate | 27 mm | Block count from the drawing |
+| Height of the tilt axis above the pan joint | 72.5 mm | Block count from the drawing |
+| Bottom of the camera above the tilt axis | 31 mm | The camera is on the rim of the tilt gear |
+| All other parts | multiples of 15 mm | Block count from the drawing |
+
+The drawing has no dimensions. A block count is correct only if we identified each block correctly.
+
+The datasheet does not say which side of the camera is 30 mm and which side is 30.5 mm.
+The model uses 30.5 mm as the depth of the housing and the lens together.
+
+## Open points
+
+1. Measure the height of the tilt axis above the base plate on site.
+2. Measure the diameter of the slewing ring and the depth of the camera housing on site.
+3. Find the field of view of the lens. No document gives it. Recorded frames at known poses can give it.
+4. Find what the camera points at when pan and tilt are 0. The model assumes: straight to the front and level.
+   Zero is the middle of the travel of each axis. It is not a measured direction.
+   The official source for the 9 V factory measures the position from a calibrated centre (925 of 1500 encoder steps for pan).
+   Our unit does not show such an asymmetry: moves to the two sides of the centre were correct within 1 degree
+   (`docs/order_run/observations_20261204.md`).
+5. Ask the chair to request the CAD data from fischertechnik. Then the team can share the model.
+   The public copies are sufficient to see the model. They are not sufficient to pass it on.
+6. The blocks are boxes with a dark line for the groove. Real blocks have pins, grooves and holes.
+7. The real station has more small parts and many more cables than the model. The cables in the model are examples.
+8. The USB cable is a part of the node `tilt`. It does not bend when the camera tilts.
+9. The lamps do not change. The model shows the green lamp on.
+10. The position of the worm shaft of the pan motor is an estimate. The drawing does not show it clearly.
+11. The occupancy plan is not consistent about the motors. See the section below.
+
+## What we found on the Internet
+
+- The CAD model of the factory from fischertechnik is in four public repositories of research groups and students.
+  Three of them contain the camera station. fischertechnik did not publish these files and gave no licence for them.
+  See "CAD models of the factory" in the references.
+- fischertechnik gives the CAD data to owners of a factory on request. One university signed a non-disclosure agreement for it.
+- There is no separate CAD file of the camera station. It is a part of the models of the full factory.
+- The free demonstration version of "fischertechnik designer" contains its part library as STL files.
+  The library has approximately 1500 parts. The name of each file is the article number. The library is not free to pass on.
+  It contains the USB camera, the slewing ring, the gears and the 9 V encoder motor.
+- No model was found for the 24 V encoder motors (144643 and 168988), the TXT 4.0 controller and the 24 V adapter boards.
+- The open part libraries contain building blocks and struts only. They do not contain gears, motors or the slewing ring.
+- The official source code for the 9 V factory is public. It contains the calibration of the pan-tilt unit:
+  centre at pan 925 and tilt 425, end at pan 1500 and tilt 700, position "HBW" at pan 1450 and tilt 290.
+  The unit is the encoder step. The reference position is 0.
+- The pan motor and the tilt motor are encoder motors. Each axis has a reference switch.
+- The station has a green, a yellow and a red lamp and a second red lamp with the name "online".
+- The table in the occupancy plan gives motor M1 to the "vertical" axis and motor M2 to the "horizontal" axis.
+  The drawing on page 15 of the same plan shows M1 at the slewing ring (pan) and M2 at the tilt gear.
+  The model follows the drawing. Do a test on site before you use the names M1 and M2 in code.
+- Libraries of single fischertechnik parts exist for OpenSCAD and FreeCAD.
+- The program "fischertechnik designer" exports VRML and X3D. It does not export STEP.
+- Some sites did not let the search open their pages: Thingiverse, Printables, Cults3D, GrabCAD, 3D Warehouse, TurboSquid.
+  The search covered them through search engines only.
+
+## References
+
+Dimensions and behaviour of the camera:
+
+- Datasheet of the USB camera 152522: https://content.ugfischer.com/cbfiles/fischer/Zulassungen/ft/152522-USB-Camera.pdf
+- Product page of the USB camera: https://www.fischertechnik.de/en/products/spare-parts/electronics/152522-usb-camera-black
+- Entry of the USB camera in the community part database: https://ft-datenbank.de/ft-article/4407
+- Measured behaviour of our unit: `docs/camera/pan_tilt_unit.md`
+- Conversion and station poses in code: `factory_io/camera/ptu_position.py`
+
+Official source code and interface (9 V factory):
+
+- Repository: https://github.com/fischertechnik/txt_training_factory
+- Pan-tilt unit: `TxtSmartFactoryLib/include/TxtPanTiltUnit.h`, `TxtSmartFactoryLib/src/TxtPanTiltUnit.cpp`, `TxtSmartFactoryLib/src/TxtPanTiltUnitCalibData.cpp` in that repository
+- Pin assignment: https://github.com/fischertechnik/txt_training_factory/blob/master/TxtSmartFactoryLib/doc/PinAssignmentTXT.md
+- MQTT interface: https://fischertechnik.github.io/txt_training_factory_doc/html/md_MqttInterface.html
+- Library documentation: https://fischertechnik.github.io/txt_training_factory_doc/html/index.html
+
+Factory, 24 V version:
+
+- Product page, article 560840: https://www.fischertechnik.de/en/products/industry-and-universities/training-models/560840-training-factory-industry-4-0-24v-complete-set-with-plc-s7-1500
+- Technical documents: https://www.fischertechnik.de/en/industry-and-universities/technical-documents/simulate/training-factory-industry-4,-d-,0-24v
+- Occupancy plan in German: `TDB_Lernfabrik_40_24V-Belegungsplan-DE.pdf` in the same folder as the manuals below.
+  Page 15 has the drawing of the camera station. This drawing is the primary source for the layout of the model.
+  Page 17 has all inputs and outputs of the camera station.
+- Kickoff slides of the course, 2026-10-12, page 21: an image of the camera station without the factory around it
+- Manuals from fischertechnik (calibration, commissioning, components, occupancy plans, PLC tasks): the folder `FischerTechnikLearningFactory/` in the repository root, not tracked
+- PLC program of another university for the 24 V factory: https://github.com/UALR-CORE-Center/plc_training_factory_24v
+- Offer of CAD data on request: https://www.fischertechnikwebshop.com/en-gb/training-factory-industry-4-0-24v-simulation-554868-en-gb and https://www.fischertechnik.biz/fischertechnik-training-factory-4-0-24v
+
+CAD models of the factory (property of fischertechnik, no licence, for local use only):
+
+- Full factory as glTF and Blender file, with a node for each station. The camera station is `MPO/MPOSensorUnit`.
+  `from_cad.py` uses this file: https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`)
+- Full 24 V factory as glTF, with a description of the moving axes of each station (`docs/STATIONS.md`): https://github.com/jonathangu0/Smart-Factory-Digital-Twin
+- Full factory as FBX: https://github.com/TomasSedlacek99/Modular_GUI
+- STEP files of the high-bay warehouse, the multi-processing station, the vacuum gripper and the sorting line.
+  No camera station. A note in the folder says that fischertechnik has the copyright: https://github.com/SINTEF-9012/SINDIT (folder `learning_factory_instance/binaries_import/`)
+- A simple model of the factory made by hand, not from the CAD data: https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS
+- A model of the vacuum gripper made by a student, as STL and Blender files: https://gitlab.com/YBachmann/digitaler-zwilling-eines-fischertechnik-roboters
+- How a student project converted the STEP files to GLB: https://github.com/Florent-JIA/Digital-twin-of-a-Fischertechnik-factory
+
+How to get the CAD data from fischertechnik:
+
+- Offer in the product description: https://www.fischertechnikwebshop.com/en-gb/training-factory-industry-4-0-24v-simulation-554868-en-gb
+- Industry Solution Guide 2025, with the address of fischertechnik: https://apps.fischer.de/ecom/fischertechnik/ePaper/Industry-Solution-Guide-2025-EN/
+- A thesis that quotes fischertechnik about the non-disclosure agreement: https://riunet.upv.es/server/api/core/bitstreams/97a2b9bf-96c8-450c-ab24-b0223b38cc93/content
+- A laboratory that says who can get the models: https://www.edtlab.fr/en/use-cases/uc20-fischertechnik-manufacturing-mbdo-r0-3
+
+Part libraries and tools:
+
+- fischertechnik parts for OpenSCAD (MIT licence; blocks, angle blocks, hubs, axles, struts): https://github.com/tenbaht/fischertechnik
+- A second OpenSCAD library (no licence; a generator of compatible parts): https://github.com/Karijn/FisherParts
+- Printable copies of blocks, a gear and the mini switch (GPL-3.0): https://github.com/simoninns/Beeb-Bot
+- Parametric parts for FreeCAD (page not opened): https://www.thingiverse.com/thing:86301
+- fischertechnik designer: http://www.3dprofi.de/en/
+- Demonstration version of the designer, with the part library as STL files: http://www.3dprofi.de/downloads/ftdesigner_1_8_2.exe
+- Community part files for the designer: https://www.ftcommunity.de/knowhow/ftdesigner/
+- Forum thread about the STL files of the designer: https://forum.ftcommunity.de/viewtopic.php?t=3914
+- Community part database with article numbers and photos, no 3D files: https://ft-datenbank.de/
+- CAD files from fischertechnik for microcontroller housings, the only official STEP files found: https://www.fischertechnik.de/en/maker
+
+Dimensions of parts:
+
+- Groove of the building blocks, with a drawing (ft:pedia 1/2016, pages 8 and 9): https://ftcommunity.de/ftpedia/2016/2016-1/ftpedia-2016-1.pdf
+- Measured values of groove and pin: https://forum.ftcommunity.de/viewtopic.php?t=3709
+- Measured values of the angle blocks: https://forum.ftcommunity.de/viewtopic.php?t=4087
+- Dimensions of the mini switch, the phototransistor, the USB camera and the encoder motors: https://www.studica.com/Images/uploaded/Resources/FT/ft_sim_training_guidev2_6_2020.pdf
+- Datasheet of the 24 V encoder motor 144643: https://fiproductmedia.azureedge.net/media/Certification%20Documents/Technical%20Datasheets/fischertechnik/TDB_144643-ENCODERMOTOR24V.pdf
+- Official list of single parts with article numbers: https://fiproductmedia.azureedge.net/media/Marketing%20Materials/Part%20lists%20fischertechnik/MA_FISCHERTECHNIK_EINZELTEILLISTE.pdf
+- Gears (module 1.5, not read by us): https://www.ftcommunity.de/ftpedia/2012/2012-1/ftpedia-2012-1.pdf
+- glTF 2.0 specification (node hierarchy, extras, axes): https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+- three.js 0.170.0, used by the viewer page: https://threejs.org/
+
+Other 3D work on fischertechnik factories:
+
+- Unity simulation of fischertechnik training models (GPL-3.0, no mesh files, not the training factory): https://github.com/ENils1/FTsim-OpenPLC
+- Virtual commissioning with Siemens NX from the CAD files, model not public: https://quality-automation.de/en/digital-twin-of-a-model-for-virtual-commissioning/
+- NX model made from measurements of the factory, no download: https://ceur-ws.org/Vol-3506/shortpaper09.pdf
+- Digital twin in Java, no 3D model: https://github.com/matteo-martinelli/fischertechnik-training-factory-digital-twin
+- Case studies with Unity and TIA Portal: https://www.mdpi.com/1424-8220/23/10/4977
+- Digital shadow of the factory in a university course: https://www.sciencedirect.com/science/article/pii/S1877050922023389

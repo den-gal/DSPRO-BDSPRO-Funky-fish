@@ -1,0 +1,312 @@
+"""Show the 3D model of the camera station at the position on i/ptu/pos, and the picture on i/cam.
+
+Subscribes to both topics on FACTORY_BROKER_URI and serves a page that
+turns the model to match and shows the latest frame beside it. It only
+reads: it never publishes, so it is safe on the real factory broker. On the
+mock broker it follows the mock camera and the frames of a replay, on the
+real one the real camera.
+
+The mock camera can also serve this page itself (mock_camera --viewer). The
+model then shows where the mock camera really points, also in the middle of
+a move, which i/ptu/pos never tells.
+
+    uv run python -m factory_io.camera.viewer
+
+The page needs three.js, which the dev shell provides as THREE_JS_DIR.
+docs/camera/model.md describes the model and the two joints the page moves.
+"""
+
+import argparse
+import json
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import paho.mqtt.client as mqtt
+
+from factory_io.camera.cam_frame import CAM_TOPIC
+from factory_io.camera.ptu_client import PTU_POSITION_TOPIC
+from factory_io.camera.ptu_position import PtuPosition
+from settings import REPO_ROOT, factory_broker, setting
+
+PAGE_FILE = Path(__file__).with_name("viewer.html")
+BUILT_MODEL = REPO_ROOT / "assets" / "camera_station" / "camera_station.glb"
+# Ignored by git: holds fischertechnik's CAD, which must not be passed on.
+CAD_MODEL = REPO_ROOT / "factory_models" / "camera_station" / "camera_station.glb"
+DEFAULT_PORT = 8137
+
+# An idle event stream is only noticed as dead when something is written to it.
+KEEPALIVE_INTERVAL_S = 15.0
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".glb": "model/gltf-binary",
+}
+
+
+def model_file(cad_model: Path = CAD_MODEL, built_model: Path = BUILT_MODEL) -> Path:
+    """The model to show: the one from_cad.py cut out of the CAD if it is there, else the one build.py made."""
+    return cad_model if cad_model.is_file() else built_model
+
+
+def pose_event(payload: bytes) -> str | None:
+    """Turn one i/ptu/pos payload into the JSON the page reads; None if it is not a position."""
+    try:
+        reading = json.loads(payload)
+        pan, tilt = reading["pan"], reading["tilt"]
+    except ValueError, KeyError, TypeError:
+        return None
+    # bool is an int to Python, but true is not a position.
+    if any(
+        isinstance(value, bool) or not isinstance(value, int | float)
+        for value in (pan, tilt)
+    ):
+        return None
+    return position_event(
+        PtuPosition.from_units(pan, tilt), reading.get("ts"), units=(pan, tilt)
+    )
+
+
+def position_event(
+    position: PtuPosition,
+    ts: object,
+    source: str = PTU_POSITION_TOPIC,
+    units: tuple[float, float] | None = None,
+) -> str:
+    """The JSON the page reads for one pose. source is what the page says it follows."""
+    pan, tilt = units if units is not None else position.to_units()
+    return json.dumps(
+        {
+            "pan_deg": position.pan_deg,
+            "tilt_deg": position.tilt_deg,
+            "pan": pan,
+            "tilt": tilt,
+            "ts": ts,
+            "source": source,
+        }
+    )
+
+
+JPEG_DATA_URI = "data:image/jpeg;base64,"
+
+
+def frame_event(payload: bytes) -> str | None:
+    """Turn one i/cam payload into the JSON the page reads; None if it is not a frame.
+
+    The frame stays the base64 JPEG it arrived as: a browser shows that
+    directly, so nothing is decoded here.
+    """
+    try:
+        reading = json.loads(payload)
+        data = reading["data"]
+    except ValueError, KeyError, TypeError:
+        return None
+    if not isinstance(data, str) or not data:
+        return None
+    if data.startswith("data:"):
+        # The page puts this into an <img>; anything but an image has no business there.
+        if not data.startswith("data:image/"):
+            return None
+    else:
+        data = JPEG_DATA_URI + data
+    return json.dumps({"image": data, "ts": reading.get("ts")})
+
+
+class LatestFeed:
+    """The latest event of one kind, handed from the MQTT thread to every open page."""
+
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._version = 0
+        self._event: str | None = None
+
+    def update(self, event: str) -> None:
+        with self._changed:
+            self._version += 1
+            self._event = event
+            self._changed.notify_all()
+
+    def newer_than(self, seen_version: int, timeout_s: float) -> tuple[int, str | None]:
+        """Wait for an event newer than seen_version; (seen_version, None) if none came in time.
+
+        Only the latest pose or frame matters to a viewer, so events that
+        arrive faster than a page reads them are skipped, not queued.
+        """
+        with self._changed:
+            self._changed.wait_for(lambda: self._version > seen_version, timeout_s)
+            if self._version > seen_version:
+                return self._version, self._event
+            return seen_version, None
+
+
+def make_server(
+    feed: LatestFeed,
+    port: int,
+    three_dir: Path,
+    model: Path | None = None,
+    frames: LatestFeed | None = None,
+) -> ThreadingHTTPServer:
+    """The HTTP server for the page, the model, three.js and the streams of poses and frames, on loopback."""
+    three_root = three_dir.resolve()
+    served_model = model if model is not None else model_file()
+    frame_feed = frames if frames is not None else LatestFeed()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            path = unquote(urlsplit(self.path).path)
+            if path == "/events":
+                self.stream(feed)
+            elif path == "/frames":
+                self.stream(frame_feed)
+            elif path == "/":
+                self.send_file(PAGE_FILE)
+            elif path == "/camera_station.glb":
+                self.send_file(served_model)
+            elif path.startswith("/three/"):
+                target = (three_root / path.removeprefix("/three/")).resolve()
+                # resolve() has followed every "..", so this keeps the request inside the directory.
+                if target.is_relative_to(three_root):
+                    self.send_file(target)
+                else:
+                    self.send_error(404)
+            else:
+                self.send_error(404)
+
+        def send_file(self, file: Path) -> None:
+            if not file.is_file():
+                self.send_error(404)
+                return
+            body = file.read_bytes()
+            self.send_response(200)
+            self.send_header(
+                "Content-Type",
+                CONTENT_TYPES.get(file.suffix, "application/octet-stream"),
+            )
+            self.send_header("Content-Length", str(len(body)))
+            # The model is rebuilt in place; a cached copy would hide the new one.
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def stream(self, events: LatestFeed) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            seen_version = 0
+            try:
+                while True:
+                    seen_version, event = events.newer_than(
+                        seen_version, KEEPALIVE_INTERVAL_S
+                    )
+                    self.wfile.write(
+                        f"data: {event}\n\n".encode()
+                        if event is not None
+                        else b": keepalive\n\n"
+                    )
+                    self.wfile.flush()
+            except BrokenPipeError, ConnectionResetError:
+                pass
+
+        def log_message(self, format: str, *args: object) -> None:
+            # One line per request would bury the few messages that matter.
+            pass
+
+    class Server(ThreadingHTTPServer):
+        # A page that is still open must not keep the process from exiting.
+        daemon_threads = True
+
+    return Server(("127.0.0.1", port), Handler)
+
+
+def page_server(port: int, feed: LatestFeed, frames: LatestFeed) -> ThreadingHTTPServer:
+    """make_server with the three.js and the model of this checkout; the error says what is missing."""
+    three_dir = Path(setting("THREE_JS_DIR"))
+    model = model_file()
+    if not model.is_file():
+        raise FileNotFoundError(
+            f"{model} is missing; build it with assets/camera_station/build.py"
+        )
+    return make_server(feed, port, three_dir, model, frames)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_PORT,
+        help="local port of the page (default: %(default)s)",
+    )
+    args = parser.parse_args()
+
+    feed, frames = LatestFeed(), LatestFeed()
+    try:
+        host, port = factory_broker()
+        server = page_server(args.port, feed, frames)
+    except (RuntimeError, ValueError, OSError) as error:
+        print(f"camera viewer: {error}", file=sys.stderr)
+        return 1
+
+    def on_connect(
+        client: mqtt.Client,
+        userdata: object,
+        flags: mqtt.ConnectFlags,
+        reason_code: mqtt.ReasonCode,
+        properties: mqtt.Properties | None,
+    ) -> None:
+        # Subscribing here, not once after connect(), restores the subscription after a reconnect.
+        client.subscribe([(PTU_POSITION_TOPIC, 0), (CAM_TOPIC, 0)])
+
+    def on_message(
+        client: mqtt.Client, userdata: object, message: mqtt.MQTTMessage
+    ) -> None:
+        is_frame = message.topic == CAM_TOPIC
+        event = (
+            frame_event(bytes(message.payload))
+            if is_frame
+            else pose_event(bytes(message.payload))
+        )
+        if event is None:
+            # A frame is tens of kilobytes; its start is enough to see what came.
+            print(
+                f"ignored on {message.topic}: {bytes(message.payload)[:80]!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            (frames if is_frame else feed).update(event)
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client.on_connect = on_connect
+    client.on_message = on_message
+    try:
+        client.connect(host, port)
+    except OSError as error:
+        server.server_close()
+        print(f"camera viewer: {error}", file=sys.stderr)
+        return 1
+    client.loop_start()
+    print(
+        f"camera viewer: http://localhost:{args.port} follows {PTU_POSITION_TOPIC} and {CAM_TOPIC} on {host}:{port}",
+        flush=True,
+    )
+    print(f"model: {model_file().relative_to(REPO_ROOT)}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        client.loop_stop()
+        client.disconnect()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

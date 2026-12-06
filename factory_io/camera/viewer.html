@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera station</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #d9dde2; font: 14px/1.4 system-ui, sans-serif; color: #1b1f24; }
+  canvas { display: block; }
+  #hud { position: fixed; top: 12px; left: 12px; padding: 10px 14px; background: rgba(255, 255, 255, 0.88); border-radius: 8px; min-width: 15em; }
+  #hud table { border-collapse: collapse; }
+  #hud td { padding: 1px 0; }
+  #hud td + td { text-align: right; padding-left: 1.2em; font-variant-numeric: tabular-nums; }
+  #hud .big td { font-size: 20px; font-weight: 600; }
+  #state, #frame-state { margin-top: 6px; color: #5b6570; }
+  #state.stale, #frame-state.stale { color: #b3261e; }
+  #feed { position: fixed; right: 12px; bottom: 12px; padding: 10px; background: rgba(255, 255, 255, 0.88); border-radius: 8px; }
+  /* The camera sends 320 x 240; twice that is still sharp enough and leaves the model in view. */
+  #frame { display: block; width: min(480px, 34vw); aspect-ratio: 4 / 3; background: #1b1f24; border-radius: 4px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="hud">
+  <table>
+    <tr class="big"><td>Pan</td><td id="pan">-</td></tr>
+    <tr class="big"><td>Tilt</td><td id="tilt">-</td></tr>
+    <tr><td>Raw pan</td><td id="raw-pan">-</td></tr>
+    <tr><td>Raw tilt</td><td id="raw-tilt">-</td></tr>
+    <tr><td>Reported</td><td id="ts">-</td></tr>
+  </table>
+  <div id="state">Waiting for i/ptu/pos</div>
+</div>
+<div id="feed">
+  <img id="frame" alt="Latest frame of the camera">
+  <div id="frame-state">Waiting for i/cam</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// The position feed jumps from one pose to the next and never shows the way
+// between. The model turns at this speed so that a jump reads as a movement;
+// the numbers always show what was reported.
+const DISPLAY_SPEED_DEG_PER_S = 90;
+// The position comes about every 2 s, frames several times a second. Well past that, what is shown is old.
+const STALE_AFTER_MS = 8000;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xd9dde2);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+sun.position.set(0.6, 1.2, -0.8);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.9);
+fill.position.set(-0.8, 0.5, 0.6);
+scene.add(fill);
+
+const eye = new THREE.PerspectiveCamera(35, 1, 0.01, 10);
+const controls = new OrbitControls(eye, renderer.domElement);
+
+// Models differ in size and in where their floor is, so the view is set from what was loaded.
+function frame(model) {
+  const box = new THREE.Box3().setFromObject(model);
+  const centre = box.getCenter(new THREE.Vector3());
+  const distance = box.getSize(new THREE.Vector3()).length() * 1.5;
+  // The camera of the station looks along -Z, so the viewer stands in front of it and a little to its right.
+  eye.position.copy(centre).add(new THREE.Vector3(0.45, 0.5, -0.75).normalize().multiplyScalar(distance));
+  controls.target.copy(centre);
+  controls.update();
+}
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  eye.aspect = window.innerWidth / window.innerHeight;
+  eye.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const joints = {};
+const target = { pan: 0, tilt: 0 };
+const shown = { pan: 0, tilt: 0 };
+let lastEventAt = null;
+let lastFrameAt = null;
+let lastFrameTs = null;
+
+// The contract of the model (docs/camera/model.md): pan p turns the node
+// "pan" by -p about +Y, tilt t turns the node "tilt" by +t about +X.
+const PAN_AXIS = new THREE.Vector3(0, -1, 0);
+const TILT_AXIS = new THREE.Vector3(1, 0, 0);
+
+function applyPose() {
+  if (!joints.pan) return;
+  joints.pan.node.quaternion.copy(joints.pan.rest).multiply(new THREE.Quaternion().setFromAxisAngle(PAN_AXIS, THREE.MathUtils.degToRad(shown.pan)));
+  joints.tilt.node.quaternion.copy(joints.tilt.rest).multiply(new THREE.Quaternion().setFromAxisAngle(TILT_AXIS, THREE.MathUtils.degToRad(shown.tilt)));
+}
+
+new GLTFLoader().load('/camera_station.glb', (gltf) => {
+  scene.add(gltf.scene);
+  frame(gltf.scene);
+  for (const name of ['pan', 'tilt']) {
+    const node = gltf.scene.getObjectByName(name);
+    joints[name] = { node, rest: node.quaternion.clone() };
+  }
+  // A line along the optical axis shows where the camera points.
+  const axis = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -0.6)]),
+    new THREE.LineBasicMaterial({ color: 0x1565c0 }),
+  );
+  gltf.scene.getObjectByName('optical_centre').add(axis);
+  applyPose();
+});
+
+function show(id, text) { document.getElementById(id).textContent = text; }
+
+// What the pose comes from; the mock camera can feed the page without the broker.
+let poseSource = 'i/ptu/pos';
+
+function setPose(pose) {
+  if (pose.source) poseSource = pose.source;
+  target.pan = pose.pan_deg;
+  target.tilt = pose.tilt_deg;
+  show('pan', pose.pan_deg.toFixed(1) + ' deg');
+  show('tilt', pose.tilt_deg.toFixed(1) + ' deg');
+  show('raw-pan', pose.pan === undefined ? '-' : pose.pan.toFixed(4));
+  show('raw-tilt', pose.tilt === undefined ? '-' : pose.tilt.toFixed(4));
+  show('ts', pose.ts ? String(pose.ts).slice(11, 23) : '-');
+}
+
+// ?pan=30&tilt=-20 shows a fixed pose without a feed, for a look at the model alone.
+const query = new URLSearchParams(location.search);
+if (query.has('pan') || query.has('tilt')) {
+  setPose({ pan_deg: Number(query.get('pan') ?? 0), tilt_deg: Number(query.get('tilt') ?? 0) });
+  shown.pan = target.pan;
+  shown.tilt = target.tilt;
+  show('state', 'Fixed pose from the address');
+}
+
+const events = new EventSource('/events');
+events.onmessage = (message) => {
+  const first = lastEventAt === null;
+  setPose(JSON.parse(message.data));
+  lastEventAt = performance.now();
+  if (first) {
+    // Nothing moved to get here; start at the reported pose.
+    shown.pan = target.pan;
+    shown.tilt = target.tilt;
+  }
+};
+
+const frames = new EventSource('/frames');
+frames.onmessage = (message) => {
+  const frame = JSON.parse(message.data);
+  document.getElementById('frame').src = frame.image;
+  lastFrameAt = performance.now();
+  lastFrameTs = frame.ts ? String(frame.ts).slice(11, 23) : null;
+};
+
+function approach(current, goal, maxStep) {
+  const delta = goal - current;
+  return Math.abs(delta) <= maxStep ? goal : current + Math.sign(delta) * maxStep;
+}
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const maxStep = DISPLAY_SPEED_DEG_PER_S * clock.getDelta();
+  shown.pan = approach(shown.pan, target.pan, maxStep);
+  shown.tilt = approach(shown.tilt, target.tilt, maxStep);
+  applyPose();
+  if (lastEventAt !== null) {
+    const age = performance.now() - lastEventAt;
+    const state = document.getElementById('state');
+    state.classList.toggle('stale', age > STALE_AFTER_MS);
+    state.textContent = age > STALE_AFTER_MS ? 'No position for ' + Math.round(age / 1000) + ' s' : 'Following ' + poseSource;
+  }
+  if (lastFrameAt !== null) {
+    const age = performance.now() - lastFrameAt;
+    const state = document.getElementById('frame-state');
+    state.classList.toggle('stale', age > STALE_AFTER_MS);
+    state.textContent = age > STALE_AFTER_MS ? 'No frame for ' + Math.round(age / 1000) + ' s' : 'i/cam' + (lastFrameTs ? ' at ' + lastFrameTs : '');
+  }
+  renderer.render(scene, eye);
+});
+</script>
+</body>
+</html>
