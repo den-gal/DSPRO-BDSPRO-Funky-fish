@@ -1,0 +1,126 @@
+{
+  "experiment": "camera_control",
+  "target": "sim",
+  "commit": "db89ae8",
+  "query": "nes/queries/camera_control/follow_active_station.sql",
+  "dataset": "runs/order_run/20261204_182542_red_live/raw",
+  "replay_exit_code": 0,
+  "commands": [
+    {
+      "at_s": 40.922,
+      "ts": "2026-12-06T15:23:06.000Z",
+      "cmd": "relmove_right",
+      "degree": 71
+    },
+    {
+      "at_s": 41.013,
+      "ts": "2026-12-06T15:23:06.000Z",
+      "cmd": "relmove_down",
+      "degree": 14
+    },
+    {
+      "at_s": 59.036,
+      "ts": "2026-12-06T15:23:24.000Z",
+      "cmd": "relmove_left",
+      "degree": 65
+    },
+    {
+      "at_s": 77.053,
+      "ts": "2026-12-06T15:23:42.000Z",
+      "cmd": "relmove_left",
+      "degree": 45
+    },
+    {
+      "at_s": 77.071,
+      "ts": "2026-12-06T15:23:42.000Z",
+      "cmd": "relmove_down",
+      "degree": 10
+    },
+    {
+      "at_s": 119.08,
+      "ts": "2026-12-06T15:24:24.000Z",
+      "cmd": "relmove_up",
+      "degree": 1
+    },
+    {
+      "at_s": 119.094,
+      "ts": "2026-12-06T15:24:24.000Z",
+      "cmd": "relmove_right",
+      "degree": 20
+    },
+    {
+      "at_s": 149.204,
+      "ts": "2026-12-06T15:24:54.000Z",
+      "cmd": "relmove_up",
+      "degree": 9
+    },
+    {
+      "at_s": 149.217,
+      "ts": "2026-12-06T15:24:54.000Z",
+      "cmd": "relmove_right",
+      "degree": 25
+    },
+    {
+      "at_s": 185.132,
+      "ts": "2026-12-06T15:25:30.000Z",
+      "cmd": "relmove_down",
+      "degree": 7
+    },
+    {
+      "at_s": 185.145,
+      "ts": "2026-12-06T15:25:30.000Z",
+      "cmd": "relmove_right",
+      "degree": 10
+    }
+  ],
+  "stretches": [
+    {
+      "station": "hbw",
+      "start_s": 36.478,
+      "end_s": 50.921,
+      "reached_s": 44.919,
+      "on_target_at_end": true,
+      "reaction_s": 8.440999999999995
+    },
+    {
+      "station": "vgr",
+      "start_s": 56.774,
+      "end_s": 73.016,
+      "reached_s": 62.944,
+      "on_target_at_end": true,
+      "reaction_s": 6.170000000000002
+    },
+    {
+      "station": "mpo",
+      "start_s": 73.016,
+      "end_s": 113.567,
+      "reached_s": 80.968,
+      "on_target_at_end": true,
+      "reaction_s": 7.951999999999998
+    },
+    {
+      "station": "sld",
+      "start_s": 114.562,
+      "end_s": 141.914,
+      "reached_s": 121.02,
+      "on_target_at_end": true,
+      "reaction_s": 6.457999999999998
+    },
+    {
+      "station": "vgr",
+      "start_s": 143.938,
+      "end_s": 182.495,
+      "reached_s": 151.058,
+      "on_target_at_end": true,
+      "reaction_s": 7.1200000000000045
+    },
+    {
+      "station": "dso",
+      "start_s": 182.495,
+      "end_s": 188.582,
+      "reached_s": 187.107,
+      "on_target_at_end": true,
+      "reaction_s": 4.611999999999995
+    }
+  ]
+}
