@@ -47,6 +47,24 @@ for the Node-RED flow, the PLC and the physical camera.
 Pan and tilt limits and the pose of every station. The numbers are in
 `camera/pan_tilt_unit.md` and `factory_io/camera/ptu_position.py`.
 
+### Station poses
+
+![Station poses](camera/img/station_poses_light.png)
+
+One real frame per station pose, picked by hand from the recordings of
+2026-12-04. The poses are `NAMED_POSITIONS` in
+`factory_io/camera/ptu_position.py` and need further calibration: HOME and
+VGR show nearly the same view, and the gripper robot moves through the views
+of the other stations.
+
+### Camera model in the viewer
+
+![Camera model in the viewer](camera/img/viewer_with_room_view.png)
+
+`factory_io/camera/viewer.py` turns the 3D model with the reported pose. The
+small picture is the frame of the mock camera: a room with one marker per
+station.
+
 ### Evaluation plan
 
 ![Evaluation plan](diagrams/evaluation_plan_light.png)
