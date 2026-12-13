@@ -18,11 +18,11 @@ CREATE LOGICAL SOURCE STATION_UTIL(
     "active" BOOLEAN NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR STATION_UTIL TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/state/+' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/state/+' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_UTILIZATION(
@@ -32,10 +32,10 @@ CREATE SINK TWIN_UTILIZATION(
     "active_pct" FLOAT64 NOT NULL,
     "samples" UINT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/analytics/utilization' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/analytics/utilization' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT start AS "start_ms", end AS "end_ms", "station",
