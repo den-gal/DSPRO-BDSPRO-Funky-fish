@@ -21,11 +21,11 @@ CREATE LOGICAL SOURCE STATION_STATE(
 );
 
 CREATE PHYSICAL SOURCE FOR STATION_STATE TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/state/+' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/state/+' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK STATION_STATE_FILE(
@@ -35,8 +35,8 @@ CREATE SINK STATION_STATE_FILE(
     "active" BOOLEAN NOT NULL,
     "target" VARSIZED
 ) TYPE File SET(
-    '/tmp/nebulastream-public/wp1-out/station_state.jsonl' AS "SINK"."FILE_PATH",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '/tmp/nebulastream-public/wp1-out/station_state.jsonl' AS FILE_SINK.FILE_PATH,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts", "station", "code", "active", "target"

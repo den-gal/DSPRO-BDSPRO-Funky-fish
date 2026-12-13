@@ -22,11 +22,11 @@ CREATE LOGICAL SOURCE STATION_STATE(
     "target" VARSIZED
 );
 CREATE PHYSICAL SOURCE FOR STATION_STATE TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/state/+' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/state/+' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_STATIONS(
@@ -37,10 +37,10 @@ CREATE SINK TWIN_STATIONS(
     "active" BOOLEAN NOT NULL,
     "target" VARSIZED
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/stations' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/stations' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "station", "code", "active", "target"
@@ -58,11 +58,11 @@ CREATE LOGICAL SOURCE ORDERS(
     "type" VARSIZED
 );
 CREATE PHYSICAL SOURCE FOR ORDERS TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/order' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/order' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_ORDER(
@@ -71,10 +71,10 @@ CREATE SINK TWIN_ORDER(
     "state" VARSIZED NOT NULL,
     "type" VARSIZED
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/order' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/order' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "state", "type"
@@ -105,11 +105,11 @@ CREATE LOGICAL SOURCE STOCK(
     "stockItems/8/workpiece/type" VARSIZED
 );
 CREATE PHYSICAL SOURCE FOR STOCK TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/stock' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/stock' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_STOCK(
@@ -134,10 +134,10 @@ CREATE SINK TWIN_STOCK(
     "slot8_location" VARSIZED,
     "slot8_type" VARSIZED
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/stock' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/stock' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts",
@@ -179,11 +179,11 @@ CREATE LOGICAL SOURCE BME680(
     "aq" UINT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR BME680 TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/bme680' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'i/bme680' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_BME680(
@@ -198,10 +198,10 @@ CREATE SINK TWIN_BME680(
     "h_status" VARSIZED NOT NULL,
     "iaq_status" VARSIZED NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/environment/bme680' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/environment/bme680' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "t", "h", "p", "iaq", "aq",
@@ -224,11 +224,11 @@ CREATE LOGICAL SOURCE LDR(
     "ldr" FLOAT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR LDR TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/ldr' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'i/ldr' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_LDR(
@@ -237,10 +237,10 @@ CREATE SINK TWIN_LDR(
     "br" FLOAT64 NOT NULL,
     "ldr" FLOAT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/environment/ldr' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/environment/ldr' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "br", "ldr"

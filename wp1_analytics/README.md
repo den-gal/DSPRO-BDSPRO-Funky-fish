@@ -41,8 +41,14 @@ because NES cannot convert times before 1970.
 
 ## Run at home
 
-Needs Docker, the NES build from the course setup (`~/CLionProjects/nebulastream-public`, image
-`nebulastream/nes-development:local`) and Python 3.10+.
+Needs Docker, a NebulaStream checkout at `~/CLionProjects/nebulastream-public` (main of 11.12.2026 or newer:
+the queries use the source/sink configuration keys `MQTT_SOURCE.*`, `MQTT_SINK.*`, `OUTPUT_FORMATTER."TYPE"`)
+and Python 3.10+. Build NES once, from the NES checkout:
+```bash
+./scripts/install-local-docker-environment.sh -y --libcxx --no-sanitizer --name dec
+docker run --rm --workdir "$PWD" -v "$PWD":"$PWD" nebulastream/nes-development:local-dec cmake -B build-release -DCMAKE_BUILD_TYPE=Release
+docker run --rm --workdir "$PWD" -v "$PWD":"$PWD" nebulastream/nes-development:local-dec cmake --build build-release -j 2 --target nes-repl-embedded
+```
 
 1. Local MQTT broker (once: `docker run -d --name mqtt-broker -p 1883:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf`):
    ```bash
@@ -51,11 +57,11 @@ Needs Docker, the NES build from the course setup (`~/CLionProjects/nebulastream
 2. NES with a query file (wait for one `query_id` per query):
    ```bash
    docker run --rm -it --entrypoint= \
-     -v ~/CLionProjects/nebulastream-public:/tmp/nebulastream-public \
+     -v ~/CLionProjects/nebulastream-public:$HOME/CLionProjects/nebulastream-public \
      -v ~/PROGA/DSPRO/DSPRO-BDSPRO-Funky-fish:/work \
-     -w /tmp/nebulastream-public \
-     nebulastream/nes-development:local \
-     bash -c "cmake-build-debug-docker/nes-frontend/apps/nes-repl-embedded -f JSON --on-exit WAIT_FOR_QUERY_TERMINATION < /work/wp1_analytics/queries/twin_all.sql"
+     -w $HOME/CLionProjects/nebulastream-public \
+     nebulastream/nes-development:local-dec \
+     bash -c "build-release/nes-frontend/repl/nes-repl-embedded -f JSON --on-exit WAIT_FOR_QUERY_TERMINATION < /work/wp1_analytics/queries/twin_all.sql"
    ```
    Adjust the two `-v` paths to where NES and this repository are on your machine.
 3. Replay a dataset (here 10x faster than real time):

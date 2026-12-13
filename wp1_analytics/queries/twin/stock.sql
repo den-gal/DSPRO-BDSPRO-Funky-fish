@@ -34,11 +34,11 @@ CREATE LOGICAL SOURCE STOCK(
     "stockItems/8/workpiece/type" VARSIZED
 );
 CREATE PHYSICAL SOURCE FOR STOCK TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/stock' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/stock' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_STOCK(
@@ -63,10 +63,10 @@ CREATE SINK TWIN_STOCK(
     "slot8_location" VARSIZED,
     "slot8_type" VARSIZED
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/stock' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/stock' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts",

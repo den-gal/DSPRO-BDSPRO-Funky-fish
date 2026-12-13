@@ -15,11 +15,11 @@ CREATE LOGICAL SOURCE STOCK_C(
 );
 
 CREATE PHYSICAL SOURCE FOR STOCK_C TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/stock' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/stock' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK DEBUG_C(
@@ -29,8 +29,8 @@ CREATE SINK DEBUG_C(
     "red" INT32 NOT NULL,
     "blue" INT32 NOT NULL
 ) TYPE File SET(
-    '/tmp/nebulastream-public/wp1-out/debug_stock_C.jsonl' AS "SINK"."FILE_PATH",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '/tmp/nebulastream-public/wp1-out/debug_stock_C.jsonl' AS FILE_SINK.FILE_PATH,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT "ts",
@@ -70,15 +70,15 @@ INTO DEBUG_C;
 
 CREATE LOGICAL SOURCE STOCK_D("ts" VARSIZED NOT NULL, "stockItems/0/workpiece/type" VARSIZED, "stockItems/1/workpiece/type" VARSIZED);
 CREATE PHYSICAL SOURCE FOR STOCK_D TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'f/i/stock' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'f/i/stock' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 CREATE SINK DEBUG_D("ts" VARSIZED NOT NULL, "slot0_type" VARSIZED, "slot1_type" VARSIZED, "white_0_1" INT32 NOT NULL) TYPE File SET(
-    '/tmp/nebulastream-public/wp1-out/debug_stock_D.jsonl' AS "SINK"."FILE_PATH",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '/tmp/nebulastream-public/wp1-out/debug_stock_D.jsonl' AS FILE_SINK.FILE_PATH,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 SELECT "ts",
        "stockItems/0/workpiece/type" AS "slot0_type",

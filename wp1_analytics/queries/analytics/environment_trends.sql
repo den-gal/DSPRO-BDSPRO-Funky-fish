@@ -20,11 +20,11 @@ CREATE LOGICAL SOURCE BME680_TREND(
     "iaq" FLOAT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR BME680_TREND TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/bme680' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'i/bme680' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_ENV_TRENDS(
@@ -44,10 +44,10 @@ CREATE SINK TWIN_ENV_TRENDS(
     "iaq_max" FLOAT64 NOT NULL,
     "samples" UINT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/analytics/environment' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/analytics/environment' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT start AS "start_ms", end AS "end_ms",
@@ -67,11 +67,11 @@ CREATE LOGICAL SOURCE LDR_TREND(
     "br" FLOAT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR LDR_TREND TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/ldr' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
-    'JSON' AS "INPUT_FORMATTER"."TYPE"
+    'tcp://host.docker.internal:1883' AS MQTT_SOURCE.SERVER_URI,
+    'i/ldr' AS MQTT_SOURCE.TOPIC,
+    2 AS MQTT_SOURCE.QOS,
+    100 AS MQTT_SOURCE.FLUSH_INTERVAL_MS,
+    'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
 CREATE SINK TWIN_BRIGHTNESS_TRENDS(
@@ -82,10 +82,10 @@ CREATE SINK TWIN_BRIGHTNESS_TRENDS(
     "br_max" FLOAT64 NOT NULL,
     "samples" UINT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/analytics/brightness' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
+    'twin/analytics/brightness' AS MQTT_SINK.TOPIC,
+    1 AS MQTT_SINK.QOS,
+    'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
 SELECT start AS "start_ms", end AS "end_ms",
