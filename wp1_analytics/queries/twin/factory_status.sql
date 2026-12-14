@@ -1,16 +1,17 @@
--- WP1 "Factory status" for the Digital Twin (panel "Factory Status"): station status + order status.
--- Station status: every station message from f/i/state/<station> (about every 2 s per station) -> twin/stations,
---   e.g. {"ts":"...","ts_ms":...,"station":"vgr","code":2,"active":true,"target":"mpo"}. All updates are
---   forwarded (active true AND false), so the twin sees when a station starts and when it stops.
--- Order status: -> twin/order, e.g. {"ts":"...","ts_ms":...,"state":"IN_PROCESS","type":"RED"}
+-- WP1 factory status: station states (f/i/state/<station>, about every 2 s per station) and the order
+-- state (f/i/order, about once per second while an order runs) -> twin/factory_station_state, twin/factory_order.
+-- All station updates are forwarded (active true AND false). While idle, the live factory sends
+-- WAITING_FOR_ORDER with the time 1990-01-01: the time converts fine, so those messages are kept.
+-- Output format = the WP2 / dataset format (tests_datasets/TestDatasets/dataset_description.txt):
+--   the same field names as the factory_*.csv files, and "ts" as Unix epoch milliseconds (UINT64),
+--   published on twin/<dataset name>, e.g. twin/factory_station_state. The WP2 topic parsers use
+--   <dataset name> (without "twin/") as the signal's "topic_name".
 -- Broker address (used by every source and sink in this file):
 --   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
---   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
--- Every result carries the factory time twice: "ts" (original string) and "ts_ms" (Unix epoch milliseconds).
+--   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883 (sources only)
 -- NES may put several result lines into one MQTT message: split the payload by lines before json.loads.
-
--- Live data quality: during a factory error (2026-11-30, gripper missed a workpiece) a station sent the placeholder
--- time "1601-01-01T00:00:00.000Z". CASTTOUNIXTS cannot convert times before 1970 and the whole query failed,
+-- Live data quality: during a factory error (2026-11-30) a station sent the placeholder time
+-- "1601-01-01T00:00:00.000Z". CASTTOUNIXTS cannot convert times before 1970 and the whole query failed,
 -- so every query drops messages with that placeholder time before converting "ts".
 
 CREATE LOGICAL SOURCE STATION_STATE(
@@ -29,29 +30,25 @@ CREATE PHYSICAL SOURCE FOR STATION_STATE TYPE MQTT SET(
     'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
-CREATE SINK TWIN_STATIONS(
-    "ts" VARSIZED NOT NULL,
-    "ts_ms" UINT64 NOT NULL,
+CREATE SINK FACTORY_STATION_STATE(
+    "ts" UINT64 NOT NULL,
     "station" VARSIZED NOT NULL,
     "code" INT64 NOT NULL,
+    "description" VARSIZED,
     "active" BOOLEAN NOT NULL,
     "target" VARSIZED
 ) TYPE MQTT SET(
     'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
-    'twin/stations' AS MQTT_SINK.TOPIC,
+    'twin/factory_station_state' AS MQTT_SINK.TOPIC,
     1 AS MQTT_SINK.QOS,
     'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
-SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "station", "code", "active", "target"
+SELECT CASTTOUNIXTS("ts") AS "ts", "station", "code", "description", "active", "target"
 FROM STATION_STATE
 WHERE "ts" != '1601-01-01T00:00:00.000Z'
-INTO TWIN_STATIONS;
+INTO FACTORY_STATION_STATE;
 
--- Order status: f/i/order publishes the current order about once per second while an order runs,
--- e.g. {"ts":"...","state":"IN_PROCESS","type":"RED"}. States: ORDERED, IN_PROCESS, SHIPPED, WAITING_FOR_ORDER.
--- "type" (order colour) is "" when no order is active. While the factory is idle, the live factory sends
--- WAITING_FOR_ORDER with the placeholder time "1990-01-01T00:00:00.000Z": the state is valid, the time is not.
 CREATE LOGICAL SOURCE ORDERS(
     "ts" VARSIZED NOT NULL,
     "state" VARSIZED NOT NULL,
@@ -65,19 +62,18 @@ CREATE PHYSICAL SOURCE FOR ORDERS TYPE MQTT SET(
     'JSON' AS INPUT_FORMATTER."TYPE"
 );
 
-CREATE SINK TWIN_ORDER(
-    "ts" VARSIZED NOT NULL,
-    "ts_ms" UINT64 NOT NULL,
+CREATE SINK FACTORY_ORDER(
+    "ts" UINT64 NOT NULL,
     "state" VARSIZED NOT NULL,
     "type" VARSIZED
 ) TYPE MQTT SET(
     'tcp://host.docker.internal:1883' AS MQTT_SINK.SERVER_URI,
-    'twin/order' AS MQTT_SINK.TOPIC,
+    'twin/factory_order' AS MQTT_SINK.TOPIC,
     1 AS MQTT_SINK.QOS,
     'JSON' AS OUTPUT_FORMATTER."TYPE"
 );
 
-SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "state", "type"
+SELECT CASTTOUNIXTS("ts") AS "ts", "state", "type"
 FROM ORDERS
 WHERE "ts" != '1601-01-01T00:00:00.000Z'
-INTO TWIN_ORDER;
+INTO FACTORY_ORDER;

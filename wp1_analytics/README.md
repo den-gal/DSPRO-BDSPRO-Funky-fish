@@ -13,7 +13,7 @@ factory or replay_factory.py ──MQTT──► NES (queries/) ──MQTT──
 | --- | --- |
 | `queries/twin_all.sql` | All live twin queries in one file (home: broker on the Mac) |
 | `queries/twin_all_FACTORY.sql` | Same, reading the live factory broker `192.168.0.10`; results still go to the local broker |
-| `queries/twin/` | The live queries one by one: `factory_status.sql`, `stock.sql`, `environment.sql` |
+| `queries/twin/` | The live queries one by one: `factory_status.sql`, `stock.sql`, `environment.sql`, `devices.sql`; after a change run `python queries/make_twin_all.py` |
 | `queries/analytics/` | Windowed analytics: `environment_trends.sql`, `station_utilization.sql` |
 | `queries/dev/` | Earlier steps, debug and experiments, kept for reference |
 | `data_generator/replay_factory.py` | Replays a dataset folder (`factory_*.csv`) to an MQTT broker, with the original pauses or faster |
@@ -22,16 +22,21 @@ factory or replay_factory.py ──MQTT──► NES (queries/) ──MQTT──
 
 ## Output topics
 
-Every message carries `ts` (factory time as sent, ISO string) and `ts_ms` (the same time in Unix
-milliseconds). One MQTT message can hold several JSON lines: split the payload by lines before `json.loads`.
+The live topics use the **dataset format** that the WP2 twin model expects (`tests_datasets/TestDatasets/dataset_description.txt`):
+topic `twin/<dataset name>`, the same field names as the `factory_*.csv` files and `ts` as **Unix epoch milliseconds**.
+The WP2 topic parsers use `<dataset name>` (without `twin/`) as the signal's `topic_name`.
+One MQTT message can hold several JSON lines: split the payload by lines before `json.loads`.
 
 | Topic | Query | Example |
 | --- | --- | --- |
-| `twin/stations` | `twin/factory_status.sql` | `{"ts":"...","ts_ms":...,"station":"vgr","code":2,"active":true,"target":"mpo"}` |
-| `twin/order` | `twin/factory_status.sql` | `{"ts":"...","ts_ms":...,"state":"IN_PROCESS","type":"RED"}` |
-| `twin/stock` | `twin/stock.sql` | `{"ts":"...","ts_ms":...,"slot0_location":"A1","slot0_type":"WHITE",...}` (`""` empty, `null` moving) |
-| `twin/environment/bme680` | `twin/environment.sql` | `{"ts":"...","ts_ms":...,"t":23.7,"h":29.5,"p":1024.6,"iaq":33.0,"aq":3,"t_status":"Good",...}` |
-| `twin/environment/ldr` | `twin/environment.sql` | `{"ts":"...","ts_ms":...,"br":98.4,"ldr":1060.0}` |
+| `twin/factory_station_state` | `twin/factory_status.sql` | `{"ts":1796037824002,"station":"vgr","code":2,"description":"","active":true,"target":"mpo"}` |
+| `twin/factory_order` | `twin/factory_status.sql` | `{"ts":...,"state":"IN_PROCESS","type":"RED"}` |
+| `twin/factory_stock` | `twin/stock.sql` | `{"ts":...,"slot0_location":"A1","slot0_workpiece_id":"04bb7a3ae41290","slot0_workpiece_type":"WHITE","slot0_workpiece_state":"RAW",...}` (empty slot: id `"0"`, type/state `""`; workpiece being moved: `null`) |
+| `twin/factory_bme680` | `twin/environment.sql` | `{"ts":...,"t":23.7,"rt":0.0,"h":29.5,"rh":0.0,"p":1024.6,"iaq":33.0,"aq":3,"gr":0.0,"t_status":"Good","h_status":"Moderate","iaq_status":"Good"}` |
+| `twin/factory_ldr` | `twin/environment.sql` | `{"ts":...,"br":98.4,"ldr":1060.0}` |
+| `twin/factory_broadcast` | `twin/devices.sql` | `{"ts":...,"hardwareId":"...","hardwareModel":"...","softwareName":"...","softwareVersion":"...","message":"..."}` |
+| `twin/factory_nfc_ds` | `twin/devices.sql` | from `fl/i/nfc/ds`: `{"ts":...,"workpiece_id":"0488991ace1290","workpiece_type":"BLUE","workpiece_state":"PROCESSED"}` |
+| `twin/factory_ptu_pos` | `twin/devices.sql` | `{"ts":...,"pan":0.98,"tilt":-0.37}` |
 | `twin/analytics/environment` | `analytics/environment_trends.sql` | per 1-min window: `{"start_ms":...,"end_ms":...,"t_avg":25.8,"t_min":...,"samples":2}` |
 | `twin/analytics/brightness` | `analytics/environment_trends.sql` | per 1-min window: `{"start_ms":...,"end_ms":...,"br_avg":98.3,...}` |
 | `twin/analytics/utilization` | `analytics/station_utilization.sql` | per 1-min window and station: `{"start_ms":...,"station":"mpo","active_pct":56.67,"samples":30}` |
@@ -91,11 +96,11 @@ Record `twin/#` while replaying, then compare:
 docker run --rm eclipse-mosquitto:2 mosquitto_sub -h host.docker.internal -t 'twin/#' -F '%I %t %p' > twin.log
 python verify_twin_output.py <replayed dataset folder> twin.log
 ```
-It covers the live topics (`twin/stations`, `twin/order`, `twin/stock`, `twin/environment/*`). On the live BLUE order
+It covers the live topics (`twin/factory_*`). On the live BLUE order
 of 30.11 (`tests_datasets/LiveRecordings/2026-11-30_order_BLUE_complete`) all 1072 of 1072 messages matched.
 
 ## Known limits
 
 - Counting colours inside NES (27 conditions in one expression) did not finish compiling in the Debug build;
-  `twin/stock` therefore sends the slots and the twin counts.
+  `twin/factory_stock` therefore sends the slots and the twin counts.
 - Window results appear when the first message after the window's end arrives (event time).

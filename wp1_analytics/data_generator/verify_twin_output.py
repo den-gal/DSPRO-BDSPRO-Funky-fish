@@ -2,7 +2,7 @@
 """Check the NebulaStream twin/* output against the dataset that was replayed into the broker.
 
 Workflow (home, local Mosquitto):
-  1. start NES with wp1_analytics/queries/twin_all.sql
+  1. start NES with wp1_analytics/queries/twin_all.sql (the WP2 / dataset format)
   2. record the NES output:
        docker run --rm eclipse-mosquitto:2 mosquitto_sub -h host.docker.internal -t 'twin/#' -F '%I %t %p' > twin.log
   3. replay a dataset with replay_factory.py (same folder as this script)
@@ -10,9 +10,10 @@ Workflow (home, local Mosquitto):
        python verify_twin_output.py <dataset folder> twin.log
 
 The expected output is derived from exactly the payloads replay_factory.py publishes (load_dataset), so the
-check covers what the queries do: field selection, ts -> ts_ms, status labels and the 1601 placeholder filter.
-For every twin topic the script compares expected and received records as multisets (order does not matter,
-NES may batch several JSON lines into one MQTT message) and also checks that ts_ms equals ts in milliseconds.
+check covers what the queries do: field selection and renaming into the dataset format, ISO ts -> Unix ms,
+status labels and the 1601 placeholder filter. For every twin topic the script compares expected and received
+records as multisets (order does not matter, NES may batch several JSON lines into one MQTT message).
+Topics outside TWIN_FIELDS (e.g. twin/analytics/...) are only counted.
 """
 
 from __future__ import annotations
@@ -41,13 +42,19 @@ T_RANGES = (18.0, 26.0, 15.0, 30.0)
 H_RANGES = (30.0, 60.0, 20.0, 70.0)
 IAQ_LIMITS = (100.0, 200.0)
 
-# Output fields per twin topic, in the order the queries select them.
+SLOT_KINDS: tuple[str, ...] = ("location", "workpiece_id", "workpiece_type", "workpiece_state")
+WORKPIECE_KINDS: tuple[str, ...] = ("id", "type", "state")
+
+# Output fields per twin topic, in the order the queries select them (the dataset format, "ts" in Unix ms).
 TWIN_FIELDS: dict[str, tuple[str, ...]] = {
-    "twin/stations": ("ts", "ts_ms", "station", "code", "active", "target"),
-    "twin/order": ("ts", "ts_ms", "state", "type"),
-    "twin/stock": ("ts", "ts_ms", *(f"slot{i}_{kind}" for i in range(9) for kind in ("location", "type"))),
-    "twin/environment/bme680": ("ts", "ts_ms", "t", "h", "p", "iaq", "aq", "t_status", "h_status", "iaq_status"),
-    "twin/environment/ldr": ("ts", "ts_ms", "br", "ldr"),
+    "twin/factory_station_state": ("ts", "station", "code", "description", "active", "target"),
+    "twin/factory_order": ("ts", "state", "type"),
+    "twin/factory_stock": ("ts", *(f"slot{i}_{kind}" for i in range(9) for kind in SLOT_KINDS)),
+    "twin/factory_bme680": ("ts", "t", "rt", "h", "rh", "p", "iaq", "aq", "gr", "t_status", "h_status", "iaq_status"),
+    "twin/factory_ldr": ("ts", "br", "ldr"),
+    "twin/factory_broadcast": ("ts", "hardwareId", "hardwareModel", "softwareName", "softwareVersion", "message"),
+    "twin/factory_nfc_ds": ("ts", "workpiece_id", "workpiece_type", "workpiece_state"),
+    "twin/factory_ptu_pos": ("ts", "pan", "tilt"),
 }
 
 
@@ -88,30 +95,41 @@ def iaq_status(value: float) -> str:
 def expected_twin_record(message: Message) -> tuple[str, dict[str, Any]] | None:
     """Map one replayed factory message to the twin topic and record the queries should produce."""
     payload = message.payload
-    ts = payload["ts"]
-    base = {"ts": ts, "ts_ms": iso_to_ms(ts)}
+    base: dict[str, Any] = {"ts": iso_to_ms(payload["ts"])}
     topic = message.topic
+
+    def pick(*keys: str) -> dict[str, Any]:
+        return {key: payload[key] for key in keys}
+
     if topic.startswith("f/i/state/"):
-        keys = ("station", "code", "active", "target")
-        return "twin/stations", base | {key: payload[key] for key in keys}
+        return "twin/factory_station_state", base | pick("station", "code", "description", "active", "target")
     if topic == "f/i/order":
-        return "twin/order", base | {"state": payload["state"], "type": payload["type"]}
+        return "twin/factory_order", base | pick("state", "type")
     if topic == "f/i/stock":
         slots: dict[str, Any] = {}
         for index, item in enumerate(payload["stockItems"]):
+            workpiece = item.get("workpiece") or {}
             slots[f"slot{index}_location"] = item.get("location")
-            slots[f"slot{index}_type"] = (item.get("workpiece") or {}).get("type")
-        return "twin/stock", base | slots
+            for kind in WORKPIECE_KINDS:
+                slots[f"slot{index}_workpiece_{kind}"] = workpiece.get(kind)
+        return "twin/factory_stock", base | slots
     if topic == "i/bme680":
-        values = {key: payload[key] for key in ("t", "h", "p", "iaq", "aq")}
+        values = pick("t", "rt", "h", "rh", "p", "iaq", "aq", "gr")
         labels = {
             "t_status": range_status(values["t"], T_RANGES),
             "h_status": range_status(values["h"], H_RANGES),
             "iaq_status": iaq_status(values["iaq"]),
         }
-        return "twin/environment/bme680", base | values | labels
+        return "twin/factory_bme680", base | values | labels
     if topic == "i/ldr":
-        return "twin/environment/ldr", base | {"br": payload["br"], "ldr": float(payload["ldr"])}
+        return "twin/factory_ldr", base | {"br": payload["br"], "ldr": float(payload["ldr"])}
+    if topic == "f/i/broadcast":
+        return "twin/factory_broadcast", base | pick("hardwareId", "hardwareModel", "softwareName", "softwareVersion", "message")
+    if topic == "fl/i/nfc/ds":
+        workpiece = payload.get("workpiece") or {}
+        return "twin/factory_nfc_ds", base | {f"workpiece_{kind}": workpiece.get(kind) for kind in WORKPIECE_KINDS}
+    if topic == "i/ptu/pos":
+        return "twin/factory_ptu_pos", base | {"pan": float(payload["pan"]), "tilt": float(payload["tilt"])}
     return None
 
 
@@ -159,7 +177,7 @@ def read_twin_log(log_path: Path) -> Iterator[tuple[str, str]]:
 class Received:
     records: dict[str, Counter[Record]] = field(default_factory=lambda: {topic: Counter() for topic in TWIN_FIELDS})
     malformed: Counter[str] = field(default_factory=Counter)
-    ts_ms_mismatch: Counter[str] = field(default_factory=Counter)
+    ts_not_ms: Counter[str] = field(default_factory=Counter)
     unknown_topics: Counter[str] = field(default_factory=Counter)
 
 
@@ -175,8 +193,8 @@ def received_records(log_path: Path) -> Received:
         except (json.JSONDecodeError, KeyError, TypeError):
             received.malformed[topic] += 1
             continue
-        if iso_to_ms(data["ts"]) != data["ts_ms"]:
-            received.ts_ms_mismatch[topic] += 1
+        if not isinstance(data["ts"], int) or isinstance(data["ts"], bool):
+            received.ts_not_ms[topic] += 1
         received.records[topic][record] += 1
     return received
 
@@ -192,11 +210,11 @@ def report(expected: dict[str, Counter[Record]], received: Received, show: Calla
         matched = sum((want & got).values())
         missing, extra = want - got, got - want
         n_want, n_got = sum(want.values()), sum(got.values())
-        ok = not missing and not extra and not received.malformed[topic] and not received.ts_ms_mismatch[topic]
+        ok = not missing and not extra and not received.malformed[topic] and not received.ts_not_ms[topic]
         all_ok &= ok
-        show(f"{'OK  ' if ok else 'FAIL'} {topic:26} expected {n_want:5}  received {n_got:5}  matched {matched:5}"
+        show(f"{'OK  ' if ok else 'FAIL'} {topic:28} expected {n_want:5}  received {n_got:5}  matched {matched:5}"
              f"  missing {sum(missing.values()):4}  unexpected {sum(extra.values()):4}"
-             f"  malformed {received.malformed[topic]:3}  ts_ms wrong {received.ts_ms_mismatch[topic]:3}")
+             f"  malformed {received.malformed[topic]:3}  ts not ms {received.ts_not_ms[topic]:3}")
         for label, bucket in (("missing", missing), ("unexpected", extra)):
             for record in list(bucket)[:MAX_EXAMPLES]:
                 show(f"       {label}: {describe(record, fields)}")
