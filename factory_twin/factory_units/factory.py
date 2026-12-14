@@ -1,16 +1,7 @@
 import time
 
-from broadcast import Broadcast
-from camera import Camera
-from high_bay_warehouse import HighBayWarehouse
-from input_station import InputStation
-from multiprocessing_station import MultiprocessingStation
-from output_station import OutputStation
-from sorting_line import SortingLine
-from factory_twin.topic_parsers.topic_parser import TopicParser
-from unit import Unit
-from vacuum_gripper_robot import VacuumGripperRobot
-from order import Order
+from factory_twin.topic_parsers import *
+from factory_twin.factory_units import *
 from typing import Dict
 
 
@@ -19,7 +10,7 @@ class Factory(Unit):
     Factory Unit that reflects the state of the Fisher Factory itself
     """
     def __init__(self,
-                 settings:Dict[str,str],
+                 settings:Dict[str, str],
                  name:str = "Factory",
                  station: str = "fct",
                  code: int = 1,
@@ -54,9 +45,20 @@ class Factory(Unit):
         }
         self.topics = {
             # Todo: W1 connection point
-            "topic_name": TopicParser("topic_name")
+            "factory_bme680": FactoryBME680Parser(fabric_units=self.units, units_for_topic=["factory"]),
+            "factory_broadcast": FactoryBroadcastParser(fabric_units=self.units, units_for_topic=["factory"]),
+            "factory_ldr": FactoryLdrParser(fabric_units=self.units, units_for_topic=["factory"]),
+            "factory_nfc_ds_local": FactoryNfcDsLocalParser(fabric_units=self.units,
+                                                            units_for_topic=["input_station", "output_station"]),
+            "factory_nfc_ds": FactoryNfcDsParser(fabric_units=self.units, units_for_topic=["sorting_line"]),
+            "factory_order": FactoryOrderParser(fabric_units=self.units, units_for_topic=["factory"]),
+            "factory_ptu_pos": FactoryPtuPosParser(fabric_units=self.units, units_for_topic=["camera"]),
+            "factory_station_state": FactoryStationStateParser(fabric_units=self.units,
+                units_for_topic=["camera", "factory", "high_bay_warehouse", "input_station", "multy_processing_station",
+                                 "output_station", "sorting_line", "vacuum_suction_robot"]),
+            "factory_stock": FactoryStockParser(fabric_units=self.units, units_for_topic=["high_bay_warehouse"])
         }
-        self.broadcast = Broadcast(self.units, self.topics)
+        self.broadcast = Broadcast(self.settings, self.units, self.topics)
 
     def receive_signal(self, signal: Dict[str, str|float|int]) -> None:
         if signal["topic_name"] == "factory_broadcast":

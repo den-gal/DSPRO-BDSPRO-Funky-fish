@@ -5,16 +5,16 @@ from paho.mqtt.properties import Properties
 from paho.mqtt.enums import CallbackAPIVersion
 from typing import Dict, Any
 
-from paho.mqtt.reasoncodes import ReasonCode
-
 
 class Broadcast:
     """
     Broadcast class connects to the MQTT broker, subscribes to the topics and sends messages
     """
     def __init__(self,
-                 units: Dict[str, object],
-                 topics: Dict[str, object]):
+                 settings: Dict,
+                 units: Dict,
+                 topics: Dict):
+        self.settings = settings
         self.units = units
         self.topics = topics
         self.mqtt_client= mqtt.Client(CallbackAPIVersion.VERSION2)
