@@ -84,6 +84,8 @@ SURFACE_BUMP = 0.015
 # Phone look for side-by-side comparison with the photos (off for the documentation renders): lifted
 # blacks and a gentle S-curve like a phone's tone curve, slightly calmer reds, a light vignette.
 PHONE_LOOK = False
+RED_SATURATION = 0.44
+RED_VALUE = 0.37
 
 STUDIO_COLLECTION = "studio"
 
@@ -252,17 +254,16 @@ def _finish_surfaces() -> None:
 
 
 def _phone_look(scene: bpy.types.Scene) -> None:
-    """Tone curve in display space (view curves), red calming and vignette in the compositor."""
+    """Tone curve, red calming and vignette; checked against photo 1 (median dark and red pixels)."""
+    # The view curves act on scene-linear values before the view transform, so the numbers are small: a
+    # black floor of 0.006 lifts the blacks to about 25/255 as in the photos, the rest is a gentle S.
     scene.view_settings.use_curve_mapping = True
     curve = scene.view_settings.curve_mapping
     combined = curve.curves[3]
-    # Lifted blacks (photo blacks sit at about 25/255), a slight S through the mid-tones, highlights kept.
-    for point in list(combined.points)[2:]:
-        combined.points.remove(point)
-    combined.points[0].location = (0.0, 0.07)
-    combined.points[1].location = (1.0, 1.0)
-    combined.points.new(0.25, 0.24)
-    combined.points.new(0.75, 0.79)
+    combined.points[0].location = (0.0, 0.006)
+    combined.points[-1].location = (1.0, 1.0)
+    combined.points.new(0.05, 0.052)
+    combined.points.new(0.5, 0.53)
     curve.update()
 
     tree = bpy.data.node_groups.new("phone_look", "CompositorNodeTree")
@@ -271,13 +272,18 @@ def _phone_look(scene: bpy.types.Scene) -> None:
     nodes, links = tree.nodes, tree.links
     source = nodes.new("NodeGroupInput")
     result = nodes.new("NodeGroupOutput")
-    # Less saturation around the red hue only: the photos' reds are calmer than the pigment.
+    # Less saturation and value around the red hue only: the photos' reds are darker and calmer than the
+    # pigment (median red pixel of photo 1 (121, 40, 38), plain render (157, 11, 14)). On the curves 0.5 is
+    # unchanged; red sits at both ends of the hue axis.
     calm = nodes.new("CompositorNodeHueCorrect")
-    saturation = calm.mapping.curves[1]
-    for point in saturation.points:
-        point.location = (point.location[0], 0.42 if point.location[0] in (0.0, 1.0) else 0.5)
-    saturation.points.new(0.08, 0.5)
-    saturation.points.new(0.92, 0.5)
+    for channel, at_red in ((1, RED_SATURATION), (2, RED_VALUE)):
+        points = calm.mapping.curves[channel].points
+        for point in points:
+            point.location = (point.location[0], 0.5)
+        points[0].location = (0.0, at_red)
+        points[-1].location = (1.0, at_red)
+        points.new(0.07, 0.5)
+        points.new(0.93, 0.5)
     calm.mapping.update()
     links.new(source.outputs[0], calm.inputs["Image"])
     # Vignette: a soft ellipse, darker by about a third of a stop at the corners.
@@ -299,6 +305,8 @@ def _phone_look(scene: bpy.types.Scene) -> None:
     links.new(shade.outputs[2], result.inputs[0])
     scene.compositing_node_group = tree
     scene.render.use_compositing = True
+    # The server has no GPU; the GPU compositor crashes Blender while it looks for one.
+    scene.render.compositor_device = "CPU"
 
 
 def setup(samples: int = 48, width: int = 1600, height: int = 1200, phone_look: bool = PHONE_LOOK) -> None:
@@ -394,7 +402,7 @@ def _model_bounds() -> tuple[Vector, Vector]:
     return low, high
 
 
-def turntable(directory: Path, frames: int = 48, radius: float = 1.6, height: float = 0.9, lens_mm: float = 30.0) -> None:
+def turntable(directory: Path, frames: int = 48, radius: float = 1.4, height: float = 0.85, lens_mm: float = 30.0) -> None:
     """Orbit of the whole factory as directory/frame_0001.png and on, starting from the front (photo 1 side).
 
     radius and height in metres, from the middle of the model and from the floor (Z = 0). setup() must have run.
