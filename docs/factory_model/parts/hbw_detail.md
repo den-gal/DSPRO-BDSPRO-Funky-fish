@@ -20,7 +20,7 @@ The one thing our photos show and the CAD lacks is the white "24V" print on the 
 ## Checked and found in the CAD already
 
 Compared with photos 01 to 05, the occupancy plan p7 and factory components p4:
-rack, crane on aluminium rails, red worm drives, conveyor under the red flat roof, encoder motors and mini motors, reference switches, both light barriers (their lamps are lit by `stations.py`), the environment sensor (the green box on the pole at the front, factory components p4) and the sign "High-Bay Warehouse" (text and place are right).
+rack, crane on aluminium rails, red worm drives, conveyor under the red flat roof, encoder motors and mini motors, reference switches, both light barriers (their lamps are lit by `stations.py`), the environment sensor (the green box on the pole at the front, factory components p4). The sign "High-Bay Warehouse" is drawn by `parts/signs.py` (see `signs.md`).
 
 ## What is simplified or uncertain
 
@@ -29,5 +29,4 @@ rack, crane on aluminium rails, red worm drives, conveyor under the red flat roo
 
 ## Open points
 
-- The real sign has a yellow frame on all four sides and bold lettering (photo 03); the CAD sign has the yellow edge on top only and regular lettering. This holds for every station sign.
-- The crane stands at a different place along its rail in the photos; that is the pose of the CAD, not a missing part.
+- The crane stands at a different place along its rail in the photos. That is the pose of the CAD, not a missing part.

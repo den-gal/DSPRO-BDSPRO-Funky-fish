@@ -41,6 +41,7 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import joints  # noqa: E402
 import kit  # noqa: E402
 import stations  # noqa: E402
 import studio  # noqa: E402
@@ -56,9 +57,7 @@ ASSEMBLY = Path(__file__).resolve().with_name("assembly.json")
 PARTS = ("base", *sorted(path.stem for path in (Path(__file__).resolve().parent / "parts").glob("*.py") if path.stem != "base"))
 
 
-def build(
-    source: Path | None, camera_station: Path, parts: tuple[str, ...], floor_mm: float | None
-) -> tuple[bpy.types.Object, dict[str, str]]:
+def build(source: Path | None, camera_station: Path, parts: tuple[str, ...]) -> tuple[bpy.types.Object, dict[str, str]]:
     """Build the factory. Returns its root and, for every top node, the module that drew it."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     factory = kit.from_cad.empty("factory_24v", None, (0.0, 0.0, 0.0))
@@ -72,18 +71,18 @@ def build(
 
     if source is not None:
         stations.build(factory, source, camera_station)
+        # Before the parts: a part may hang its geometry on a joint node, so that it moves with the axis.
+        joints.apply(factory)
         claim("stations")
     for name in parts:
         importlib.import_module(f"parts.{name}").build(factory)
         claim(f"parts/{name}")
     bpy.context.view_layer.update()
 
-    # The model stands on Z = 0 with the underside of the frame. A build without the base has no underside
-    # of its own and takes the height the last build with a base wrote down, so that its parts still fit.
-    if floor_mm is None or "base" in parts:
-        floor_mm = kit.lowest_point(factory) / kit.MM
-    factory.location.z -= floor_mm * kit.MM
-    factory["floor_mm"] = floor_mm
+    # The model stands on Z = 0 with the underside of the case. The height is a constant of the base and not
+    # the lowest point of the scene: a cable that hangs over the edge must not lift the factory, and a build
+    # of some parts must put them where a build of all parts does.
+    factory.location.z -= importlib.import_module("parts.base").UNDERSIDE_Z * kit.MM
     bpy.context.view_layer.update()
     return factory, drawn_by
 
@@ -96,7 +95,6 @@ def read_assembly(path: Path) -> dict:
         "note": "Parts of the model. file is relative to factory_models/factory_24v/. "
         "translation (metres) and rotation (quaternion x, y, z, w) are in glTF axes (Y up) and move the part "
         "on top of what its file says. locked: the file was changed by hand, build.py does not write it again.",
-        "floor_mm": None,
         "parts": [],
     }
 
@@ -104,7 +102,7 @@ def read_assembly(path: Path) -> dict:
 def export_parts(factory: bpy.types.Object, drawn_by: dict[str, str], parts_dir: Path, assembly_path: Path) -> None:
     """One glTF file for every top node, and its entry in the assembly if it has none."""
     assembly = read_assembly(assembly_path)
-    assembly["floor_mm"] = round(float(factory["floor_mm"]), 3)
+    assembly.pop("floor_mm", None)
     listed = {part["name"]: part for part in assembly["parts"]}
     parts_dir.mkdir(parents=True, exist_ok=True)
     for node in sorted(factory.children, key=lambda node: node.name):
@@ -176,16 +174,12 @@ def main() -> None:
                 sys.exit(f"factory_24v: {needed} is missing (docs/camera/model.md says where the CAD comes from)")
 
     parts = tuple(name for name in args.parts.split(",") if name)
-    factory, drawn_by = build(
-        None if args.no_cad else args.source,
-        args.camera_station,
-        parts,
-        read_assembly(args.assembly)["floor_mm"],
-    )
+    factory, drawn_by = build(None if args.no_cad else args.source, args.camera_station, parts)
     for node in sorted(factory.children, key=lambda node: node.name):
         print(f"NODE {node.name}: {sum(1 for part in node.children_recursive if part.type == 'MESH')} meshes")
     if not args.no_export:
         export_parts(factory, drawn_by, args.parts_dir, args.assembly)
+        joints.write_table(args.assembly.with_name("joints.json"))
     if args.renders is not None:
         args.renders.mkdir(parents=True, exist_ok=True)
         width, height = (int(value) for value in args.size.split("x"))

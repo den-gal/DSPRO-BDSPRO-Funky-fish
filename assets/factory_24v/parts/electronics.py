@@ -1,4 +1,8 @@
-"""What is electronic and not a station: TXT controller, IoT gateway, router, power board, adapter boards."""
+"""What is electronic and not a station: TXT controller, IoT gateway, router, adapter boards.
+
+The green LED row of photo 2 is the fuse edge of the PLC connection board
+inside the PLC carrier (occupancy plans p20); plc.py draws it.
+"""
 
 import math
 import random
@@ -10,44 +14,53 @@ from mathutils import Vector
 
 import kit
 from kit import FROM_DATA_SHEET, FROM_PHOTOS, TRAY_TOP, Point
-from parts.base import PLC_LOWER_TOP, UNDERSIDE_Z
+from parts.base import PLC_LOWER_TOP
 
 # --- Adapter boards -------------------------------------------------------
-# Layout of the "adapter board 24V" from the occupancy plans (p2): model pin
-# headers along one long edge, the 17x2 PLC header (ST1) parallel to it in
-# the lower middle, terminals along the other long edge. The size is read
-# off photos 1 and 3 (the big board right of the gripper robot).
-BOARD_SIZE = (125.0, 85.0)
-# The board in the narrow gap between the two plates of the MPO is narrower
-# in photos 1 and 5; its real size is a guess.
-NARROW_BOARD_SIZE = (110.0, 40.0)
+# One "adapter board 24V" per station with PLC I/O (HBW, SSC, MPO, VGR, SLD):
+# the PLC connection board has exactly these five ribbon headers (occupancy
+# plans p20). Size and layout scaled from the drawing on occupancy plans p2
+# at 0.200 mm/px (header length, header width and terminal pitch agree):
+# about 128 x 87 mm. Board frame: X along the long edge, origin at the centre;
+# +Y is the edge with the valve clamps and the model headers.
+BOARD_SIZE = (128.0, 87.0)
 # Standoffs lift the boards above the 8 mm station plates they overhang.
 STANDOFF = 9.0
 PCB = 1.6
-# 34-pin box header, 2.54 mm pitch: 17 x 2.54 plus the shroud.
+# ST1: 34-pin (17 x 2) box header, 2.54 mm pitch: 50.8 x 8.9 mm with the shroud.
 PLC_HEADER = (50.8, 8.9, 9.0)
-# Centre, height of the surface below and turn about Z. Board frame: X along
-# the long edge, the PLC header lies at -Y of the centre, the model headers
-# at +Y. Which board belongs to which module is our guess from where it lies.
+# Centre of ST1 in the board frame, from the drawing (px 230..485, 330..375).
+PLC_HEADER_AT = (3.0, -17.8)
+# Model-side headers (ST1 + ST2 of the table on p3 of the extended Studica
+# manual), pins per header. SSC is not in that table; 20 + 10 is a guess from
+# its I/O (2 motors with encoders, 4 lamps, 4 inputs).
+MODEL_HEADER_PINS = {
+    "adapter_board_HBW": (20, 14),
+    "adapter_board_SSC": (20, 10),
+    "adapter_board_MPO": (20, 20),
+    "adapter_board_VGR": (16, 10),
+    "adapter_board_SLD": (20, 14),
+}
+# Centre, height of the surface below and turn about Z.
 ADAPTER_BOARDS = {
     # Photo 2: two boards on the strip behind the warehouse, headers along X.
-    "adapter_board_HBW_1": ((-310.0, 328.0, TRAY_TOP), 0.0),
-    "adapter_board_HBW_2": ((-180.0, 328.0, TRAY_TOP), 0.0),
+    # The outer one serves the warehouse; the one nearer the MPO the camera station.
+    "adapter_board_HBW": ((-310.0, 328.0, TRAY_TOP), 0.0),
+    "adapter_board_SSC": ((-180.0, 328.0, TRAY_TOP), 0.0),
     # Photos 1 and 4: between the gripper robot and the MPO, behind the aisle strut.
     "adapter_board_VGR": ((5.0, 80.0, TRAY_TOP), 0.0),
     # Photos 1, 3, 5: the large board between gripper robot and sorting line; its
     # PLC header runs front to back near its left edge.
     "adapter_board_SLD": ((250.0, -15.0, TRAY_TOP), 90.0),
-    # Photos 1 and 5: in the gap between oven plate and feeder plate of the MPO.
-    "adapter_board_MPO": ((174.0, 285.0, TRAY_TOP), 90.0),
+    # Photos 1 and 5: behind the saw tower of the MPO, towards the back edge.
+    "adapter_board_MPO": ((158.0, 309.0, TRAY_TOP), 90.0),
 }
-BOARD_SIZES = {name: NARROW_BOARD_SIZE if name == "adapter_board_MPO" else BOARD_SIZE for name in ADAPTER_BOARDS}
+BOARD_SIZES = {name: BOARD_SIZE for name in ADAPTER_BOARDS}
 
 
 def _plc_header_local(size: tuple[float, float]) -> tuple[float, float, float]:
     """Top centre of the PLC header in the frame of its board."""
-    _, depth = size
-    return (0.0, -depth / 2 + min(22.0, depth / 2 - 6.0), STANDOFF + PCB + PLC_HEADER[2])
+    return (*PLC_HEADER_AT, STANDOFF + PCB + PLC_HEADER[2])
 
 
 def _to_factory(name: str, local: Point) -> tuple[float, float, float]:
@@ -83,8 +96,6 @@ ROUTER_SIZE = (67.0, 22.0, 74.0)
 # Raspberry Pi 4B (board 85 x 56) in a black case, ports to -X (photo 2), on the lower PLC plate behind the PLC.
 GATEWAY_AT = (-458.0, 326.0, PLC_LOWER_TOP)
 GATEWAY_SIZE = (94.0, 64.0, 30.0)
-# Power board under a cover with windows at the back corner of the lower PLC plate (photo 2; LEDs at x -580..-515 in photo 1).
-POWER_AT = (-586.0, 330.0, PLC_LOWER_TOP)
 
 
 def boxes(name: str, parent: bpy.types.Object, corners: Sequence[tuple[Point, Point]], colour: str) -> bpy.types.Object:
@@ -226,50 +237,70 @@ def build_txt(factory: bpy.types.Object) -> None:
     kit.tube("usb_cable", txt, path, 1.9, "wire_white")
 
 
-def build_board(board: bpy.types.Object, size: tuple[float, float], seed: int) -> None:
-    """One adapter board 24V in its own frame, the board resting on standoffs on Z = 0."""
+def _drawing(px: float, py: float) -> tuple[float, float]:
+    """A pixel of the board drawing (occupancy plans p2, 693 x 493 px) in the board frame, mm."""
+    return ((px - 22.5) * 0.2 - BOARD_SIZE[0] / 2, BOARD_SIZE[1] / 2 - (py - 46.0) * 0.2)
+
+
+def _header_length(pins: int) -> float:
+    """Box header with two rows at 2.54 mm and a shroud of 3.8 mm at each end."""
+    return pins / 2 * 2.54 + 7.6
+
+
+def build_board(board: bpy.types.Object, size: tuple[float, float], model_pins: tuple[int, ...], seed: int) -> None:
+    """One adapter board 24V in its own frame, resting on standoffs on Z = 0. Positions from the board drawing."""
     length, depth = size
     half_l, half_d = length / 2, depth / 2
     low, high = STANDOFF, STANDOFF + PCB
-    corners = [(sx * (half_l - 4.0), sy * (half_d - 4.0), 0.0) for sx in (-1, 1) for sy in (-1, 1)]
-    discs("standoffs", board, corners, 2.6, STANDOFF, "brass", segments=6)
-    discs("screws", board, [(x, y, high) for x, y, _ in corners], 2.4, 1.2, "steel", segments=10)
+    holes = [(sx * (half_l - 5.0), sy * (half_d - 5.0), 0.0) for sx in (-1, 1) for sy in (-1, 1)]
+    discs("standoffs", board, holes, 2.6, STANDOFF, "brass", segments=6)
+    discs("screws", board, [(x, y, high) for x, y, _ in holes], 2.4, 1.2, "steel", segments=10)
     kit.box("pcb", board, (-half_l, -half_d, low), (half_l, half_d, high), "circuit_board")
 
     header_x, header_y, header_top = _plc_header_local(size)
     header_l, header_w, _ = PLC_HEADER
     kit.box("plc_header", board, (header_x - header_l / 2, header_y - header_w / 2, high), (header_x + header_l / 2, header_y + header_w / 2, header_top), "connector")
-    pins = [((header_x - 21.6 + 2.54 * pin, header_y + side * 1.27 - 0.32, high), (header_x - 21.0 + 2.54 * pin, header_y + side * 1.27 + 0.32, header_top - 1.5)) for pin in range(17) for side in (-1, 1)]
     boxes("plc_header_cavity", board, [((header_x - 22.6, header_y - 2.6, header_top - 2.0), (header_x + 22.6, header_y + 2.6, header_top + 0.05))], "rubber")
+    pins = [((header_x - 21.6 + 2.54 * pin, header_y + side * 1.27 - 0.32, high), (header_x - 21.0 + 2.54 * pin, header_y + side * 1.27 + 0.32, header_top - 1.5)) for pin in range(17) for side in (-1, 1)]
     boxes("plc_header_pins", board, pins, "brass")
-    label(board, "ST1", (header_x - header_l / 2 - 4.0, header_y, high), 1.6)
+    label(board, "ST1", (header_x - 6.0, header_y - 7.5, high), 1.6)
 
-    # Model headers (2x10, rainbow ribbons to sensors and motors) along the +Y edge.
-    model_count = max(1, int((length - 20.0) // 34.0))
-    model_headers = [(-(model_count - 1) * 17.0 + 34.0 * index, half_d - 7.0) for index in range(model_count)]
-    boxes("model_headers", board, [((x - 15.0, y - 4.4, high), (x + 15.0, y + 4.4, high + 9.0)) for x, y in model_headers], "connector")
-    boxes("model_header_cavities", board, [((x - 12.5, y - 2.4, high + 7.0), (x + 12.5, y + 2.4, high + 9.05)) for x, y in model_headers], "rubber")
+    # Model headers ST1/ST2 of the station side along the +Y edge, from the left end of the drawing's header row.
+    left, _ = _drawing(195.0, 0.0)
+    header_y_model = _drawing(0.0, 77.5)[1]
+    spans = []
+    for pins in model_pins:
+        spans.append((left, left + _header_length(pins)))
+        left += _header_length(pins) + 2.0
+    boxes("model_headers", board, [((x0, header_y_model - 4.45, high), (x1, header_y_model + 4.45, high + 9.0)) for x0, x1 in spans], "connector")
+    boxes("model_header_cavities", board, [((x0 + 1.5, header_y_model - 2.4, high + 7.0), (x1 - 1.5, header_y_model + 2.4, high + 9.05)) for x0, x1 in spans], "rubber")
 
+    # Valve clamps V1-V4: two 4-pole blocks at the top left (drawing px 35..188, 46..110).
+    clamp_low, clamp_high = _drawing(35.0, 110.0), _drawing(188.0, 46.0)
+    boxes("valve_clamps", board, [((clamp_low[0] + 15.6 * block, clamp_low[1], high), (clamp_low[0] + 15.6 * block + 15.0, clamp_high[1], high + 9.0)) for block in range(2)], "wire_green")
+    # 8 relays (R1-R8, 4 motor channels) in a row across the middle (px 160..545, 195..275).
+    relay_low, relay_high = _drawing(160.0, 275.0), _drawing(545.0, 195.0)
+    relay_pitch = (relay_high[0] - relay_low[0]) / 8
+    boxes("relays", board, [((relay_low[0] + relay_pitch * index + 0.4, relay_low[1], high), (relay_low[0] + relay_pitch * (index + 1) - 0.4, relay_high[1], high + 5.0)) for index in range(8)], "chip")
+    # PLC terminals (px 35..645, 400..480): not fitted on our boards (photo 3), pads and a low strip.
+    term_low, term_high = _drawing(35.0, 480.0), _drawing(645.0, 400.0)
+    boxes("terminal_strip", board, [((term_low[0] + 15.25 * block + 0.5, term_low[1] + 2.0, high), (term_low[0] + 15.25 * (block + 1) - 0.5, term_high[1] - 9.0, high + 2.5)) for block in range(8)], "connector")
+    # Voltage regulator and electrolytic capacitors at the right (px 600..660, 110..170).
+    discs("capacitors", board, [(*_drawing(630.0, 120.0), high), (*_drawing(645.0, 152.0), high)], 2.6, 7.0, "chip", segments=12)
+    chips = [(_drawing(30.0, 300.0), (6.5, 6.0)), (_drawing(560.0, 280.0), (6.0, 6.0)), (_drawing(90.0, 280.0), (6.0, 5.0)), (_drawing(560.0, 200.0), (9.0, 7.0))]
+    boxes("chips", board, [((x, y, high), (x + w, y + d, high + 1.8)) for (x, y), (w, d) in chips], "chip")
+
+    # Small SMD parts: a deterministic scatter outside the large parts.
+    keep_out = [
+        (header_x - 28.0, header_y - 7.0, header_x + 28.0, header_y + 7.0),
+        (-half_l, header_y_model - 6.0, half_l, half_d),
+        (clamp_low[0] - 1.0, clamp_low[1] - 1.0, clamp_high[0] + 1.0, half_d),
+        (relay_low[0] - 1.0, relay_low[1] - 1.0, relay_high[0] + 1.0, relay_high[1] + 1.0),
+        (-half_l, -half_d, half_l, term_high[1] - 8.0),
+    ] + [(x - 1.0, y - 1.0, x + w + 1.0, y + d + 1.0) for (x, y), (w, d) in chips]
     rng = random.Random(seed)
-    if depth > 60.0:
-        # Valve clamps (green, top left) and the terminals for the PLC along the -Y edge.
-        boxes("valve_clamps", board, [((-half_l + 4.0 + 7.6 * index, half_d - 26.0, high), (-half_l + 11.0 + 7.6 * index, half_d - 17.0, high + 8.0)) for index in range(4)], "wire_green")
-        terminals = int((length - 10.0) // 10.0)
-        # Unpopulated in our boards (photo 3): pads and a low black pin strip.
-        boxes("terminals", board, [((-half_l + 5.0 + 10.0 * index, -half_d + 2.0, high), (-half_l + 14.5 + 10.0 * index, -half_d + 7.0, high + 2.5)) for index in range(terminals)], "connector")
-        boxes("relays", board, [((-30.0 + 16.0 * index, -2.0, high), (-17.0 + 16.0 * index, 14.0, high + 5.0)) for index in range(4)], "chip")
-        chips = [((-half_l + 8.0, -8.0), (12.0, 7.5)), ((half_l - 26.0, -4.0), (10.0, 10.0)), ((half_l - 14.0, 12.0), (6.0, 5.0))]
-    else:
-        chips = [((-half_l + 8.0, -6.0), (12.0, 7.5)), ((half_l - 18.0, -6.0), (9.0, 9.0))]
-    boxes("chips", board, [((x, y, high), (x + w, y + d, high + 1.6)) for (x, y), (w, d) in chips], "chip")
-
-    # Small SMD parts: a deterministic scatter outside the headers; colour by kind.
-    keep_out = [(header_x - 28.0, header_y - 7.0, header_x + 28.0, header_y + 7.0), (-half_l, half_d - 13.0, half_l, half_d)]
-    keep_out += [(x - 1.0, y - 1.0, x + w + 1.0, y + d + 1.0) for (x, y), (w, d) in chips]
-    if depth > 60.0:
-        keep_out += [(-half_l, -half_d, half_l, -half_d + 10.0), (-32.0, -4.0, 34.0, 16.0), (-half_l, half_d - 28.0, -half_l + 42.0, half_d)]
     parts: dict[str, list] = {"terminal": [], "chip": [], "solder": [], "wire_brown": []}
-    for _ in range(int(length * depth / 45.0)):
+    for _ in range(int(length * depth / 40.0)):
         x, y = rng.uniform(-half_l + 6.0, half_l - 6.0), rng.uniform(-half_d + 6.0, half_d - 6.0)
         if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in keep_out):
             continue
@@ -278,11 +309,12 @@ def build_board(board: bpy.types.Object, size: tuple[float, float], seed: int) -
         parts[kind].append(((x, y, high), (x + w, y + d, high + 0.7)))
     for colour, placed in parts.items():
         boxes(f"smd_{colour}", board, placed, colour)
-    # Silkscreen: frame lines and tracks print white at this distance.
     line = 0.4
-    silk = [((-half_l + 2.0, -half_d + 2.0, high), (half_l - 2.0, -half_d + 2.0 + line, high + 0.03)), ((-half_l + 2.0, half_d - 2.0 - line, high), (half_l - 2.0, half_d - 2.0, high + 0.03))]
-    silk += [((rng.uniform(-half_l + 4, half_l - 20), rng.uniform(-half_d + 4, half_d - 4), high), (0, 0, 0)) for _ in range(14)]
-    silk = silk[:2] + [((x, y, z), (x + rng.uniform(4.0, 16.0), y + line, z + 0.03)) for (x, y, z), _ in silk[2:]]
+    silk = [((-half_l + 2.0, -half_d + 2.0, high), (half_l - 2.0, -half_d + 2.0 + line, high + 0.03))]
+    silk += [((x0, header_y_model - 6.0, high), (x1, header_y_model - 6.0 + line, high + 0.03)) for x0, x1 in spans]
+    for _ in range(14):
+        x, y = rng.uniform(-half_l + 4.0, half_l - 20.0), rng.uniform(-half_d + 4.0, half_d - 4.0)
+        silk.append(((x, y, high), (x + rng.uniform(4.0, 16.0), y + line, high + 0.03)))
     boxes("silkscreen", board, silk, "print_white")
     label(board, "POWER", (header_x - header_l / 2 + 6.0, header_y + 6.5, high), 1.6)
 
@@ -292,7 +324,7 @@ def build_adapter_boards(factory: bpy.types.Object) -> None:
     for index, (name, ((x, y, surface), turn_deg)) in enumerate(ADAPTER_BOARDS.items()):
         board = kit.group(name, boards, FROM_PHOTOS, (x, y, surface), turn_deg)
         board["plc_header"] = RIBBON_HEADERS[name]
-        build_board(board, BOARD_SIZES[name], seed=index + 1)
+        build_board(board, BOARD_SIZES[name], MODEL_HEADER_PINS[name], seed=index + 1)
 
 
 def build_router(factory: bpy.types.Object) -> None:
@@ -335,36 +367,8 @@ def build_gateway(factory: bpy.types.Object) -> None:
         kit.tube(f"{name}_cable", gateway, path, radius, colour)
 
 
-def build_power_distribution(factory: bpy.types.Object) -> None:
-    board = kit.group("POWER_DISTRIBUTION", factory, FROM_PHOTOS + "; 24 V distribution board under a cover with two windows", POWER_AT)
-    # Local frame: X along the plate edge; LED window to +X, LED1/LED2 window to -X, connector at the outer end.
-    kit.box("pcb", board, (-75.0, -19.0, 0.0), (75.0, 19.0, 1.6), "circuit_board")
-    cover_low, cover_high, z_cover = (-81.0, -22.0), (81.0, 22.0), (1.6, 4.0)
-    windows = [(-53.0, -8.0, -26.0, 8.0), (2.0, -9.0, 74.0, 9.0)]
-    edges = sorted({cover_low[0], cover_high[0], *[w[0] for w in windows], *[w[2] for w in windows]})
-    cover = []
-    for x0, x1 in zip(edges, edges[1:]):
-        inside = next((w for w in windows if w[0] <= x0 and x1 <= w[2]), None)
-        spans = [(cover_low[1], cover_high[1])] if inside is None else [(cover_low[1], inside[1]), (inside[3], cover_high[1])]
-        cover += [((x0, y0, z_cover[0]), (x1, y1, z_cover[1])) for y0, y1 in spans]
-    boxes("cover", board, cover, "black_plate")
-    discs("cover_screws", board, [(x, y, z_cover[1]) for x in (-76.0, 76.0) for y in (-17.0, 17.0)], 2.2, 0.6, "steel")
-    boxes("leds", board, [((8.0 + 8.5 * index, 1.5, 1.6), (10.5 + 8.5 * index, 3.5, 2.6)) for index in range(8)], "led_green")
-    boxes("led_parts", board, [((7.5 + 8.5 * index, -5.0, 1.6), (11.0 + 8.5 * index, -1.5, 2.8)) for index in range(8)], "terminal")
-    boxes("led_off", board, [((-38.0, y, 1.6), (-35.5, y + 2.0, 2.4)) for y in (1.0, -4.0)], "led_off")
-    label(board, "LED1", (-45.0, 2.0, 1.6), 1.6)
-    label(board, "LED2", (-45.0, -3.0, 1.6), 1.6)
-    # 24 V input: white receptacle, black plug and the cable over the tray edge to the desk.
-    kit.box("power_socket", board, (-80.0, 3.0, z_cover[1]), (-70.0, 17.0, z_cover[1] + 9.0), "wire_white", bevel=0.8)
-    kit.box("power_plug", board, (-90.0, 4.5, z_cover[1] + 1.0), (-79.5, 15.5, z_cover[1] + 8.0), "connector", bevel=1.0)
-    origin = Vector(POWER_AT)
-    path = [(-89.0, 10.0, z_cover[1] + 4.5)] + [tuple(Vector(point) - origin) for point in ((-690.0, 340.0, 76.0), (-706.0, 342.0, 66.0), (-712.0, 346.0, UNDERSIDE_Z + 8.0), (-740.0, 356.0, UNDERSIDE_Z + 2.6), (-860.0, 395.0, UNDERSIDE_Z + 2.6))]
-    kit.tube("power_cable", board, path, 2.5, "wire_black")
-
-
 def build(factory: bpy.types.Object) -> None:
     build_txt(factory)
     build_gateway(factory)
     build_router(factory)
-    build_power_distribution(factory)
     build_adapter_boards(factory)

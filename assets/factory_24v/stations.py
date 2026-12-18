@@ -11,7 +11,9 @@ only our factory has is drawn by the modules in parts/.
 
 import math
 from pathlib import Path
+from typing import Callable
 
+import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
@@ -105,6 +107,13 @@ CAD_MATERIALS: dict[str, str] = {
 }
 # (part of an object name, CAD material) -> colour, where the part says more than the CAD colour.
 BY_PART: tuple[tuple[str, str, str], ...] = (
+    # The barrels of the pneumatic cylinders are white in the CAD but clear tubes in our factory; the red
+    # piston shows through (photos 03, 05). The rods are black.
+    ("CompressorCircuit", "mat_7", "clear_plastic"),
+    ("Piston", "mat_4", "ft_black"),
+    # The MPO pusher: its barrel sits in the turntable mesh, its return spring is coded like a profile.
+    ("FeederRotor", "mat_7", "clear_plastic"),
+    ("FeederPiston", "mat_13", "steel"),
     # 24 V encoder and mini motors are black cylinders in red housings (photos 02 and 04), not grey.
     ("Motor", "mat_13", "ft_black"),
     ("Motor", "mat_4", "ft_black"),
@@ -162,9 +171,15 @@ def fix_materials(factory: bpy.types.Object) -> None:
     unknown: set[str] = set()
     for obj in _station_meshes(factory):
         for slot in obj.material_slots:
-            if slot.material is None or slot.material.name in kit.PALETTE:
+            if slot.material is None:
                 continue
             cad = _cad_name(slot.material)
+            # camera_station.glb already carries palette names; imported after a palette material exists,
+            # its copy is named NAME.001 and must fold back onto the one material of that name.
+            if cad in kit.PALETTE:
+                if slot.material.name != cad:
+                    slot.material = _colour(cad)
+                continue
             target = next(
                 (colour for part, material, colour in BY_PART if part in obj.name and material == cad),
                 CAD_MATERIALS.get(cad),
@@ -182,6 +197,109 @@ def fix_materials(factory: bpy.types.Object) -> None:
 def remove_9v_only() -> None:
     for name in NOT_IN_24V:
         kit.remove_tree(bpy.data.objects[name])
+
+
+# An island of faces, as the corners of its box in the factory frame (mm) and the CAD materials it uses.
+Island = tuple[Vector, Vector, set[str]]
+
+
+def _is_sld_ejector_rod(low: Vector, high: Vector, materials: set[str]) -> bool:
+    # Rod, clevis and push plate start in front of x = 420; the rear cap of the rod guide starts at x = 427.
+    return low.x < 420.0
+
+
+def _is_pusher_rod(low: Vector, high: Vector, materials: set[str]) -> bool:
+    # Rod and push plate start below y = 205; the rear holder starts at y = 217. The return spring
+    # (mat_13) stays with the holder: it has to compress, which no rigid part can do.
+    return low.y < 205.0 and "mat_13" not in materials
+
+
+def _is_oven_door_rod(low: Vector, high: Vector, materials: set[str]) -> bool:
+    # Only the rod tips stand out of the two vertical cylinders (above their caps at z = 131); the flat
+    # top of each cap is a 15 mm wide island at z = 131 and stays.
+    return low.z > 128.9 and high.x - low.x < 10.0
+
+
+# CAD node -> (which islands move, a point of the cylinder axis at the front end of the barrel, factory frame mm).
+# Measured on the CAD: SLD barrels end at x = 395 (axis z = 123.1, as the CAD node origins); the MPO pusher barrel
+# ends at y = 184 (axis x = 243, z = 143.1); the oven door cylinders stand at x = -6 and 99, caps at z = 131.
+RODS: dict[str, tuple[Callable[[Vector, Vector, set[str]], bool], tuple[float, float, float], str]] = {
+    "SLDPistonWhite": (_is_sld_ejector_rod, (395.0, -156.0, 123.1), "SLDPistonWhiteRod"),
+    "SLDPistonRed": (_is_sld_ejector_rod, (395.0, -216.0, 123.1), "SLDPistonRedRod"),
+    "SLDPistonBlue": (_is_sld_ejector_rod, (395.0, -276.0, 123.1), "SLDPistonBlueRod"),
+    "FeederPiston": (_is_pusher_rod, (243.0, 184.0, 143.1), "FeederPistonRod"),
+    "MPOOvenDoorCompressorCircuit": (_is_oven_door_rod, (-6.0, 167.0, 131.0), "MPOOvenDoorRod"),
+}
+
+
+def _islands(obj: bpy.types.Object, to_factory: Matrix) -> list[tuple[list[int], Island]]:
+    """Face indices and box of every connected patch of the mesh."""
+    built = bmesh.new()
+    built.from_mesh(obj.data)
+    built.faces.ensure_lookup_table()
+    names = [slot.material.name.split(".")[0] if slot.material else "" for slot in obj.material_slots]
+    seen: set[int] = set()
+    found = []
+    for first in built.faces:
+        if first.index in seen:
+            continue
+        seen.add(first.index)
+        stack, faces = [first], []
+        while stack:
+            face = stack.pop()
+            faces.append(face)
+            for edge in face.edges:
+                for other in edge.link_faces:
+                    if other.index not in seen:
+                        seen.add(other.index)
+                        stack.append(other)
+        points = [to_factory @ vertex.co / MM for face in faces for vertex in face.verts]
+        low = Vector(tuple(min(point[axis] for point in points) for axis in range(3)))
+        high = Vector(tuple(max(point[axis] for point in points) for axis in range(3)))
+        materials = {names[face.material_index] for face in faces if face.material_index < len(names)}
+        found.append(([face.index for face in faces], (low, high, materials)))
+    built.free()
+    return found
+
+
+def _keep_faces(mesh: bpy.types.Mesh, keep: set[int]) -> None:
+    built = bmesh.new()
+    built.from_mesh(mesh)
+    built.faces.ensure_lookup_table()
+    bmesh.ops.delete(built, geom=[face for face in built.faces if face.index not in keep], context="FACES")
+    built.to_mesh(mesh)
+    built.free()
+
+
+def split_rods(factory: bpy.types.Object) -> None:
+    """Cut the moving rod of each cylinder out of the mesh it is fused with, so that a joint can move it.
+
+    The rod becomes a sibling of the CAD node, named in RODS, with its origin on the cylinder axis at the
+    front end of the barrel and the axes of the CAD node.
+    """
+    to_factory_of_world = factory.matrix_world.inverted()
+    for name, (moves, axis_point, rod_name) in RODS.items():
+        obj = bpy.data.objects[name]
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        to_factory = to_factory_of_world @ obj.matrix_world
+        moving: set[int] = set()
+        for faces, (low, high, materials) in _islands(obj, to_factory):
+            if moves(low, high, materials):
+                moving.update(faces)
+        if not moving or len(moving) == len(obj.data.polygons):
+            raise RuntimeError(f"{name}: no rod to cut out ({len(moving)} of {len(obj.data.polygons)} faces)")
+        rod_mesh = obj.data.copy()
+        rod_mesh.name = rod_name
+        _keep_faces(rod_mesh, moving)
+        _keep_faces(obj.data, set(range(len(obj.data.polygons))) - moving)
+        origin = obj.matrix_world.inverted() @ (factory.matrix_world @ (Vector(axis_point) * MM))
+        rod_mesh.transform(Matrix.Translation(-origin))
+        rod = bpy.data.objects.new(rod_name, rod_mesh)
+        bpy.context.scene.collection.objects.link(rod)
+        rod.parent = obj.parent
+        rod.matrix_world = obj.matrix_world @ Matrix.Translation(origin)
+    bpy.context.view_layer.update()
 
 
 def build(factory: bpy.types.Object, source: Path, camera_station: Path) -> None:
@@ -212,4 +330,5 @@ def build(factory: bpy.types.Object, source: Path, camera_station: Path) -> None
         raise RuntimeError(f"nodes of the CAD that no station took: {left_over}")
     bpy.data.objects.remove(cad_root)
     remove_9v_only()
+    split_rods(factory)
     fix_materials(factory)

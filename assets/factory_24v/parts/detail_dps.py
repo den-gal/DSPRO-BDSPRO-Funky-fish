@@ -21,11 +21,11 @@ NFC_COVER_TOP = 115.6
 STICKER_LOW = (153.7, -328.5)
 STICKER_HIGH = (181.2, -319.5)
 STICKER_THICKNESS = 0.2
-NFC_LETTER_HEIGHT = 5.0
+NFC_LETTER_HEIGHT = 5.5
 # Three radio arcs either side of the lettering (photo 03), read off the photo.
-ARC_RADII = (1.0, 1.8, 2.6)
-ARC_HALF_ANGLE_DEG = 50.0
-ARC_GAP_FROM_CENTRE = 9.0
+ARC_RADII = (1.4, 2.4, 3.4)
+ARC_HALF_ANGLE_DEG = 55.0
+ARC_GAP_FROM_CENTRE = 10.4
 
 # Front face (-Y) of the lamp of the input light barrier, CAD node DPSLightBarriersLED: x[21.2,38.2] at Y -337.1,
 # Z 98.2 to 116.6. Photo 03 shows "24V" in white along it, read bottom to top, in the left half of its black
@@ -40,9 +40,11 @@ def nfc_sticker(parent: bpy.types.Object) -> None:
     top = NFC_COVER_TOP + STICKER_THICKNESS
     kit.box("nfc_sticker", parent, (x_low, y_low, NFC_COVER_TOP), (x_high, y_high, top), "plc_label")
     centre_x, centre_y = (x_low + x_high) / 2, (y_low + y_high) / 2
-    # The print is a heavy face; the built-in font is thin, so it is laid twice, a stroke apart.
-    for index, offset in enumerate((-0.12, 0.12)):
-        kit.text(f"nfc_lettering_{index}", parent, "NFC", (centre_x + offset, centre_y, top), NFC_LETTER_HEIGHT, "ft_dark_grey", depth=0.1)
+    # The print is a heavy face and the built-in font is thin, so the lettering is laid four times, a stroke apart.
+    for index, (dx, dy) in enumerate(((-0.22, 0.0), (0.22, 0.0), (0.0, -0.18), (0.0, 0.18))):
+        kit.text(
+            f"nfc_lettering_{index}", parent, "NFC", (centre_x + dx, centre_y + dy, top), NFC_LETTER_HEIGHT, "ft_dark_grey", depth=0.1
+        )
     for side in (-1.0, 1.0):
         # The arcs open away from the lettering, like the waves of the NFC mark.
         hub = centre_x + side * (ARC_GAP_FROM_CENTRE - ARC_RADII[-1])
@@ -55,7 +57,7 @@ def nfc_sticker(parent: bpy.types.Object) -> None:
                 )
                 for angle in (-ARC_HALF_ANGLE_DEG, -ARC_HALF_ANGLE_DEG / 2, 0.0, ARC_HALF_ANGLE_DEG / 2, ARC_HALF_ANGLE_DEG)
             ]
-            kit.tube(f"nfc_wave_{'left' if side < 0 else 'right'}_{index}", parent, points, 0.3, "ft_dark_grey", sides=6, step=0.6)
+            kit.tube(f"nfc_wave_{'left' if side < 0 else 'right'}_{index}", parent, points, 0.35, "ft_dark_grey", sides=6, step=0.6)
 
 
 def lamp_print(parent: bpy.types.Object) -> None:

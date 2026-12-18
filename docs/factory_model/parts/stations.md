@@ -27,7 +27,7 @@ Source files: `factory_models/imt_atlantique/training_factory_industry_simplifie
 | compressors | `compressor` (dark blue) instead of the CAD light blue | photo 05 |
 | lit lamps | white LEDs of the light barriers; green lamp and red front lamp of the camera station | photos 01, 02, 04 |
 | signs | white plate, black text | photos 01, 03, 04 |
-| environment sensor housing | lime green (`sensor_lime`) | photo 03 |
+| environment sensor housing | muted mid green (`sensor_green`, #5a9a3a), yellow photoresistor block on top | photo 03 (#406929 in shade) |
 
 Material mapping (`CAD_MATERIALS` and `BY_PART` in `stations.py`), by CAD colour:
 
@@ -36,12 +36,16 @@ Material mapping (`CAD_MATERIALS` and `BY_PART` in `stations.py`), by CAD colour
 - `#666666`: small dark grey parts; on mini motors: black.
 - `#cccccc`, `#bfbfbf`, `#cad1ee`, `#a49e96`, `#00fefe`: steel (axles, rods, couplings).
 - `#fefefe`: white plastic; lens of a light barrier: lit white LED.
-- `#fdddc1`: barrels of the pneumatic cylinders: clear plastic with transmission.
+- `#fdddc1`, and `#fefefe` on compressor circuits and the MPO turntable: barrels of the pneumatic cylinders, clear plastic with transmission. Piston rods (`#666666` on `*Piston`): black.
+- Materials that already carry a palette name (the camera station file) are kept; a copy `NAME.001` made by the importer is folded back onto `NAME`.
 - `#0099fe`, `#3266cc`: compressor blue. `#0000fe`, `#0000bf`: valve coils, `ft_blue`.
 - `#feed19`, `#fefe00`: yellow. `#329932`, `#00fe00`: green. `#e87006`, `#fe7e00`: orange cable.
 
 Every material uses only inputs that glTF knows: base colour, metallic,
-roughness, emission, transmission and IOR. A CAD material without a mapping
+roughness, emission, transmission and IOR. Checked by re-importing the exported
+`hbw.glb`, `mpo.glb`, `sld.glb` and `ssc.glb`: transmission 0.85 and the emission
+of the LEDs and lamps come back unchanged. No station mesh reaches below
+Z = 63.09 mm (the base plates on the tray). A CAD material without a mapping
 stops the build.
 
 ## Removed as 9 V only
@@ -55,6 +59,20 @@ reader housing of the delivery station, which our factory has (photo 03).
 `HBWSensorPole` (node `ENV`) is the environment sensor in front of the warehouse
 conveyor, also in photo 03.
 
+## Cylinder rods
+
+In the CAD, rod and push plate are one mesh with the barrel holder. `split_rods()` cuts each moving rod
+into its own node, a sibling of the CAD node, before `joints.apply()` runs. Origin: on the cylinder
+axis at the front end of the barrel; axes as the CAD node. Measured in the factory frame, mm:
+
+| node | cut from | origin | stroke direction | free stroke |
+|---|---|---|---|---|
+| `SLDPistonWhiteRod`, `SLDPistonRedRod`, `SLDPistonBlueRod` | `SLDPistonWhite`, `...Red`, `...Blue` | (395, -156 / -216 / -276, 123.1) | -X (across the belt) | rest pose is retracted (plate at x 358); 24 mm to the chute edge at x 334; the rod guide (x 361..432) allows at most 37 mm |
+| `FeederPistonRod` | `FeederPiston` (turns with `MPOFeederRotor`) | (243, 184, 143.1) | -Y in the turntable pose of the CAD | plate at y 151, turntable edge at y 120: about 31 mm |
+| `MPOOvenDoorRod` | `MPOOvenDoorCompressorCircuit` | (-6, 167, 131), both rod tips in one node | +Z (lifts the door) | the CAD shows only the 6 mm tips above the caps; stroke not measurable, the rods are hidden in the barrels |
+
+The return spring of the pusher stays with `FeederPiston`, the rear guide caps of the SLD rods with `SLDPiston*`.
+
 ## What is simplified or uncertain
 
 - The CAD colours are codes, not measured colours; the kind of part behind a grey was read off renders.
@@ -63,7 +81,11 @@ conveyor, also in photo 03.
 
 ## Open points
 
+- Pneumatic cylinders: the CAD has no piston inside the barrels, so the clear barrels look empty and dark; the red piston of the photos needs geometry.
+
+- Red under the studio lights: flat tops show pinkish highlights where the photos show a deeper red; `ft_red` (shared) could take a higher roughness (about 0.4).
+
 - Signs: our signs have a yellow frame around the white plate; the CAD plate is one piece.
 - Sign text: the CAD says "Vakuum Gripper Robot", ours "Vacuum Gripper Robot".
-- Oven windows are not smoked glass in the CAD.
+- Oven window: the CAD door (`MPOOvenDoor`) and walls are solid black and red blocks with no window faces, so a smoked window needs geometry, not a material.
 - About 2.9 million triangles; hidden valve internals could be removed.

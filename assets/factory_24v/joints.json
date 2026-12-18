@@ -1,0 +1,450 @@
+{
+  "note": "Joints of the factory model. For a value v, move the node from its exported transform by (v - rest) along axis_gltf (prismatic, mm), or turn it by (v - rest) degrees about axis_gltf through its origin (revolute, continuous), in the node's own frame. Made by assets/factory_24v/joints.py.",
+  "joints": [
+    {
+      "name": "hbw_travel",
+      "node": "hbw_travel",
+      "station": "HBW",
+      "part_file": "parts/hbw.glb",
+      "parent": null,
+      "kind": "prismatic",
+      "axis_gltf": "-Z",
+      "unit": "mm",
+      "range": [
+        0.0,
+        304.1
+      ],
+      "rest": 23.1,
+      "range_source": "PLC of the 24 V factory",
+      "note": "mm from the reference switch at the conveyor end"
+    },
+    {
+      "name": "hbw_lift",
+      "node": "hbw_lift",
+      "station": "HBW",
+      "part_file": "parts/hbw.glb",
+      "parent": "hbw_travel",
+      "kind": "prismatic",
+      "axis_gltf": "-Y",
+      "unit": "mm",
+      "range": [
+        0.0,
+        129.0
+      ],
+      "rest": 123.2,
+      "range_source": "PLC of the 24 V factory",
+      "note": "mm down from the top reference"
+    },
+    {
+      "name": "hbw_fork",
+      "node": "hbw_fork",
+      "station": "HBW",
+      "part_file": "parts/hbw.glb",
+      "parent": "hbw_lift",
+      "kind": "prismatic",
+      "axis_gltf": "+X",
+      "unit": "mm",
+      "range": [
+        0.0,
+        76.0
+      ],
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "0 retracted, 76 in the rack or over the belt (spacing of the limit switches)"
+    },
+    {
+      "name": "hbw_belt",
+      "node": "hbw_belt",
+      "station": "HBW",
+      "part_file": "parts/hbw.glb",
+      "parent": null,
+      "kind": "continuous",
+      "axis_gltf": "-Z",
+      "unit": "deg",
+      "range": null,
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "drive roller of the belt",
+      "belt_mm_per_deg": 0.2618
+    },
+    {
+      "name": "vgr_rotate",
+      "node": "vgr_rotate",
+      "station": "VGR",
+      "part_file": "parts/vgr.glb",
+      "parent": null,
+      "kind": "revolute",
+      "axis_gltf": "+Y",
+      "unit": "deg",
+      "range": [
+        0.0,
+        272.0
+      ],
+      "rest": 0.0,
+      "range_source": "manual (270 deg); PLC of the 24 V factory",
+      "note": "deg from the reference; delivery in at 1.5, HBW at 270.9"
+    },
+    {
+      "name": "vgr_lift",
+      "node": "vgr_lift",
+      "station": "VGR",
+      "part_file": "parts/vgr.glb",
+      "parent": "vgr_rotate",
+      "kind": "prismatic",
+      "axis_gltf": "-Y",
+      "unit": "mm",
+      "range": [
+        0.0,
+        120.0
+      ],
+      "rest": 0.0,
+      "range_source": "manual",
+      "note": "mm down from the top reference"
+    },
+    {
+      "name": "vgr_extend",
+      "node": "vgr_extend",
+      "station": "VGR",
+      "part_file": "parts/vgr.glb",
+      "parent": "vgr_lift",
+      "kind": "prismatic",
+      "axis_gltf": "+Z",
+      "unit": "mm",
+      "range": [
+        0.0,
+        140.0
+      ],
+      "rest": 0.0,
+      "range_source": "manual",
+      "note": "mm out from the reference"
+    },
+    {
+      "name": "mpo_oven_door",
+      "node": "mpo_oven_door",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": null,
+      "kind": "prismatic",
+      "axis_gltf": "+Y",
+      "unit": "mm",
+      "range": [
+        0.0,
+        30.0
+      ],
+      "rest": 0.0,
+      "range_source": "estimate",
+      "note": "0 closed, as drawn; 30 lets a 14 mm workpiece through"
+    },
+    {
+      "name": "mpo_oven_feeder",
+      "node": "mpo_oven_feeder",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": null,
+      "kind": "prismatic",
+      "axis_gltf": "+Z",
+      "unit": "mm",
+      "range": [
+        0.0,
+        70.0
+      ],
+      "rest": 0.0,
+      "range_source": "estimate",
+      "note": "0 in the oven, as drawn"
+    },
+    {
+      "name": "mpo_crane_travel",
+      "node": "mpo_crane_travel",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": null,
+      "kind": "prismatic",
+      "axis_gltf": "+X",
+      "unit": "mm",
+      "range": [
+        0.0,
+        193.7
+      ],
+      "rest": 124.0,
+      "range_source": "CAD geometry",
+      "note": "0 over the oven feeder, 193.7 over the turntable"
+    },
+    {
+      "name": "mpo_crane_lower",
+      "node": "mpo_crane_lower",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": "mpo_crane_travel",
+      "kind": "prismatic",
+      "axis_gltf": "-Y",
+      "unit": "mm",
+      "range": [
+        0.0,
+        40.0
+      ],
+      "rest": 0.0,
+      "range_source": "estimate",
+      "note": "0 up, as drawn"
+    },
+    {
+      "name": "mpo_turntable",
+      "node": "mpo_turntable",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": null,
+      "kind": "revolute",
+      "axis_gltf": "+Y",
+      "unit": "deg",
+      "range": [
+        0.0,
+        180.0
+      ],
+      "rest": 0.0,
+      "range_source": "estimate",
+      "note": "0 gripper, 90 conveyor, 180 saw"
+    },
+    {
+      "name": "mpo_saw",
+      "node": "mpo_saw",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": null,
+      "kind": "continuous",
+      "axis_gltf": "+Y",
+      "unit": "deg",
+      "range": null,
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "spindle of the saw"
+    },
+    {
+      "name": "mpo_belt",
+      "node": "mpo_belt",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": null,
+      "kind": "continuous",
+      "axis_gltf": "+X",
+      "unit": "deg",
+      "range": null,
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "drive roller of the belt; the links of the belt stay",
+      "belt_mm_per_deg": 0.2618
+    },
+    {
+      "name": "sld_belt",
+      "node": "sld_belt",
+      "station": "SLD",
+      "part_file": "parts/sld.glb",
+      "parent": null,
+      "kind": "continuous",
+      "axis_gltf": "+X",
+      "unit": "deg",
+      "range": null,
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "drive roller of the belt; the links of the belt stay",
+      "belt_mm_per_deg": 0.2618
+    },
+    {
+      "name": "pan",
+      "node": "pan",
+      "station": "SSC",
+      "part_file": "parts/ssc.glb",
+      "parent": null,
+      "kind": "revolute",
+      "axis_gltf": "-Y",
+      "unit": "deg",
+      "range": [
+        -88.8,
+        89.0
+      ],
+      "rest": 22.5,
+      "range_source": "measured on our unit",
+      "note": "deg; 0 looks to the front"
+    },
+    {
+      "name": "tilt",
+      "node": "tilt",
+      "station": "SSC",
+      "part_file": "parts/ssc.glb",
+      "parent": "pan",
+      "kind": "revolute",
+      "axis_gltf": "+X",
+      "unit": "deg",
+      "range": [
+        -88.8,
+        88.4
+      ],
+      "rest": -15.0,
+      "range_source": "measured on our unit",
+      "note": "deg; 0 level, negative down"
+    }
+  ],
+  "poses": {
+    "HBW": {
+      "conveyor": {
+        "hbw_travel": 0.7,
+        "hbw_lift": 107.8,
+        "hbw_fork": 0.0
+      },
+      "park": {
+        "hbw_travel": 23.1,
+        "hbw_lift": 123.2,
+        "hbw_fork": 0.0
+      },
+      "slot_A1": {
+        "hbw_travel": 290.7,
+        "hbw_lift": 15.4,
+        "hbw_fork": 0.0
+      },
+      "slot_A2": {
+        "hbw_travel": 200.2,
+        "hbw_lift": 15.4,
+        "hbw_fork": 0.0
+      },
+      "slot_A3": {
+        "hbw_travel": 110.5,
+        "hbw_lift": 15.4,
+        "hbw_fork": 0.0
+      },
+      "slot_B1": {
+        "hbw_travel": 290.7,
+        "hbw_lift": 67.4,
+        "hbw_fork": 0.0
+      },
+      "slot_B2": {
+        "hbw_travel": 200.2,
+        "hbw_lift": 67.4,
+        "hbw_fork": 0.0
+      },
+      "slot_B3": {
+        "hbw_travel": 110.5,
+        "hbw_lift": 67.4,
+        "hbw_fork": 0.0
+      },
+      "slot_C1": {
+        "hbw_travel": 290.7,
+        "hbw_lift": 121.3,
+        "hbw_fork": 0.0
+      },
+      "slot_C2": {
+        "hbw_travel": 200.2,
+        "hbw_lift": 121.3,
+        "hbw_fork": 0.0
+      },
+      "slot_C3": {
+        "hbw_travel": 110.5,
+        "hbw_lift": 121.3,
+        "hbw_fork": 0.0
+      }
+    },
+    "VGR": {
+      "dps_in": {
+        "vgr_rotate": 1.5,
+        "vgr_extend": 0.8,
+        "vgr_lift": 113.6
+      },
+      "colour_sensor": {
+        "vgr_rotate": 21.8,
+        "vgr_extend": 5.8,
+        "vgr_lift": 94.3
+      },
+      "nfc": {
+        "vgr_rotate": 35.4,
+        "vgr_extend": 34.6,
+        "vgr_lift": 94.3
+      },
+      "dps_out": {
+        "vgr_rotate": 49.1,
+        "vgr_extend": 79.7,
+        "vgr_lift": 57.0
+      },
+      "reject": {
+        "vgr_rotate": 55.7,
+        "vgr_extend": 0.0,
+        "vgr_lift": 103.9
+      },
+      "sld_blue": {
+        "vgr_rotate": 60.8,
+        "vgr_extend": 82.8,
+        "vgr_lift": 119.3
+      },
+      "sld_red": {
+        "vgr_rotate": 73.9,
+        "vgr_extend": 60.8,
+        "vgr_lift": 119.3
+      },
+      "sld_white": {
+        "vgr_rotate": 89.6,
+        "vgr_extend": 52.7,
+        "vgr_lift": 119.3
+      },
+      "mpo": {
+        "vgr_rotate": 177.2,
+        "vgr_extend": 130.9,
+        "vgr_lift": 69.3
+      },
+      "hbw": {
+        "vgr_rotate": 270.9,
+        "vgr_extend": 23.1,
+        "vgr_lift": 25.0
+      },
+      "park": {
+        "vgr_rotate": 88.6,
+        "vgr_extend": 5.8,
+        "vgr_lift": 115.5
+      }
+    },
+    "MPO": {
+      "oven_open": {
+        "mpo_oven_door": 30.0,
+        "mpo_oven_feeder": 70.0
+      },
+      "gripper_at_oven": {
+        "mpo_crane_travel": 0.0
+      },
+      "gripper_at_turntable": {
+        "mpo_crane_travel": 193.7
+      },
+      "turntable_at_gripper": {
+        "mpo_turntable": 0.0
+      },
+      "turntable_at_conveyor": {
+        "mpo_turntable": 90.0
+      },
+      "turntable_at_saw": {
+        "mpo_turntable": 180.0
+      }
+    },
+    "SSC": {
+      "front": {
+        "pan": 0.0,
+        "tilt": 0.0
+      },
+      "default": {
+        "pan": 22.5,
+        "tilt": -15.0
+      }
+    }
+  },
+  "blocked": {
+    "sld_eject_white": {
+      "mesh": "SLDPistonWhite",
+      "why": "rod and push plate fused with the barrel and its holder"
+    },
+    "sld_eject_red": {
+      "mesh": "SLDPistonRed",
+      "why": "rod and push plate fused with the barrel and its holder"
+    },
+    "sld_eject_blue": {
+      "mesh": "SLDPistonBlue",
+      "why": "rod and push plate fused with the barrel and its holder"
+    },
+    "mpo_ejector": {
+      "mesh": "FeederPiston",
+      "why": "rod fused with the barrel; rides on mpo_turntable"
+    }
+  }
+}

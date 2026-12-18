@@ -1,12 +1,13 @@
-"""Room, lights, desk and viewpoints for the preview images of the factory model.
+"""Lights, backdrop and viewpoints for the preview images of the factory model.
 
 Nothing here goes into the glTF file: build.py and assemble.py call setup()
 only after the export. The viewpoints stand where the reference photos of
 our factory were taken, so that an image and a photo can be put side by
-side. The room is the lab of the photos reduced to what lights the factory
-and shows in its reflections: a ceiling of square office panels, light
-walls, a row of windows with pleated blinds at the back (photo 4) and the
-oak desks. All of it is procedural; no image file is loaded.
+side. There is no room and no desk (the owner wants the model alone): the
+factory stands on a seamless neutral floor under the light of the lab of
+the photos, reduced to soft office ceiling panels, a cool window from the
+back (photo 4) and a sky-like world that fills the reflections. All of it
+is procedural; no image file is loaded.
 """
 
 import math
@@ -43,21 +44,17 @@ VIEW_EXTRAS: dict[str, dict[str, float]] = {
 # equivalent focal length. That blurs the far end of a close view a little and leaves wide views sharp.
 PHONE_FSTOP = 6.0
 
-# Exposure and view transform were tuned so that ft_red (#c3141b) comes out as the deep red of the photos
-# (AgX turns saturated red orange and Standard clips it pink-white in the highlights) and the desk lands on
-# the brightness of photo 1.
+# Calibrated against photo 1 (mean sRGB of lit areas): grey tray about (174, 178, 173), top of a red
+# fischertechnik box about (200, 60, 60). Khronos PBR Neutral keeps base colours as they are up to about
+# 0.8 and rolls highlights off to white without the hue shift of AgX (red to orange) or the hard clip
+# of Standard (red highlights to pink).
 VIEW_TRANSFORM = "Khronos PBR Neutral"
-EXPOSURE = -1.5
+EXPOSURE = -0.6
 
-# The room of the photos, in metres of the model's world (desk top at Z = 0). The windows are at +Y: photo 4
-# looks to the back of the factory and sees them.
-FLOOR_Z = -0.74
-CEILING_Z = 2.0
-ROOM_X = (-3.6, 3.6)
-ROOM_Y = (-3.0, 3.4)
-# Warm white of fluorescent office panels (about 3500 K) and the cool daylight of an overcast sky.
-PANEL_RGB = (1.0, 0.86, 0.70)
-DAYLIGHT_RGB = (0.78, 0.87, 1.0)
+# The panels are warm white (about 3500 K), but the phone balanced the photos: the grey tray reads neutral in
+# photos 1 and 5. So only a trace of warmth is left, against the cooler daylight from the windows (photo 4).
+PANEL_RGB = (1.0, 0.96, 0.9)
+DAYLIGHT_RGB = (0.88, 0.94, 1.0)
 
 STUDIO_COLLECTION = "studio"
 
@@ -70,103 +67,10 @@ def _collection() -> bpy.types.Collection:
     return found
 
 
-def _box(name: str, low: tuple[float, float, float], high: tuple[float, float, float], material: bpy.types.Material) -> bpy.types.Object:
-    mesh = bpy.data.meshes.new(name)
-    (x0, y0, z0), (x1, y1, z1) = low, high
-    corners = [(x, y, z) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
-    faces = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
-    mesh.from_pydata(corners, [], faces)
-    mesh.materials.append(material)
-    made = bpy.data.objects.new(name, mesh)
-    _collection().objects.link(made)
-    return made
-
-
-def _plain(name: str, rgb: tuple[float, float, float], roughness: float) -> bpy.types.Material:
-    made = bpy.data.materials.new(name)
-    made.use_nodes = True
-    shader = made.node_tree.nodes["Principled BSDF"]
-    shader.inputs["Base Color"].default_value = (*rgb, 1.0)
-    shader.inputs["Roughness"].default_value = roughness
-    return made
-
-
-def _oak() -> bpy.types.Material:
-    """Light oak laminate of the desks (photo 1): fine grain along X, a few darker streaks, a slight sheen."""
-    made = bpy.data.materials.new("studio_oak")
-    made.use_nodes = True
-    nodes, links = made.node_tree.nodes, made.node_tree.links
-    shader = nodes["Principled BSDF"]
-    coordinates = nodes.new("ShaderNodeTexCoord")
-    # Squeezing X stretches every feature along X, which is the grain direction of the desks in photo 1.
-    stretch = nodes.new("ShaderNodeMapping")
-    stretch.inputs["Scale"].default_value = (0.08, 1.0, 1.0)
-    links.new(coordinates.outputs["Object"], stretch.inputs["Vector"])
-    wobble = nodes.new("ShaderNodeTexNoise")
-    wobble.inputs["Scale"].default_value = 3.0
-    wobble.inputs["Detail"].default_value = 3.0
-    links.new(stretch.outputs["Vector"], wobble.inputs["Vector"])
-    warp = nodes.new("ShaderNodeVectorMath")
-    warp.operation = "MULTIPLY_ADD"
-    warp.inputs[1].default_value = (0.0, 0.025, 0.0)
-    links.new(wobble.outputs["Color"], warp.inputs[0])
-    links.new(stretch.outputs["Vector"], warp.inputs[2])
-    # Grain lines about 2 mm apart, as on the laminate print.
-    grain = nodes.new("ShaderNodeTexWave")
-    grain.wave_type = "BANDS"
-    grain.bands_direction = "Y"
-    grain.inputs["Scale"].default_value = 70.0
-    grain.inputs["Distortion"].default_value = 6.0
-    grain.inputs["Detail"].default_value = 4.0
-    grain.inputs["Detail Roughness"].default_value = 0.6
-    links.new(warp.outputs["Vector"], grain.inputs["Vector"])
-    streaks = nodes.new("ShaderNodeTexNoise")
-    streaks.inputs["Scale"].default_value = 9.0
-    streaks.inputs["Detail"].default_value = 6.0
-    links.new(warp.outputs["Vector"], streaks.inputs["Vector"])
-    mix = nodes.new("ShaderNodeMath")
-    mix.operation = "MULTIPLY_ADD"
-    mix.inputs[1].default_value = 0.6
-    links.new(grain.outputs["Fac"], mix.inputs[0])
-    links.new(streaks.outputs["Fac"], mix.inputs[2])
-    ramp = nodes.new("ShaderNodeValToRGB")
-    # Albedo of the oak from photo 1 (desk reads #d6bea0 under the room light), darker grain a step browner.
-    ramp.color_ramp.elements[0].position = 0.45
-    ramp.color_ramp.elements[0].color = (0.38, 0.27, 0.17, 1.0)
-    ramp.color_ramp.elements[1].position = 1.05
-    ramp.color_ramp.elements[1].color = (0.56, 0.44, 0.31, 1.0)
-    links.new(mix.outputs["Value"], ramp.inputs["Fac"])
-    links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
-    shader.inputs["Roughness"].default_value = 0.42
-    bump = nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.04
-    bump.inputs["Distance"].default_value = 0.0005
-    links.new(grain.outputs["Fac"], bump.inputs["Height"])
-    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
-    return made
-
-
-def _carpet() -> bpy.types.Material:
-    """Dark grey needle-felt carpet of the lab floor (photos 1 and 2)."""
-    made = bpy.data.materials.new("studio_carpet")
-    made.use_nodes = True
-    nodes, links = made.node_tree.nodes, made.node_tree.links
-    shader = nodes["Principled BSDF"]
-    fleck = nodes.new("ShaderNodeTexNoise")
-    fleck.inputs["Scale"].default_value = 600.0
-    ramp = nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].color = (0.035, 0.037, 0.04, 1.0)
-    ramp.color_ramp.elements[1].color = (0.11, 0.115, 0.12, 1.0)
-    links.new(fleck.outputs["Fac"], ramp.inputs["Fac"])
-    links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
-    shader.inputs["Roughness"].default_value = 0.95
-    return made
-
-
 def _area_light(
     name: str,
     location: tuple[float, float, float],
-    facing: tuple[float, float, float],
+    aim: tuple[float, float, float],
     size: tuple[float, float],
     energy_w: float,
     rgb: tuple[float, float, float],
@@ -179,70 +83,63 @@ def _area_light(
     made = bpy.data.objects.new(name, data)
     _collection().objects.link(made)
     made.location = location
-    made.rotation_euler = Vector(facing).to_track_quat("-Z", "Y").to_euler()
-    # A panel is seen in the glossy red plastic and the aluminium rails, and through the window by the camera.
-    made.visible_camera = True
+    made.rotation_euler = (Vector(aim) - Vector(location)).to_track_quat("-Z", "Y").to_euler()
+    # The panel shapes are what the photos show in the glossy red plastic and on the aluminium rails;
+    # seen directly they would hang in the air of a room that is not there.
+    made.visible_camera = False
     made.visible_glossy = True
     return made
 
 
-def _room() -> None:
-    walls = _plain("studio_wall", (0.62, 0.61, 0.58), 0.9)
-    ceiling = _plain("studio_ceiling", (0.7, 0.7, 0.68), 0.9)
-    frame = _plain("studio_window_frame", (0.09, 0.08, 0.06), 0.5)
-    (x0, x1), (y0, y1), t = ROOM_X, ROOM_Y, 0.1
-    _box("studio_floor", (x0, y0, FLOOR_Z - t), (x1, y1, FLOOR_Z), _carpet())
-    _box("studio_ceiling", (x0, y0, CEILING_Z), (x1, y1, CEILING_Z + t), ceiling)
-    _box("studio_wall_left", (x0 - t, y0, FLOOR_Z), (x0, y1, CEILING_Z), walls)
-    _box("studio_wall_right", (x1, y0, FLOOR_Z), (x1 + t, y1, CEILING_Z), walls)
-    _box("studio_wall_front", (x0, y0 - t, FLOOR_Z), (x1, y0, CEILING_Z), walls)
-
-    # The back wall is a row of windows (photo 4): sill 0.95 m above the floor, frames of dark bronze. Each pane
-    # is an area light in the wall plane: pleated blinds over the upper part, overcast sky below.
-    sill_z, head_z, pane_w, mullion = FLOOR_Z + 0.95, CEILING_Z - 0.2, 1.3, 0.12
-    pane_x = [-2.8 + index * (pane_w + mullion) for index in range(5)]
-    _box("studio_wall_back_low", (x0, y1, FLOOR_Z), (x1, y1 + t, sill_z), walls)
-    _box("studio_wall_back_high", (x0, y1, head_z), (x1, y1 + t, CEILING_Z), walls)
-    _box("studio_wall_back_left", (x0, y1, sill_z), (pane_x[0] - mullion, y1 + t, head_z), walls)
-    _box("studio_wall_back_right", (pane_x[-1] + pane_w + mullion, y1, sill_z), (x1, y1 + t, head_z), walls)
-    for index, left in enumerate(pane_x):
-        _box(f"studio_mullion_{index}", (left - mullion, y1 - 0.06, sill_z), (left, y1 + t, head_z), frame)
-    _box("studio_mullion_last", (pane_x[-1] + pane_w, y1 - 0.06, sill_z), (pane_x[-1] + pane_w + mullion, y1 + t, head_z), frame)
-    _box("studio_window_sill", (x0, y1 - 0.18, sill_z - 0.04), (x1, y1 + t, sill_z), frame)
-    blind_z = sill_z + 0.45
-    for index, left in enumerate(pane_x):
-        centre_x = left + pane_w / 2.0
-        _area_light(
-            f"studio_sky_{index}", (centre_x, y1 + 0.02, (sill_z + blind_z) / 2.0), (0.0, -1.0, 0.0),
-            (pane_w, blind_z - sill_z), 260.0, DAYLIGHT_RGB,
-        )
-        # The blinds glow with the daylight behind them, dimmer and less blue.
-        _area_light(
-            f"studio_blind_{index}", (centre_x, y1 + 0.01, (blind_z + head_z) / 2.0), (0.0, -1.0, 0.0),
-            (pane_w, head_z - blind_z), 230.0, (0.86, 0.9, 0.97),
-        )
-
-    # Ceiling: 625 mm office panels on a grid of about 1.9 m, as in the lab. One sits roughly over the factory,
-    # which gives the soft top light and the panel highlights on the red plastic in the photos.
-    for ix, x in enumerate((-2.4, -0.5, 1.4, 3.0)):
-        for iy, y in enumerate((-2.0, -0.2, 1.6)):
-            _area_light(f"studio_panel_{ix}{iy}", (x, y, CEILING_Z - 0.005), (0.0, 0.0, -1.0), (0.6, 0.6), 75.0, PANEL_RGB)
+def _world() -> bpy.types.World:
+    """Brighter above than at the horizon, dark below: what a lit office gives the reflections."""
+    world = bpy.data.worlds.new("studio_world")
+    world.use_nodes = True
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    direction = nodes.new("ShaderNodeTexCoord")
+    split = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(direction.outputs["Generated"], split.inputs["Vector"])
+    ramp = nodes.new("ShaderNodeValToRGB")
+    elements = ramp.color_ramp.elements
+    elements[0].position, elements[0].color = 0.0, (0.02, 0.02, 0.02, 1.0)
+    elements[1].position, elements[1].color = 1.0, (0.2, 0.195, 0.185, 1.0)
+    # Generated is the view direction, so Z below 0 (the floor side) clamps to the dark end.
+    horizon = elements.new(0.03)
+    horizon.color = (0.11, 0.11, 0.108, 1.0)
+    links.new(split.outputs["Z"], ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"], nodes["Background"].inputs["Color"])
+    nodes["Background"].inputs["Strength"].default_value = 1.0
+    return world
 
 
-def _desks() -> None:
-    """The desks of photo 1: the factory stands near the front edge of one, another row stands behind it."""
-    oak = _oak()
-    legs = _plain("studio_desk_frame", (0.02, 0.02, 0.022), 0.5)
-    for name, (xa, xb), (ya, yb) in (
-        ("studio_desk", (-0.9, 0.7), (-0.47, 0.33)),
-        ("studio_desk_back", (-0.9, 0.7), (0.35, 1.15)),
-        ("studio_desk_right", (0.72, 2.32), (0.35, 1.15)),
-        ("studio_desk_far", (-0.9, 0.7), (1.6, 2.4)),
-        ("studio_desk_far_right", (0.72, 2.32), (1.6, 2.4)),
+def _floor() -> None:
+    """Seamless floor; its colour sits between desk and tray so that neither stands out against it."""
+    made = bpy.data.materials.new("studio_floor")
+    made.use_nodes = True
+    shader = made.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = (0.30, 0.29, 0.275, 1.0)
+    shader.inputs["Roughness"].default_value = 0.6
+    mesh = bpy.data.meshes.new("studio_floor")
+    half = 25.0
+    mesh.from_pydata([(-half, -half, -0.0005), (half, -half, -0.0005), (half, half, -0.0005), (-half, half, -0.0005)], [], [(0, 1, 2, 3)])
+    mesh.materials.append(made)
+    floor = bpy.data.objects.new("studio_floor", mesh)
+    _collection().objects.link(floor)
+
+
+def _lights() -> None:
+    centre = (-0.1, 0.0, 0.1)
+    # Ceiling panels 625 mm square, 2 m above the desk, one nearly over the factory and two to the sides
+    # as in a lab grid; together they give the soft top light and the soft shadows of photo 1.
+    for name, location, energy in (
+        ("studio_panel_over", (-0.3, -0.4, 2.0), 36.0),
+        ("studio_panel_left", (-1.9, 0.2, 2.0), 24.0),
+        ("studio_panel_right", (1.5, -0.6, 2.0), 24.0),
+        ("studio_panel_back", (0.2, 1.4, 2.0), 20.0),
     ):
-        _box(name, (xa, ya, -0.025), (xb, yb, -0.0005), oak)
-        for leg_x in (xa + 0.05, xb - 0.09):
-            _box(f"{name}_leg_{leg_x:.2f}", (leg_x, ya + 0.1, FLOOR_Z), (leg_x + 0.04, yb - 0.1, -0.025), legs)
+        _area_light(name, location, (location[0], location[1], 0.0), (0.62, 0.62), energy, PANEL_RGB)
+    # The row of windows at the back: a wide, low, cool source that rims the back edges of the stations.
+    _area_light("studio_window", (0.0, 3.0, 1.0), centre, (4.0, 1.2), 60.0, DAYLIGHT_RGB)
 
 
 def setup(samples: int = 48, width: int = 1600, height: int = 1200) -> None:
@@ -250,14 +147,15 @@ def setup(samples: int = 48, width: int = 1600, height: int = 1200) -> None:
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
-    # Adaptive sampling stops on the flat desk and walls early; the noise threshold is what the denoiser
-    # cleans without smearing the grid holes of the plates.
+    # Adaptive sampling stops early on the floor and the flat tray; the noise threshold is what the
+    # denoiser cleans without smearing the grid holes of the plates.
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.04
+    # 0.1 is coarse for a still, but the denoiser hides the rest and it halves the time of a 48-sample view.
+    scene.cycles.adaptive_threshold = 0.1
+    scene.cycles.adaptive_min_samples = 8
     scene.cycles.use_denoising = True
     scene.cycles.denoiser = "OPENIMAGEDENOISE"
     scene.cycles.use_light_tree = True
-    # A closed room needs a few diffuse bounces for its soft fill; more add time and nothing visible.
     scene.cycles.max_bounces = 4
     scene.cycles.diffuse_bounces = 2
     scene.cycles.glossy_bounces = 2
@@ -277,16 +175,9 @@ def setup(samples: int = 48, width: int = 1600, height: int = 1200) -> None:
     scene.view_settings.look = "None"
     scene.view_settings.exposure = EXPOSURE
     scene.view_settings.gamma = 1.0
-
-    world = bpy.data.worlds.new("studio_world")
-    world.use_nodes = True
-    # The room is closed; the world only matters for a camera outside of it.
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.5, 0.52, 0.55, 1.0)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.2
-    scene.world = world
-
-    _room()
-    _desks()
+    scene.world = _world()
+    _floor()
+    _lights()
 
 
 def _phone_camera(

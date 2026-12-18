@@ -103,6 +103,8 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "clear_plastic": ("#e4e6e8", 0.0, 0.12, 0.0),
     # Anodised profiles read as light satin silver in every photo, brighter than bare "aluminium" in a dim room.
     "aluminium_profile": ("#d0d2d4", 0.6, 0.38, 0.0),
+    # Plated steel frame of the 24 V solenoid valves: bright satin silver in photo 05, not a dark mirror.
+    "valve_frame": ("#c6c8ca", 0.6, 0.32, 0.0),
 }
 
 RAINBOW = (
