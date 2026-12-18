@@ -39,8 +39,10 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
   ejectors (no chute slope), belt links do not move, frame rate on a real GPU is unchecked.
 - **Camera station extras** (`assets/camera_station/extras.py`, `from_cad.py`).
 - **Studio second pass**: bevels on the CAD edges and a phone look, render only.
-- **Exported model files**: `factory_models/factory_24v/` is older than the code. Run the
-  build and `optimise.sh` again before using it. `assets/factory_24v/assembly.json` is stale.
+- **Exported model files**: `factory_models/factory_24v/` was built from the code of
+  2026-12-18 (21 parts, the merged file, `parts_web/` with 1.66 M triangles and 1833 draw
+  calls). Nothing checks that they follow the code: build and run `optimise.sh` again after
+  a change. The Siemens housings the PLC needs are in `factory_models/vendor/siemens/`.
 - **Top-down video**: a 123 s video from above was given last. Its measurements, as far as
   they went, are at the end of [notes/from_photos.md](notes/from_photos.md).
 
