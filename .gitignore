@@ -232,3 +232,9 @@ runs/*/*/*
 # Nix build links at the repo root
 /result
 /result-*
+
+# The Python template above ignores every parts/ directory. These three are the
+# scripts, the files and the pages of the parts of the factory model.
+!assets/factory_24v/parts/
+!factory_models/factory_24v/parts/
+!docs/factory_model/parts/

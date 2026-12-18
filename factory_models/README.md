@@ -20,12 +20,12 @@ factory_models/
 
 ## Models built here
 
-Both come from `imt_atlantique/` and can be made again at any time. Blender
+Both are made from `imt_atlantique/` and can be made again at any time. Blender
 is not in the dev shell; `nix shell nixpkgs#blender -c blender ...` runs it.
 
 | File | Made by | What it is |
 |---|---|---|
-| `factory_24v/factory_24v.glb` | `blender -b -P assets/factory_24v/build.py` | Our factory (Art. 560840). Stations HBW, VGR, DPS, MPO, SLD, SSC, ENV from the 9 V CAD; BASE, PLC, IOT_GATEWAY, ADAPTER_BOARDS drawn as boxes from our photos; TXT from the CAD. Every node has a `source` property. |
+| `factory_24v/parts/*.glb`, `factory_24v/factory_24v.glb` | `blender -b -P assets/factory_24v/build.py`, then `blender -b -P assets/factory_24v/assemble.py` | Our factory (Art. 560840) as one file per part and as one file. Stations from the 9 V CAD; tray, PLC, controller, boards, cables, hoses and workpieces drawn from photos and data sheets. Every node has a `source` property. See `docs/factory_model/`. |
 | `camera_station/camera_station.glb` | `blender -b -P assets/camera_station/from_cad.py -- --source factory_models/imt_atlantique/training_factory_industry_simplified.glb` | The camera station alone, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this file. `factory_24v/` needs it. |
 
 ## Downloads

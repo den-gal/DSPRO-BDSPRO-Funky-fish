@@ -25,6 +25,9 @@ runs/             local run output; only run.json is tracked
 settings.py       reads .env (broker and NES addresses); no defaults
 ```
 
+- Work on the 3D model of the factory (`assets/factory_24v/`, `factory_models/`):
+  read `docs/factory_model/AGENTS.md` first.
+
 - Addresses never go into code or queries: use `settings.py` in Python and
   `${FACTORY_BROKER_URI}` / `${TWIN_BROKER_URI}` placeholders in `.sql`,
   filled by `nes.render`.

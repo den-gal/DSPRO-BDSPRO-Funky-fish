@@ -1,0 +1,440 @@
+"""Drawing helpers shared by the parts of the factory model.
+
+Every length a caller gives is in millimetres, in the frame of the parent
+object. Blender data is in metres; the conversion happens here and nowhere
+else.
+
+Colours are names of PALETTE. A part that needs a new colour adds it there,
+so that one plastic has one colour in the whole model.
+"""
+
+import math
+import sys
+from pathlib import Path
+from typing import Sequence
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+# from_cad.py is a Blender script next door, not a package.
+sys.path.insert(0, str(REPO_ROOT / "assets" / "camera_station"))
+import from_cad  # noqa: E402
+
+MM = 0.001
+
+FROM_CAD = "fischertechnik CAD of the 9 V factory"
+FROM_PHOTOS = "drawn from photos of our factory; shape simplified, position good to a few centimetres"
+FROM_DATA_SHEET = "drawn from the data sheet of the part; position from photos of our factory"
+
+# Heights in the frame of the factory, which is the frame of the 9 V CAD.
+TRAY_TOP = 63.0
+STATION_PLATE_TOP = 71.0
+
+Point = Sequence[float]
+
+# name: (sRGB hex, metallic, roughness, emission strength). The hex values
+# are read off the photos of our factory, not off a colour standard.
+PALETTE: dict[str, tuple[str, float, float, float]] = {
+    "ft_red": ("#c3141b", 0.0, 0.28, 0.0),
+    "ft_black": ("#17171a", 0.0, 0.38, 0.0),
+    "ft_grey": ("#9a9c9e", 0.0, 0.4, 0.0),
+    "ft_yellow": ("#e8c21a", 0.0, 0.35, 0.0),
+    "ft_green": ("#2f9a3d", 0.0, 0.35, 0.0),
+    "ft_blue": ("#1456b8", 0.0, 0.3, 0.0),
+    "ft_white": ("#e9e8e2", 0.0, 0.35, 0.0),
+    "aluminium": ("#b9bbbe", 1.0, 0.32, 0.0),
+    "steel": ("#8d8f92", 1.0, 0.25, 0.0),
+    "brass": ("#b08d3c", 1.0, 0.3, 0.0),
+    "tray": ("#b9bab8", 0.0, 0.55, 0.0),
+    "rubber": ("#101011", 0.0, 0.85, 0.0),
+    "black_plate": ("#151517", 0.0, 0.45, 0.0),
+    "plc_housing": ("#55606b", 0.0, 0.5, 0.0),
+    "plc_front": ("#8f9aa3", 0.0, 0.5, 0.0),
+    "plc_label": ("#d5d9dc", 0.0, 0.6, 0.0),
+    "terminal": ("#d9d6cb", 0.0, 0.6, 0.0),
+    "plc_flap": ("#a9b0b8", 0.0, 0.45, 0.0),
+    "plc_dark": ("#3a3f46", 0.0, 0.55, 0.0),
+    "plc_hole": ("#0f1012", 0.0, 0.8, 0.0),
+    "terminal_grey": ("#8e9294", 0.0, 0.6, 0.0),
+    "siemens_petrol": ("#1f8f99", 0.0, 0.5, 0.0),
+    "plc_code_blue": ("#3f7fe6", 0.0, 0.4, 0.0),
+    "wire_orange": ("#e2701c", 0.0, 0.5, 0.0),
+    "wire_white": ("#e6e4dc", 0.0, 0.5, 0.0),
+    "wire_red": ("#c21f1f", 0.0, 0.5, 0.0),
+    "wire_blue": ("#1d50b0", 0.0, 0.5, 0.0),
+    "wire_green": ("#1f8a3a", 0.0, 0.5, 0.0),
+    "wire_yellow": ("#e3c21c", 0.0, 0.5, 0.0),
+    "wire_brown": ("#6b3d1f", 0.0, 0.5, 0.0),
+    "wire_violet": ("#6d3a9c", 0.0, 0.5, 0.0),
+    "wire_grey": ("#8a8c8f", 0.0, 0.5, 0.0),
+    "wire_black": ("#161618", 0.0, 0.5, 0.0),
+    "ribbon_grey": ("#b4b6b8", 0.0, 0.55, 0.0),
+    "hose_blue": ("#1f5fd0", 0.0, 0.3, 0.0),
+    "circuit_board": ("#1c6b34", 0.0, 0.4, 0.0),
+    "solder": ("#c9cbcc", 1.0, 0.4, 0.0),
+    "chip": ("#1b1b1e", 0.0, 0.5, 0.0),
+    "connector": ("#202023", 0.0, 0.5, 0.0),
+    "led_green": ("#35ff5a", 0.0, 0.3, 6.0),
+    "led_red": ("#ff2a1f", 0.0, 0.3, 6.0),
+    "led_yellow": ("#ffc21f", 0.0, 0.3, 6.0),
+    "led_blue": ("#2f7dff", 0.0, 0.3, 6.0),
+    "led_off": ("#5d6a5f", 0.0, 0.4, 0.0),
+    "screen_blue": ("#3f7fe0", 0.0, 0.2, 1.5),
+    "screen_off": ("#0d1016", 0.0, 0.1, 0.0),
+    "compressor": ("#12439c", 0.0, 0.4, 0.0),
+    "router_white": ("#e6e7e5", 0.0, 0.4, 0.0),
+    "print_black": ("#101012", 0.0, 0.6, 0.0),
+    "print_white": ("#f2f2ee", 0.0, 0.6, 0.0),
+    "logo_red": ("#d2141c", 0.0, 0.5, 0.0),
+    "logo_blue": ("#17479e", 0.0, 0.5, 0.0),
+    "screen_light_blue": ("#86ace6", 0.0, 0.2, 0.5),
+    "screen_ink": ("#4f74b8", 0.0, 0.3, 0.6),
+    "glass_black": ("#060608", 0.0, 0.06, 0.0),
+    "tray_laminate": ("#a3a5a3", 0.0, 0.42, 0.0),
+    "sticker_film": ("#c4c5c0", 0.0, 0.25, 0.0),
+    "puck_white": ("#ecebe6", 0.0, 0.18, 0.0),
+    "puck_red": ("#b51e1e", 0.0, 0.18, 0.0),
+    "puck_blue": ("#1d5fc8", 0.0, 0.18, 0.0),
+    "ft_dark_grey": ("#55585c", 0.0, 0.45, 0.0),
+    "led_white": ("#f2f5ff", 0.0, 0.3, 5.0),
+    "sensor_green": ("#5a9a3a", 0.0, 0.45, 0.0),
+    "clear_plastic": ("#e4e6e8", 0.0, 0.12, 0.0),
+    # Anodised profiles read as light satin silver in every photo, brighter than bare "aluminium" in a dim room.
+    "aluminium_profile": ("#d0d2d4", 0.6, 0.38, 0.0),
+}
+
+RAINBOW = (
+    "wire_brown",
+    "wire_red",
+    "wire_orange",
+    "wire_yellow",
+    "wire_green",
+    "wire_blue",
+    "wire_violet",
+    "wire_grey",
+    "wire_white",
+    "wire_black",
+)
+
+
+def _linear(channel: float) -> float:
+    return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+
+
+def material(name: str) -> bpy.types.Material:
+    found = bpy.data.materials.get(name)
+    if found is not None:
+        return found
+    colour, metallic, roughness, emission = PALETTE[name]
+    red, green, blue = (_linear(int(colour[index : index + 2], 16) / 255.0) for index in (1, 3, 5))
+    made = bpy.data.materials.new(name)
+    made.use_nodes = True
+    shader = made.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = (red, green, blue, 1.0)
+    shader.inputs["Metallic"].default_value = metallic
+    shader.inputs["Roughness"].default_value = roughness
+    if emission > 0.0:
+        shader.inputs["Emission Color"].default_value = (red, green, blue, 1.0)
+        shader.inputs["Emission Strength"].default_value = emission
+    return made
+
+
+def group(
+    name: str,
+    parent: bpy.types.Object,
+    source: str,
+    at: Point = (0.0, 0.0, 0.0),
+    turn_deg: float = 0.0,
+) -> bpy.types.Object:
+    """An empty at a point of the frame of parent, turned about Z. Its children are drawn in its frame."""
+    node = bpy.data.objects.new(name, None)
+    node.empty_display_size = 0.02
+    bpy.context.scene.collection.objects.link(node)
+    node.parent = parent
+    node.location = Vector(at) * MM
+    node.rotation_euler = (0.0, 0.0, math.radians(turn_deg))
+    node["source"] = source
+    bpy.context.view_layer.update()
+    return node
+
+
+def shade(mesh: bpy.types.Mesh, sharp_above_deg: float = 40.0) -> None:
+    """Round faces look round and edges stay edges."""
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    mesh.set_sharp_from_angle(angle=math.radians(sharp_above_deg))
+
+
+def add(
+    name: str,
+    parent: bpy.types.Object,
+    mesh: bpy.types.Mesh,
+    colours: str | Sequence[str],
+) -> bpy.types.Object:
+    """Put a mesh in the scene below parent. Faces pick a colour by their material_index."""
+    for colour in (colours,) if isinstance(colours, str) else colours:
+        mesh.materials.append(material(colour))
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.parent = parent
+    return obj
+
+
+def from_bmesh(name: str, built: bmesh.types.BMesh, smooth: bool = False) -> bpy.types.Mesh:
+    """Take a bmesh drawn in millimetres into a mesh in metres."""
+    bmesh.ops.scale(built, vec=(MM, MM, MM), verts=built.verts)
+    mesh = bpy.data.meshes.new(name)
+    built.to_mesh(mesh)
+    built.free()
+    if smooth:
+        shade(mesh)
+    return mesh
+
+
+def box(
+    name: str,
+    parent: bpy.types.Object,
+    low: Point,
+    high: Point,
+    colour: str,
+    bevel: float = 0.0,
+) -> bpy.types.Object:
+    """A box between two corners. A bevel of half a millimetre is what makes plastic catch the light."""
+    size = Vector(high) - Vector(low)
+    built = bmesh.new()
+    bmesh.ops.create_cube(built, size=1.0)
+    bmesh.ops.scale(built, vec=size, verts=built.verts)
+    bmesh.ops.translate(built, vec=(Vector(low) + Vector(high)) / 2, verts=built.verts)
+    bevel = min(bevel, 0.45 * min(abs(value) for value in size))
+    if bevel > 0.0:
+        bmesh.ops.bevel(built, geom=built.edges[:], offset=bevel, segments=2, affect="EDGES", profile=0.5)
+    return add(name, parent, from_bmesh(name, built, smooth=bevel > 0.0), colour)
+
+
+def cylinder(
+    name: str,
+    parent: bpy.types.Object,
+    start: Point,
+    end: Point,
+    radius: float,
+    colour: str,
+    segments: int = 32,
+    end_radius: float | None = None,
+) -> bpy.types.Object:
+    """A cylinder, or a cone when end_radius differs, between two points on its axis."""
+    axis = Vector(end) - Vector(start)
+    built = bmesh.new()
+    bmesh.ops.create_cone(
+        built,
+        cap_ends=True,
+        segments=segments,
+        radius1=radius,
+        radius2=radius if end_radius is None else end_radius,
+        depth=axis.length,
+    )
+    turn = Vector((0.0, 0.0, 1.0)).rotation_difference(axis.normalized()).to_matrix().to_4x4()
+    bmesh.ops.transform(
+        built,
+        matrix=Matrix.Translation((Vector(start) + Vector(end)) / 2) @ turn,
+        verts=built.verts,
+    )
+    return add(name, parent, from_bmesh(name, built, smooth=True), colour)
+
+
+def prism(
+    name: str,
+    parent: bpy.types.Object,
+    outline: Sequence[Point],
+    z_low: float,
+    z_high: float,
+    colour: str,
+) -> bpy.types.Object:
+    """A flat outline in XY, given counter-clockwise, pulled up from z_low to z_high."""
+    built = bmesh.new()
+    face = built.faces.new([built.verts.new((x, y, z_low)) for x, y in outline])
+    pulled = bmesh.ops.extrude_face_region(built, geom=[face])
+    bmesh.ops.translate(
+        built,
+        vec=(0.0, 0.0, z_high - z_low),
+        verts=[item for item in pulled["geom"] if isinstance(item, bmesh.types.BMVert)],
+    )
+    bmesh.ops.recalc_face_normals(built, faces=built.faces[:])
+    return add(name, parent, from_bmesh(name, built), colour)
+
+
+def _spline(points: Sequence[Point], step: float) -> tuple[list[Vector], list[float]]:
+    """Points on a smooth curve through the given points, about step apart, and where each lies (0 at the first given point, 1 at the second, ...)."""
+    given = [Vector(point) for point in points]
+    if len(given) < 2:
+        raise ValueError("a path needs two points or more")
+    # A Catmull-Rom curve needs a neighbour on both sides of every span; the ends mirror theirs.
+    padded = [2 * given[0] - given[1], *given, 2 * given[-1] - given[-2]]
+    path, where = [], []
+    for span in range(len(given) - 1):
+        p0, p1, p2, p3 = padded[span : span + 4]
+        pieces = max(1, math.ceil((p2 - p1).length / step))
+        for piece in range(pieces):
+            t = piece / pieces
+            path.append(
+                0.5
+                * (
+                    2 * p1
+                    + (p2 - p0) * t
+                    + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                    + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t
+                )
+            )
+            where.append(span + t)
+    path.append(given[-1])
+    where.append(float(len(given) - 1))
+    return path, where
+
+
+def _tangents(path: list[Vector]) -> list[Vector]:
+    last = len(path) - 1
+    return [
+        (path[min(index + 1, last)] - path[max(index - 1, 0)]).normalized()
+        for index in range(len(path))
+    ]
+
+
+def tube(
+    name: str,
+    parent: bpy.types.Object,
+    points: Sequence[Point],
+    radius: float,
+    colour: str,
+    sides: int = 8,
+    step: float | None = None,
+) -> bpy.types.Object:
+    """A round cable or hose on a smooth curve through the points."""
+    path, _ = _spline(points, step or max(2.0, 2.0 * radius))
+    tangents = _tangents(path)
+    # The ring is carried along the path without twist; a fixed "up" would flip where the cable runs straight up.
+    across = tangents[0].orthogonal().normalized()
+    built = bmesh.new()
+    rings = []
+    for centre, tangent in zip(path, tangents):
+        across = (across - across.dot(tangent) * tangent).normalized()
+        other = tangent.cross(across)
+        rings.append(
+            [
+                built.verts.new(
+                    centre
+                    + radius * (math.cos(2 * math.pi * side / sides) * across + math.sin(2 * math.pi * side / sides) * other)
+                )
+                for side in range(sides)
+            ]
+        )
+    for before, after in zip(rings, rings[1:]):
+        for side in range(sides):
+            built.faces.new((before[side], before[(side + 1) % sides], after[(side + 1) % sides], after[side]))
+    built.faces.new(reversed(rings[0]))
+    built.faces.new(rings[-1])
+    return add(name, parent, from_bmesh(name, built, smooth=True), colour)
+
+
+def ribbon(
+    name: str,
+    parent: bpy.types.Object,
+    points: Sequence[Point],
+    width: float,
+    colours: str | Sequence[str],
+    normals: Sequence[Point] | None = None,
+    thickness: float = 1.0,
+    step: float = 4.0,
+) -> bpy.types.Object:
+    """A flat cable on a smooth curve through the points.
+
+    normals says, for every given point, which way the flat side faces
+    there (default: up). Between two points the cable turns evenly from one
+    to the other, which is how a twist or a fold is drawn. With several
+    colours the cable has that many strands side by side (RAINBOW gives the
+    ten of a colour-coded cable).
+    """
+    strands = (colours,) if isinstance(colours, str) else tuple(colours)
+    hints = [Vector(normal).normalized() for normal in (normals or [(0.0, 0.0, 1.0)] * len(points))]
+    if len(hints) != len(points):
+        raise ValueError("ribbon: one normal for every point")
+    path, where = _spline(points, step)
+    tangents = _tangents(path)
+    built = bmesh.new()
+    rows = []
+    for centre, tangent, at in zip(path, tangents, where):
+        span = min(int(at), len(hints) - 2)
+        facing = hints[span].lerp(hints[span + 1], at - span)
+        facing = facing - facing.dot(tangent) * tangent
+        # A cable that runs along its own normal has no side to face; it keeps the last one.
+        facing = facing.normalized() if facing.length > 1e-6 else rows[-1][1]
+        side = tangent.cross(facing).normalized()
+        rows.append((centre, facing, side))
+    half = thickness / 2
+    for strand in range(len(strands)):
+        left = -width / 2 + width * strand / len(strands)
+        right = -width / 2 + width * (strand + 1) / len(strands)
+        rings = [
+            [
+                built.verts.new(centre + left * side - half * facing),
+                built.verts.new(centre + right * side - half * facing),
+                built.verts.new(centre + right * side + half * facing),
+                built.verts.new(centre + left * side + half * facing),
+            ]
+            for centre, facing, side in rows
+        ]
+        for before, after in zip(rings, rings[1:]):
+            for corner in range(4):
+                face = built.faces.new(
+                    (before[corner], before[(corner + 1) % 4], after[(corner + 1) % 4], after[corner])
+                )
+                face.material_index = strand
+        built.faces.new(reversed(rings[0])).material_index = strand
+        built.faces.new(rings[-1]).material_index = strand
+    return add(name, parent, from_bmesh(name, built, smooth=True), strands)
+
+
+def text(
+    name: str,
+    parent: bpy.types.Object,
+    body: str,
+    at: Point,
+    size: float,
+    colour: str,
+    turn_deg: Point = (0.0, 0.0, 0.0),
+    align: str = "CENTER",
+    depth: float = 0.15,
+    shear: float = 0.0,
+) -> bpy.types.Object:
+    """Raised lettering. Unturned it lies in XY and reads from +Z; size is the height of a capital."""
+    curve = bpy.data.curves.new(name, "FONT")
+    curve.body = body
+    # The size of a font is that of its em box; a capital of the built-in font is 0.72 of it.
+    curve.size = size / 0.72 * MM
+    curve.align_x = align
+    curve.align_y = "CENTER"
+    curve.extrude = depth * MM / 2
+    curve.shear = shear
+    drawn = bpy.data.objects.new(name, curve)
+    bpy.context.scene.collection.objects.link(drawn)
+    mesh = bpy.data.meshes.new_from_object(drawn.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(drawn)
+    bpy.data.curves.remove(curve)
+    mesh.materials.clear()
+    obj = add(name, parent, mesh, colour)
+    obj.location = Vector(at) * MM
+    obj.rotation_euler = tuple(math.radians(angle) for angle in turn_deg)
+    return obj
+
+
+def lowest_point(root: bpy.types.Object) -> float:
+    """Lowest Z of every mesh below root, in metres in the world."""
+    return min(
+        float(from_cad.world_points(obj)[:, 2].min())
+        for obj in (root, *root.children_recursive)
+        if obj.type == "MESH" and len(obj.data.vertices)
+    )
+
+
+def remove_tree(root: bpy.types.Object) -> None:
+    for obj in (*root.children_recursive, root):
+        bpy.data.objects.remove(obj)
