@@ -1,0 +1,71 @@
+# Status of the 24 V factory model
+
+State of 2026-12-18. What is done, what is half done, and what could be done next.
+
+## Done
+
+- **Pipeline**: `build.py` builds the stations from the 9 V CAD, applies the joints, then every
+  module in `parts/`. It writes one GLB per part, `assembly.json` (where each part goes) and
+  `joints.json` (what moves). `optimise.sh` makes the files for the web page (82.9 MB to 7.0 MB).
+- **Stations**: the 9 V CAD with its materials repaired, clear cylinder barrels, cut piston rods.
+- **Joints**: 21 joints with ranges and named poses from the PLC program ([joints.md](joints.md)).
+- **PLC**: the official Siemens housings, two-tone fronts, wired terminals, connection board.
+  Position and lean are measured from photo 2 and agree with photo 1.
+- **Electronics**: TXT 4.0, five adapter boards, Raspberry Pi, router. Positions are measured
+  from the photos; the page of the part says which ones are only partly seen.
+- **Base**: tray, frame and black plates at the measured outline, screws at the measured spots.
+- **Signs, 24 V valves, cylinder pistons, workpieces, pneumatic hoses** (three hoses follow
+  their joints through control points in the glTF extras).
+- **Studio**: plain backdrop, fixed exposure, the five photo views, a turntable.
+- **Sources**: no public 24 V model exists; all local models are the same 9 V CAD
+  ([sources.md](sources.md)). Vendor CAD found for Siemens, TE headers and a Pi 5 board.
+- **Photo measurements**: cameras solved for the five photos; overlays of render and photo.
+
+## Half done (in the working tree, not committed or not verified)
+
+- **Cables**: a third pass was running (boards moved, wires that fly through the air). Check
+  `parts/cables.py` builds and look at the photo-5 view before trusting it.
+- **Viewer and animation player** (`factory_io/camera/factory.html`, `joint_player.js`,
+  `station_pose.js`, `viewer.py`, [animation.md](animation.md), `assets/factory_24v/timelines/`):
+  not committed, because `viewer.py` and `viewer.html` also hold edits of the owner.
+- **Camera station extras** (`assets/camera_station/extras.py`, `from_cad.py`): same reason.
+- **Studio second pass**: bevels on the CAD edges and a phone look, render only.
+- **Exported model files**: `factory_models/factory_24v/` is older than the code. Run the
+  build and `optimise.sh` again before using it. `assets/factory_24v/assembly.json` is stale.
+- **Top-down video**: a 123 s video from above was given last. Its measurements, as far as
+  they went, are at the end of [notes/from_photos.md](notes/from_photos.md).
+
+## Open decisions (owner)
+
+- May geometry derived from the Siemens STEP files be committed? The licence allows own
+  engineering use, not redistribution. Until then `plc.glb` and the vendor files stay out.
+- Ask fischertechnik for the 24 V CAD (owners get it on request, see [sources.md](sources.md)).
+- Keep the merged `factory_24v.glb` tracked, or only the parts?
+
+## Could be done next
+
+1. **Restructure** (approved): one umbrella `factory_model/` with `vendor/`, `factory_24v/`
+   (scripts, `parts/`, `out/` for generated GLBs) and `camera_station/`. LFS rules by `out/`
+   and `vendor/`. Rename `detail_mpo_sld.py` to `cylinder_pistons.py`.
+2. **Finish the video measurements**: board size (1140 x 740 against the measured
+   1195 x 757), the adapter boards hidden in the photos, the MPO board against the saw tower,
+   the cable routes from above, a motion log as a reference timeline.
+3. **Cables**: more and shorter wires that hug the frames; seven components have no wires.
+4. **FBX as station source**: `factory_models/modular_gui/Gesamtmodell_5_18_09.fbx` has named
+   parts and axis groups and 36 % fewer triangles. Try it behind a flag, switch only if
+   nothing looks worse ([notes/local_models.md](notes/local_models.md)).
+5. **Coincident CAD faces** (NFC controller, gripper turntable gear) flicker in the viewer.
+6. **Camera simulation**: a `FrameSource` for `factory_io/sim/mock_camera.py` that draws the
+   model at the pose of the camera (a panorama per time step, cut per pose), a geometric
+   check of what a pose sees, and a comparison with the 49 recorded poses.
+7. **Timeline from recorded MQTT runs**, so the model replays a real order.
+8. **Photogrammetry on site** ([capture.md](capture.md)): a ruler, printed tags, a photo set.
+9. **Clean-up**: `ruff check assets/factory_24v` has findings; the scripts in
+   `assets/factory_24v/tools/` are scratch tools and still name `/dev/shm` paths.
+
+## Where things are
+
+- `notes/`: raw research notes of the agents (measurements, vendor CAD, raylib, local
+  models). Not edited; they name scratch paths that may be gone.
+- `/dev/shm/factory_24v_work/`: scratch (photos, video, manuals, vendor STEP files, renders).
+  It does not survive a reboot. The photos and the video show people and stay out of the repo.
