@@ -46,3 +46,9 @@ The model draws all of these. The USB and network cables are drawn by `electroni
 - Add drag chains to the moving crane and the gripper arm.
 - Check the outer edges of the wide grey cables for contact. The route check only looks at their centre line.
 - If boards or stations move, run the wire planner again (`plan_wires.py` in the work directory).
+- Third pass (done): grey and colour routes re-planned for the measured PLC and board positions; grey cables
+  lie on the relays of the boards (PCB top + 9.4 mm). Wires no longer fly: the planner drops a wire without a
+  short route on a plate (no bare tray, descent within 18 mm of a part); 40 wires remain, 33 dropped.
+- Third pass (open): MPO, VGR crane and SLD parts have no wires; the grey cables to VGR and SLD still touch the
+  MPO crane rail and carriage near y 100; the router at (-197, 220) blocks the line where the top-view video
+  shows three colour cables at x -200; take the routes from measurements/cable_routes_from_video.md.

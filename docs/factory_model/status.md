@@ -23,8 +23,13 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 
 ## Half done (in the working tree, not committed or not verified)
 
-- **Cables**: a third pass was running (boards moved, wires that fly through the air). Check
-  `parts/cables.py` builds and look at the photo-5 view before trusting it.
+- **Cables**: the third pass stopped early. It builds, the ribbons follow the moved PLC and
+  boards, and no wire flies or crosses bare tray any more (40 wires kept, 33 dropped, so the
+  MPO, the gripper crane and the sorting motors have no wires). Not compared with the photos.
+  Known defects: the grey ribbons to VGR and SLD cut through the MPO crane rail (x 20..110,
+  y 70..100), ribbons touch the LAN cables between PLC and HBW plate. The video shows three
+  rainbow ribbons side by side at x about -200, y 220..-25, where the model has the router:
+  check the router. Details in [parts/cables.md](parts/cables.md).
 - **Viewer and animation player**: the new files are committed (`factory_io/camera/factory.html`,
   `joint_player.js`, `station_pose.js`, `assets/factory_24v/timelines/`, `tests/test_timelines.py`,
   [animation.md](animation.md)). The routes they need are in `viewer.py`, which is NOT
