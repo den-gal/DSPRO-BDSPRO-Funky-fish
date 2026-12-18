@@ -33,22 +33,34 @@ fuse edge of the PLC connection board inside the PLC carrier (part PLC).
 | PLC header ST1 | 34-pin (17 x 2) box header, 50.8 x 8.9 x 9 mm | occupancy plans p2-3 |
 | Model headers per station | HBW 20 + 14, VGR 16 + 10, MPO 20 + 20, SLD 20 + 14 pins; SSC 20 + 10 | `studica_536634_factory_simulation_24v_extended.pdf` p3; SSC is an estimate |
 | One board per station HBW, SSC, MPO, VGR, SLD | 5 boards | PLC connection board has 5 ribbon headers, occupancy plans p20 |
-| Board positions and turns | see `ADAPTER_BOARDS` | photos 1-5; good to about 3 cm |
+| Board positions and turns | see the next table | photo measurement, `/dev/shm/factory_24v_work/photogrammetry/` tools on photos 1, 2, 3, 5 |
 | Standoffs | 9 mm | estimate; keeps boards above the 8 mm station plates |
-| Router TP-Link TL-WR902AC | 74 x 67 x 22 mm, on edge at (-179.5, 194) on the 9 V router holder (top Z = 88) | `ft_lernfabrik40_24V_commissioning_EN.pdf` p3; tp-link.com; position from photos 1, 2, 4 and the 9 V CAD node `HBWRouter` |
-| Raspberry Pi 4B case | 94 x 64 x 30 mm at (-458, 326) on the lower PLC plate | board 85 x 56 mm; case size and position estimated from photos 1, 2 |
+| Router TP-Link TL-WR902AC | 74 x 67 x 22 mm | `ft_lernfabrik40_24V_commissioning_EN.pdf` p3; tp-link.com |
+| Router position | front face (LEDs) at y 209, right side at x -164, top at Z 176, each +-8 mm; so centre (-197.5, 220), bottom at Z 102 | measured in photos 1, 2, 4; its left side is hidden by the rack |
+| Router holder | two black 15 mm blocks from the HBW plate (Z 71) to Z 102 | estimate; photo 4 shows a black holder |
+| Raspberry Pi 4B case | 85 x 62 x 40 mm, centre (-355, 315) on the HBW plate, top at Z 111 | centre, size and top (115 +- 10) measured in photos 1, 2; the height is an estimate |
+
+### Adapter boards
+
+| Board | Centre (x, y), turn | How settled |
+|---|---|---|
+| HBW | (-181, 270), 0 | Measured in photo 2: -X end at x -245 +-4, black header strip along y 300 from x -211 to -129. Hidden in photo 1 by the router standing over its front edge and by ribbons. Its y extent (227..314) follows from the strip lying about 14 mm inside the back edge, as on the SSC board. |
+| SSC | (-26, 311), 0 | Measured in photo 2: -X edge at x -90 (y 280..354), header strip along y 340 from x -71 to +42, +-4 mm. Its corner is seen in photo 1 at (-86, 329). Station assignment: nearest board to the camera station. |
+| VGR | (25, 12), 180 | Partly measured: photo 1 orthophoto at Z 85 shows x -38..16, y -16..38. The rest is hidden under the gripper robot. ST1 is turned to the back, as photos 1 and 4 show the black header at its back edge. |
+| SLD | (235, -34), -90 | Measured in photos 1 and 3 (orthophotos at Z 85): x 190..280, y -100..32, +-8 mm. ST1 near its -X edge; rainbow cables leave to +X (photo 3). |
+| MPO | (190, 290), 90 | Partly measured: photo 1 shows a green strip at x 204..234, y 252..326. The board is placed with its +X edge on that strip and its long side along Y, against the back edge as in photo 5. Its -X part is hidden. |
 
 ## What is simplified or uncertain
 
 - SMD parts on the boards are a deterministic scatter (fixed seed), not the real placement.
 - The relays are flat black blocks; the PLC terminals are drawn as an unfitted low strip, as in photo 3.
-- Which of the two boards behind the warehouse is HBW and which is SSC is a guess: the outer one is HBW.
-- The MPO board lies in the crowded corner behind the saw tower; its position is the least certain.
-- The Pi and router cables end at the PLC CPU at about (-535, 296, 86) and (-500, 290, 90); the real ports are not modelled.
+- Which of the two boards behind the warehouse is HBW and which is SSC is a guess from where they lie.
+- The MPO board overlaps the 9 V CAD saw tower; photo 1 shows the board where the CAD has the tower, so one of the two is off.
+- The Pi LAN cable is drawn by `plc.py` to the Pi plug; the router LAN cable is drawn here from `plc.ROUTER_HANDOVER` to `LAN_PORTS["router"]`. The grey USB cable from the Pi powers the router.
 - TXT labels use Blender's built-in font.
 
 ## Open points
 
-- Use the photogrammetry positions (`measurements/from_photos.md`) for the boards, Pi and router when they exist.
+- Hidden extents of the VGR, MPO and HBW boards.
 - IDC plugs and rainbow ribbons on the model headers (part CABLES).
 - Router USB power cable from the Pi; router mode switch.

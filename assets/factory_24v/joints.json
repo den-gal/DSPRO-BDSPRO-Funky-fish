@@ -204,6 +204,23 @@
       "note": "0 gripper, 90 conveyor, 180 saw"
     },
     {
+      "name": "mpo_eject",
+      "node": "mpo_eject",
+      "station": "MPO",
+      "part_file": "parts/mpo.glb",
+      "parent": "mpo_turntable",
+      "kind": "prismatic",
+      "axis_gltf": "+Z",
+      "unit": "mm",
+      "range": [
+        0.0,
+        31.0
+      ],
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "0 retracted, as drawn; 31 at the edge of the turntable"
+    },
+    {
       "name": "mpo_saw",
       "node": "mpo_saw",
       "station": "MPO",
@@ -246,6 +263,57 @@
       "range_source": "CAD geometry",
       "note": "drive roller of the belt; the links of the belt stay",
       "belt_mm_per_deg": 0.2618
+    },
+    {
+      "name": "sld_eject_white",
+      "node": "sld_eject_white",
+      "station": "SLD",
+      "part_file": "parts/sld.glb",
+      "parent": null,
+      "kind": "prismatic",
+      "axis_gltf": "-X",
+      "unit": "mm",
+      "range": [
+        0.0,
+        37.0
+      ],
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "0 retracted, as drawn; 24 at the edge of the chute"
+    },
+    {
+      "name": "sld_eject_red",
+      "node": "sld_eject_red",
+      "station": "SLD",
+      "part_file": "parts/sld.glb",
+      "parent": null,
+      "kind": "prismatic",
+      "axis_gltf": "-X",
+      "unit": "mm",
+      "range": [
+        0.0,
+        37.0
+      ],
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "0 retracted, as drawn; 24 at the edge of the chute"
+    },
+    {
+      "name": "sld_eject_blue",
+      "node": "sld_eject_blue",
+      "station": "SLD",
+      "part_file": "parts/sld.glb",
+      "parent": null,
+      "kind": "prismatic",
+      "axis_gltf": "-X",
+      "unit": "mm",
+      "range": [
+        0.0,
+        37.0
+      ],
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "note": "0 retracted, as drawn; 24 at the edge of the chute"
     },
     {
       "name": "pan",
@@ -416,6 +484,28 @@
       },
       "turntable_at_saw": {
         "mpo_turntable": 180.0
+      },
+      "eject_out": {
+        "mpo_eject": 31.0
+      },
+      "eject_in": {
+        "mpo_eject": 0.0
+      }
+    },
+    "SLD": {
+      "eject_white": {
+        "sld_eject_white": 24.0
+      },
+      "eject_red": {
+        "sld_eject_red": 24.0
+      },
+      "eject_blue": {
+        "sld_eject_blue": 24.0
+      },
+      "ejectors_in": {
+        "sld_eject_white": 0.0,
+        "sld_eject_red": 0.0,
+        "sld_eject_blue": 0.0
       }
     },
     "SSC": {
@@ -429,22 +519,5 @@
       }
     }
   },
-  "blocked": {
-    "sld_eject_white": {
-      "mesh": "SLDPistonWhite",
-      "why": "rod and push plate fused with the barrel and its holder"
-    },
-    "sld_eject_red": {
-      "mesh": "SLDPistonRed",
-      "why": "rod and push plate fused with the barrel and its holder"
-    },
-    "sld_eject_blue": {
-      "mesh": "SLDPistonBlue",
-      "why": "rod and push plate fused with the barrel and its holder"
-    },
-    "mpo_ejector": {
-      "mesh": "FeederPiston",
-      "why": "rod fused with the barrel; rides on mpo_turntable"
-    }
-  }
+  "blocked": {}
 }

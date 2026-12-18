@@ -4,8 +4,9 @@ Each axis of a station is a joint node in the part file of its station. The
 parts that the axis moves hang below the joint node. A joint that rides on
 another joint hangs below it (HBW: travel, lift, fork). The data is
 `JOINTS` in `assets/factory_24v/joints.py`. The same data is in
-`assets/factory_24v/joints.json`: joints, named poses (`slot_A1`, `dps_in`, ...)
-and blocked axes.
+`assets/factory_24v/joints.json`: joints, named poses (`slot_A1`, `dps_in`,
+`eject_red`, ...) and blocked axes (none at the moment). `build.py` writes the
+JSON on export.
 
 ## How a value moves a node
 
@@ -40,6 +41,8 @@ per degree (VGR, calibrated on two targets in the CAD).
 | `mpo_crane_travel` | - | prismatic | +X | 0 .. 193.7 | 124 | cup over the feeder | CAD |
 | `mpo_crane_lower` | `mpo_crane_travel` | prismatic | -Y | 0 .. 40 | 0 | up | estimate |
 | `mpo_turntable` | - | revolute | +Y | 0 .. 180 | 0 | at the gripper; 90 conveyor, 180 saw | estimate |
+| `mpo_eject` | `mpo_turntable` | prismatic | +Z | 0 .. 31 | 0 | retracted; 31 at the turntable edge | CAD |
+| `sld_eject_white`, `_red`, `_blue` | - | prismatic | -X | 0 .. 37 | 0 | retracted; 24 at the chute edge, 37 end of the guide | CAD |
 | `mpo_saw`, `mpo_belt`, `sld_belt` | - | continuous | +Y, +X, +X | - | 0 | - | CAD |
 | `pan` (SSC) | - | revolute | -Y | -88.8 .. 89 | 22.5 | camera to the front | measured |
 | `tilt` (SSC) | `pan` | revolute | +X | -88.8 .. 88.4 | -15 | level; negative is down | measured |
@@ -48,18 +51,15 @@ DPS has no axes. The default pose: HBW in its park position at the conveyor
 end, the camera turned 22.5 degrees to the left and 15 degrees down (photos),
 all other axes as in the CAD.
 
-## Axes that do not move yet
+## Cylinder rods and what does not move
 
-The moving part of these axes is in one CAD mesh with a fixed part. Cut the
-mesh into the moving part (rod, push plate) and the fixed part (barrel,
-holder) first:
+In the CAD, the cylinder rods are one mesh with their barrels.
+`stations.split_rods` cuts them free before the joints are made:
+`SLDPiston*Rod` move with `sld_eject_*`, `FeederPistonRod` with `mpo_eject`,
+and `MPOOvenDoorRod` (the two rod tips) with `mpo_oven_door`.
 
-- SLD ejectors white, red, blue: `SLDPistonWhite`, `SLDPistonRed`, `SLDPistonBlue`.
-- MPO ejector: `FeederPiston` (it rides on `mpo_turntable`).
-
-Also: the rod of the oven door cylinder is in `MPOOvenDoorCompressorCircuit`
-and stays when the door opens. The belts themselves do not move; only the
-drive rollers turn.
+The belts themselves do not move; only the drive rollers turn. The pneumatic
+hoses are static and fit the CAD pose only.
 
 ## Open points
 

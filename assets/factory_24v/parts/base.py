@@ -42,17 +42,28 @@ FOAM_TOP = TRAY_TOP - BOARD_THICKNESS
 UNDERSIDE_Z = CASE_BOTTOM
 
 # The PLC stands on two stacked black plates (photo 2): a wide lower one
-# and a bevelled upper one set back from the outer edge, which leaves a
-# ledge with screws. Together they are 12 mm; plc.py stands on
-# PLC_PLATE_TOP, the power board of electronics.py on PLC_LOWER_TOP.
+# and a bevelled upper one set back from the outer edge and from the
+# inner edge, which leaves ledges. Together they are 12 mm; plc.py stands
+# on PLC_PLATE_TOP, the power board of electronics.py on PLC_LOWER_TOP.
 # The carry handle at the outer edge is drawn by plc.py.
 PLC_LOWER_TOP = TRAY_TOP + 6.0
 PLC_PLATE_TOP = TRAY_TOP + 12.0
-# Outlines from photo 1 (homography) and photo 2; good to about 15 mm.
-PLC_LOWER = ((-669.0, -98.0), (-412.0, 358.0))
-PLC_UPPER = ((-655.0, -40.0), (-484.0, 300.0))
-# Photo 1: the front plate runs on under the PLC plates and up to the warehouse plate, with no board showing between them.
-SPARE_PLATE = ((-669.0, -266.0), (-440.0, -90.0))
+# Measured on photos 1 and 2 with cameras solved on the stations
+# (measurements/from_photos.md): the black area under the PLC ends at
+# x -480 and runs from y -117 to about +340 (+-5 mm in y, +-15 mm near the
+# left edge of the board). The seam between the two plates cannot be seen;
+# the upper plate is fitted around the screws below and the PLC carrier
+# (y -135 .. +200, inner edge x -484).
+PLC_LOWER = ((-669.0, -126.0), (-480.0, 340.0))
+PLC_UPPER = ((-655.0, -126.0), (-508.0, 212.0))
+# Screw heads seen in photo 2 (upper plate, x -573) and photo 1 (inner ledge of the lower plate, x -496), +-5 mm.
+PLC_UPPER_SCREWS = ((-573.0, 196.0), (-573.0, 39.0), (-573.0, -118.0))
+PLC_LOWER_SCREWS = ((-496.0, 227.0), (-496.0, 70.0))
+# Photos 1 and 2: x -675 .. -400, y -278 .. -117, +-5 mm. Its right end runs
+# under the warehouse base plate of the CAD (which starts further left
+# than on our factory) and its back end butts the PLC plates; black on black,
+# so neither overlap shows.
+SPARE_PLATE = ((-669.0, -278.0), (-400.0, -120.0))
 SPARE_PLATE_TOP = TRAY_TOP + 3.0
 
 STICKER_FILM = 0.2
@@ -198,12 +209,9 @@ def build_plates(base: bpy.types.Object) -> None:
     (ux0, uy0), (ux1, uy1) = PLC_UPPER
     outline = [(ux0, uy0), (ux1, uy0), (ux1, uy1), (ux0, uy1)]
     _slab("plc_plate_upper", plates, outline, PLC_LOWER_TOP, PLC_PLATE_TOP, "black_plate", bevel=2.0)
-    # Photo 2: three screws on the strip of the upper plate outside the PLC wedge, two on the ledge of the lower plate.
-    for index, y in enumerate((uy0 + 12.0, (uy0 + uy1) / 2 + 40.0, uy1 - 12.0)):
-        _screw(f"plc_plate_upper_screw_{index + 1}", plates, ux0 + 8.0, y, PLC_PLATE_TOP, "steel")
-    for index, y in enumerate((uy0 + 30.0, uy1 - 30.0)):
-        _screw(f"plc_plate_ledge_screw_{index + 1}", plates, (lx0 + ux0) / 2, y, PLC_LOWER_TOP, "steel")
-    for index, (x, y) in enumerate(((lx1 - 10.0, ly0 + 10.0), (lx1 - 10.0, ly1 - 10.0), (lx0 + 10.0, ly1 - 10.0), (lx1 - 10.0, (ly0 + ly1) / 2))):
+    for index, (x, y) in enumerate(PLC_UPPER_SCREWS):
+        _screw(f"plc_plate_upper_screw_{index + 1}", plates, x, y, PLC_PLATE_TOP, "steel")
+    for index, (x, y) in enumerate(PLC_LOWER_SCREWS):
         _screw(f"plc_plate_lower_screw_{index + 1}", plates, x, y, PLC_LOWER_TOP, "steel")
 
     (sx0, sy0), (sx1, sy1) = SPARE_PLATE

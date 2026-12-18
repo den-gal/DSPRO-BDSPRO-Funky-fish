@@ -28,9 +28,8 @@ The model is exported in the pose DEFAULT_POSE, not in the pose of the CAD:
 apply() moves every joint there. Lengths of origins are mm in the frame of
 the factory (X to the sorting line, Y to the back, Z up), as in kit.py.
 
-Some axes cannot move yet: their moving part is one CAD mesh with a fixed
-part (BLOCKED). Freeing them needs the mesh cut in two; this module does not
-cut meshes.
+The cylinder rods are separate nodes only because stations.split_rods cut
+them out of the CAD meshes before apply() runs; this module cuts no mesh.
 """
 
 import json
@@ -148,8 +147,8 @@ JOINTS: tuple[Joint, ...] = (
     # The CAD draws the arm retracted, against VGRMiniSwitchHorizontal.
     Joint("VGR", "vgr_extend", "vgr_lift", ("VGRHorizontalArmStructure",), "prismatic", (32.5, -63.0, 245.5), "-Y",
           (0.0, 140.0), 0.0, 0.0, MANUAL, "mm out from the reference"),
-    # The rod of the door cylinder is drawn into MPOOvenDoorCompressorCircuit and stays.
-    Joint("MPO", "mpo_oven_door", None, ("MPOOvenDoor",), "prismatic", (46.0, 166.5, 133.0), "+Z",
+    # The rod tips of the two door cylinders (stations.split_rods) lift with the door.
+    Joint("MPO", "mpo_oven_door", None, ("MPOOvenDoor", "MPOOvenDoorRod"), "prismatic", (46.0, 166.5, 133.0), "+Z",
           (0.0, 30.0), 0.0, 0.0, ESTIMATE, "0 closed, as drawn; 30 lets a 14 mm workpiece through"),
     # The feeder brings the workpiece out of the oven to under the gripper (y 136.5).
     Joint("MPO", "mpo_oven_feeder", None, ("MPOOvenTray",), "prismatic", (47.5, 173.0, 97.0), "-Y",
@@ -165,12 +164,23 @@ JOINTS: tuple[Joint, ...] = (
     # (FeederPiston) rides on the turntable.
     Joint("MPO", "mpo_turntable", None, ("MPOFeederRotor",), "revolute", (241.2, 189.1, 110.8), "+Z",
           (0.0, 180.0), 0.0, 0.0, ESTIMATE, "0 gripper, 90 conveyor, 180 saw"),
+    # Rod and push plate cut free by stations.split_rods. Drawn retracted; the plate (y 151) reaches the
+    # edge of the turntable (y 120) after about 31 mm. Rides on the turntable, so its axis turns with it.
+    Joint("MPO", "mpo_eject", "mpo_turntable", ("FeederPistonRod",), "prismatic", (243.0, 184.0, 143.1), "-Y",
+          (0.0, 31.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 31 at the edge of the turntable"),
     Joint("MPO", "mpo_saw", None, ("MPOSaw",), "continuous", (231.6, 249.5, 171.0), "+Z",
           None, 0.0, 0.0, CAD_GEOMETRY, "spindle of the saw"),
     Joint("MPO", "mpo_belt", None, ("MPOConveyorStartGear",), "continuous", (351.0, 211.5, 100.5), "+X",
           None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt; the links of the belt stay"),
     Joint("SLD", "sld_belt", None, ("SLDConveyorGearDriver",), "continuous", (350.0, 76.5, 100.5), "+X",
           None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt; the links of the belt stay"),
+    # Rods cut free by stations.split_rods. Drawn retracted (plate at x 358); 24 mm bring the plate to
+    # the edge of the chute (x 334), the rod guide (x 361..432) allows 37.
+    *(
+        Joint("SLD", f"sld_eject_{colour.lower()}", None, (f"SLDPiston{colour}Rod",), "prismatic", (395.0, y, 123.1), "-X",
+              (0.0, 37.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 24 at the edge of the chute")
+        for colour, y in (("White", -156.0), ("Red", -216.0), ("Blue", -276.0))
+    ),
     # Made by assets/camera_station/from_cad.py; limits measured on our unit (docs/camera/pan_tilt_unit.md).
     # At pan 0 the camera looks to the front (-Y); a positive pan turns it clockwise seen from above.
     # Our camera stands panned 20 to 25 deg towards -X and tilted 10 to 20 deg down (photos).
@@ -180,14 +190,9 @@ JOINTS: tuple[Joint, ...] = (
           (-88.8, 88.4), 0.0, -15.0, "measured on our unit", "deg; 0 level, negative down"),
 )
 
-# Axes of the real stations whose moving part is one mesh with a fixed part: the named mesh must be
-# cut into the moving piece (rod, push plate) and the fixed piece (barrel, holder) first.
-BLOCKED: dict[str, tuple[str, str]] = {
-    "sld_eject_white": ("SLDPistonWhite", "rod and push plate fused with the barrel and its holder"),
-    "sld_eject_red": ("SLDPistonRed", "rod and push plate fused with the barrel and its holder"),
-    "sld_eject_blue": ("SLDPistonBlue", "rod and push plate fused with the barrel and its holder"),
-    "mpo_ejector": ("FeederPiston", "rod fused with the barrel; rides on mpo_turntable"),
-}
+# Axes of the real stations whose moving part is one mesh with a fixed part (mesh, why). Empty since
+# stations.split_rods cuts the cylinder rods free; kept so that joints.json keeps its shape.
+BLOCKED: dict[str, tuple[str, str]] = {}
 
 # Belt per degree of the drive roller, mm; roller radius read off the CAD (about 15 mm).
 BELT_MM_PER_DEG = round(15.0 * math.pi / 180.0, 4)
@@ -217,6 +222,12 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
             "turntable_at_gripper": {"mpo_turntable": 0.0},
             "turntable_at_conveyor": {"mpo_turntable": 90.0},
             "turntable_at_saw": {"mpo_turntable": 180.0},
+            "eject_out": {"mpo_eject": 31.0},
+            "eject_in": {"mpo_eject": 0.0},
+        },
+        "SLD": {
+            **{f"eject_{colour}": {f"sld_eject_{colour}": 24.0} for colour in ("white", "red", "blue")},
+            "ejectors_in": {f"sld_eject_{colour}": 0.0 for colour in ("white", "red", "blue")},
         },
         "SSC": {"front": {"pan": 0.0, "tilt": 0.0}, "default": {"pan": 22.5, "tilt": -15.0}},
     }

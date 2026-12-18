@@ -143,7 +143,7 @@ BY_PART: tuple[tuple[str, str, str], ...] = (
     ("EnvironmentalSensor", "mat_11", "sensor_green"),
 )
 # Share of light that passes through; the barrels of the cylinders show the piston inside (photo_05).
-TRANSPARENT = {"clear_plastic": 0.85}
+TRANSPARENT = {"clear_plastic": 0.95}
 
 
 def _cad_name(made: bpy.types.Material) -> str:
@@ -161,7 +161,9 @@ def _colour(name: str) -> bpy.types.Material:
         shader = made.node_tree.nodes["Principled BSDF"]
         # Transmission and IOR are what the glTF exporter writes as KHR_materials_transmission/ior.
         shader.inputs["Transmission Weight"].default_value = TRANSPARENT[name]
-        shader.inputs["IOR"].default_value = 1.49
+        # A barrel is a thin tube: with the IOR of acrylic (1.49) the solid tube of the CAD bends the view of
+        # the piston into a dark smear; close to 1 it reads like the thin wall of the photos (photo 05).
+        shader.inputs["IOR"].default_value = 1.1
         made["transmission_set"] = True
     return made
 

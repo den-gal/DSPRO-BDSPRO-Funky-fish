@@ -167,9 +167,13 @@ CAD_VALVES: dict[str, tuple[Box, ...]] = {
 # A piece goes when it lies wholly inside one of the boxes grown by this much; the boxes are the pieces' own,
 # so only rounding needs room, and the red holders under the valves (which reach below the boxes) stay.
 INSIDE_TOLERANCE = 0.3
-# The valves of the CAD have no red; a red face inside a box belongs to the holder next to it (the -Y face of the red
-# block beside the VGR valve, y -85.9, lies within the valve body's box) and stays.
-NEVER_VALVE = {"ft_red"}
+# Colours of the CAD valves once stations.py has mapped them (grey frame, clear body, blue coil, white nipples). A
+# piece in any other colour inside a box belongs to a neighbour and stays: the red block beside the VGR valve
+# (its -Y face at y -85.9) and the dark elbow on the side nipple of the feeder valve (its end face at y 266.1).
+VALVE_COLOURS = {"steel", "clear_plastic", "ft_blue", "ft_white"}
+# Pieces of other parts that reach into a valve box and stay: the end of the steel axle beside the VGR valve
+# (VGRCompressorCircuit, axle x[141.7,145.7] y[-87.9,2.1] z[81.1,85.1]; its end cap lies inside the valve body's box).
+KEEP: tuple[Box, ...] = (((141.7, -87.9, 81.1), (145.7, 2.1, 85.1)),)
 
 
 def _pieces(built: bmesh.types.BMesh) -> list[list[bmesh.types.BMVert]]:
@@ -221,10 +225,14 @@ def remove_cad_valves(factory: bpy.types.Object) -> list[str]:
         colours = [slot.material.name if slot.material else "" for slot in obj.material_slots]
         for piece in _pieces(built):
             faces = {face for vert in piece for face in vert.link_faces}
-            if any(colours[face.material_index] in NEVER_VALVE for face in faces if face.material_index < len(colours)):
+            if any(face.material_index >= len(colours) or colours[face.material_index] not in VALVE_COLOURS for face in faces):
                 continue
-            if _inside([to_mm @ vert.co / MM for vert in piece], boxes):
+            points = [to_mm @ vert.co / MM for vert in piece]
+            if _inside(points, boxes) and not _inside(points, KEEP):
                 doomed.extend(piece)
+        if not doomed:
+            # The CAD is there but its valve was not found: the boxes or colours above no longer fit the CAD.
+            raise RuntimeError(f"valves: no 9 V valve found in {name}")
         bmesh.ops.delete(built, geom=doomed, context="VERTS")
         built.to_mesh(obj.data)
         built.free()

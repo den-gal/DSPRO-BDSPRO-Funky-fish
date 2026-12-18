@@ -31,10 +31,12 @@ The housings come from Siemens CAx models (STEP from `https://www.automation.sie
 
 - How a model is placed: the STEP frame is kept, then turned 90 degrees about X. Each part sits at its slot by its left edge, its mounting side and its bottom edge. Vertices are not scaled or fitted.
 - Printed text is dropped: it is about 40k triangles per module. Each model is decimated at load, to 1300 triangles for a module or BaseUnit and 7000 for the CPU. A mesh is shared by every slot of the same article.
-- Siemens colours are mapped to the palette. The housing colour becomes the part's own colour: blue-grey for module fronts as in photo 2, white or grey for the BaseUnits.
+- Siemens colours are mapped to the palette. The housing colour becomes the part's own colour: white or grey for the BaseUnits.
+- Module and CPU housings are split in two colours by face height, as in photo 2. Faces below 36.5 mm above the module bottom edge are anthracite (the 73 mm module covers the 117 mm BaseUnit from 44 mm up). The CPU is dark below its card-slot block, 40 mm. Above that, the fronts are a neutral light grey.
+- A vent grid is drawn on the lower front of the Siemens CPU. It follows the lean of that front, measured on the model: 7.6 mm back at the bottom and 5.7 mm at 40 mm.
 - Drawn on top of the vendor models: the module prints, DIAG/PWR/channel LEDs, type-colour patches, CPU prints and labels, RJ45 plugs and the red/blue L+/M levers.
 - Drawn without a vendor model: the wires, DIN rail and end clamps, carrier, connection-board windows, 24 V plug and cable, handle and patch cables.
-- The whole PLC is about 145k triangles.
+- The whole PLC is about 137k triangles.
 
 ## Dimensions and sources
 
@@ -46,17 +48,18 @@ The housings come from Siemens CAx models (STEP from `https://www.automation.sie
 | Server module | 7 x 117 x 36 mm | `siemens_ET200SP_server_module_6ES7193-6PA00-0AA0_manual_EN.pdf` |
 | Slot order | DQ16 ST, DQ16 ST, DQ8 HF, DQ8 HF, 3x DQ4 HS, DI16 ST, DI8 HF, DI8 HF, DI8 HS, DI8 HS, AI 2xU ST, server | `ft_BA_BAUGRUPPEN_SIEMENS_S7_1500_LERNFABRIK_4_0_24V_EN.pdf` p1 (list and photo); TIA device view in github.com/fischertechnik/plc_training_factory_24v |
 | BaseUnit colours | light on slots 2-9 and 14, dark on 10-13 | BA_BAUGRUPPEN p1 (5 x BU ...0DA0 light, 4 x BU ...0BA0 dark); TIA device view |
-| Wires | 18 per 16-channel module, 10 per 8-channel module, 6 per 4- or 2-channel module (152 in all), in three bundles into carrier slots, plus the CPU supply pair | channel counts; photo 2 for the bundles; colours and terminals random, seed 560840 |
+| Wires | 18 per 16-channel module, 10 per 8-channel module, 6 per 4- or 2-channel module (152 in all). They hang straight and parallel from the terminals; higher rows hang further out. They gather only near the slot, in three slots of the carrier, plus the CPU supply pair. Colours run in orange/white pairs with one band of three in each module's accent colour | channel counts; photo 2; terminals random, seed 560840 |
 | Connection board in the carrier | 5 boxed 34-pin headers HBW, SSC, MPO, VGR, SLD; 6 fuses with green LEDs; LED1/LED2 and SW1/SW2; 6-pin 24 V input | `ft_lernfabrik40_24V_occupancy_plans_EN.pdf` p20; `ft_lernfabrik40_24V_introduction_EN.pdf` p9 |
-| Board windows | lower box beside the CPU end, x -652..-562, y 290..352, top z = 97. Fuse LED window x -622..-568, LED1/LED2 window x -646..-628 (both y 314..332). 24 V plug in the outer face at y = 340; its black cable runs over the frame and off the model | photo 2 (estimate) |
-| Lean of the station | 74 degrees back from upright (16 degree slope) | fit by overlay on photos 1 and 2 |
-| Carrier | outer face 22 mm high; slope from 14 mm below the station to 8 mm above it; inner side at x = -484 (edge of the upper plate of base.py); y from -38 to 290 | estimate, photos 1 and 2, Studica product sheet |
-| Ribbon outlets | inner side of the carrier, y 180 to 204 (6 mm apart), z = 109 | estimate, photos 1 and 2 |
-| Carry handle | loop 150 x 46 mm at y = 100, leaning out over the frame | estimate, photos 1 and 2 |
+| Board windows | fuse LEDs from (-535, 289) to (-478, 291) at z 86, a row along x (photo measurement, +-10 mm). The box around them spans x -655..-469, y 191..304, top z = 84.5. The LED1/LED2 window is at x -578..-558 and the 24 V plug in the box's back face at x -600; both are placed relative to the fuse row from photo 2 (estimate) |
+| Lean of the station | 77 degrees back from upright (13 degree slope) | photo measurement: 77 +-8 degrees (`measurements/from_photos.md`, second pass) |
+| Module row position | top front edge at x -495, z 194; CPU end at y +183, CPU/IO seam at +85, server-module end at -119. The bottom front edge comes out at x -566, z 178 (measured -578, 176) | photo measurement: x +-8, z +-10, y +-12 mm; photo 2 scale checked on the 13 module seams (197.8 mm against 195 mm) |
+| Carrier | slope from 30 mm below the station (room for the hanging wires, photo 2) to the inner edge of the upper plate of base.py (x -484; measured -490 +-15). The outer face comes out at x -621, 13 mm high (hidden in the photos; measured only as -590 or further out). y from -135 to 191 (measured about -135 .. +200 +-20) | photo measurement; outer face derived |
+| Ribbon outlets | inner side of the carrier, y 105 to 81 (6 mm apart, 78 mm in front of the CPU end), z = 99 | estimate, photos 1 and 2 |
+| Carry handle | loop 150 x 46 mm at y = 1 (182 mm in front of the CPU end), leaning out over the frame | estimate, photos 1 and 2 |
 
 ## What is simplified or uncertain
 
-- The lean angle and the carrier height are fitted by eye on photo overlays. The photo cameras do not match the model exactly. Expect errors of about 5 degrees and 1 cm.
+- The row position and lean come from the photo measurement (errors in the table). The carrier's outer edge and height are derived from them, not seen.
 - Which terminal each wire uses is random. Only the count per module follows the channels.
 - The connection board is drawn only where it shows through the cut-outs. Window sizes are read off photo 2.
 - The vendor models are decimated, so small features are rough up close. Their one-piece housings carry a single colour; the dark lower half of the real module fronts is not shown.
@@ -65,7 +68,6 @@ The housings come from Siemens CAx models (STEP from `https://www.automation.sie
 ## Open points
 
 - Check the lean and the carrier height again once `measurements/from_photos.md` has measured values.
-- Use the measured values of `measurements/from_photos.md` once that file exists.
 - `cables.py` should start its grey ribbons at `RIBBON_OUTLETS`.
-- `electronics.py` still ends its router LAN cable at (-500, 290, 90), inside the carrier. The patch cable of `plc.py` ends at (-500, 297, 90).
-- Colour the lower half of the vendor module fronts dark, as in photo 2. This needs per-face colours on the decimated mesh.
+- Patch cable 1 ends in the Pi's Ethernet plug, read from `electronics.GATEWAY_AT` at build time. Cable 2 ends at `ROUTER_HANDOVER` (-462, 250, 92), where the router cable of `electronics.py` should start. `electronics.py` should drop its own Pi-to-PLC LAN cable.
+- The patch cables loop out over the board box to the Pi and router cable ends of `electronics.py`. Their exact path is read off photo 2.

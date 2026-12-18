@@ -23,8 +23,9 @@ from dataclasses import dataclass, field
 import bpy
 from mathutils import Vector
 
+import joints
 import kit
-from kit import FROM_PHOTOS, Point
+from kit import FROM_PHOTOS, MM, Point
 
 # fischertechnik hose is 4 x 1 mm (outer x wall).
 HOSE_RADIUS = 2.0
@@ -182,26 +183,6 @@ SLD_ROUTES = (
 VGR_ROUTES = (
     Route("vgr_compressor_valve", VGR_COMPRESSOR, VGR_VALVE_SIDE, ((142.0, -104.0, 108.0), (118.0, -120.0, 112.0), (98.0, -112.0, 92.0))),
     Route("vgr_valve_cylinder", VGR_VALVE_END, VGR_DRIVE_CYLINDER, ((136.0, -58.0, 96.0), (110.0, -40.0, 110.0), (100.0, 0.0, 112.0), (108.0, 22.0, 112.0))),
-    # Photo 3: from the cup the hose rises out of the slide, swings in a wide circle to the left
-    # and down, and runs back under the arm past the tower to the cylinder pair.
-    Route(
-        "vgr_vacuum",
-        VGR_VACUUM_CYLINDER,
-        VGR_SUCTION,
-        (
-            (126.0, 10.0, 120.0),
-            (106.0, -40.0, 128.0),
-            (100.0, -100.0, 128.0),
-            (104.0, -200.0, 134.0),
-            (60.0, -245.0, 145.0),
-            (15.0, -280.0, 160.0),
-            (-25.0, -300.0, 185.0),
-            (-38.0, -305.0, 235.0),
-            (-20.0, -310.0, 290.0),
-            (8.0, -312.0, 312.0),
-            (28.0, -312.0, 309.0),
-        ),
-    ),
 )
 
 MPO_ROUTES = (
@@ -234,51 +215,103 @@ MPO_ROUTES = (
     Route("mpo_door_valve_tee", MPO_DOOR_VALVE_TOP, DOOR_TEE_TOP, ((106.0, 200.0, 126.0), (85.0, 190.0, 116.0), (55.0, 186.0, 114.0))),
     Route("mpo_door_tee_right", DOOR_TEE_RIGHT, MPO_DOOR_CYLINDER_RIGHT, ((72.0, 188.0, 100.0), (92.0, 188.0, 98.0), (98.0, 186.0, 94.0))),
     Route("mpo_door_tee_left", DOOR_TEE_LEFT, MPO_DOOR_CYLINDER_LEFT, ((12.0, 188.0, 98.0), (-2.0, 190.0, 90.0))),
-    # Photos 1 and 2: the vacuum hose comes out of the oven, climbs behind it and hangs in a large
-    # loop above the gripper crane before it drops through the slide onto the cup.
-    Route(
-        "mpo_vacuum",
-        MPO_VACUUM_CYLINDER,
-        MPO_SUCTION,
-        (
-            (40.0, 213.0, 102.0),
-            (5.0, 216.0, 103.0),
-            (-28.0, 232.0, 114.0),
-            (-32.0, 260.0, 145.0),
-            (-22.0, 305.0, 160.0),
-            (10.0, 336.0, 180.0),
-            (100.0, 338.0, 205.0),
-            (185.0, 305.0, 235.0),
-            (205.0, 240.0, 285.0),
-            (210.0, 175.0, 325.0),
-            (218.0, 128.0, 335.0),
-            (190.0, 104.0, 322.0),
-            (174.0, 122.0, 309.0),
-        ),
-    ),
-    # Photo 1: the smaller loop over the feeder, from the valve to the back of the pusher on the turntable.
-    Route(
-        "mpo_feeder_piston",
-        MPO_FEEDER_VALVE_TOP,
-        MPO_FEEDER_PISTON,
-        ((328.0, 292.0, 150.0), (318.0, 300.0, 200.0), (290.0, 294.0, 222.0), (264.0, 272.0, 214.0), (250.0, 256.0, 190.0)),
-    ),
 )
 
 ROUTES = SLD_ROUTES + VGR_ROUTES + MPO_ROUTES
 
+# ---- Hoses that move with the joints of the stations (docs/factory_model/joints.md) ----
+
+
+@dataclass(frozen=True)
+class FlexPoint:
+    """A control point of a moving hose: the node of the model it rides with, and where it is, in mm in
+    the factory frame with the stations in the pose of the CAD (joints.Joint.cad)."""
+
+    node: str
+    at: Point
+
+
+def over_nipple(port: Port) -> Point:
+    return tuple(Vector(port.tip) - OVER_NIPPLE * Vector(port.out))
+
+
+def lead_end(port: Port) -> Point:
+    return tuple(Vector(port.tip) + port.lead * Vector(port.out))
+
+
+# A viewer redraws these hoses every frame as a Catmull-Rom tube through the current world positions of
+# the points (extras flex_points, flex_radius_mm on the hose node). The drawing in the part file is the
+# same curve at the default pose. Points on a station node stay; points on a joint node move with it.
+# The first two and the last two points of a hose are the run over the nipple and the straight lead.
+
+# Photo 3: from the cup the hose runs straight up through the slide and swings in a wide circle to
+# the left. The loop hangs from the arm (vgr_extend), beside it, never under it: the arm goes down by
+# up to 120 mm. From there the hose runs back along the left side of the arm (vgr_lift), past the left
+# side of the tower (vgr_rotate) and down behind it to the cylinder pair on the base (VGR). Every point
+# that rides on the arm stays 190 mm or more above the plate, so it clears the plate at full stroke.
+VGR_VACUUM_FLEX = (
+    FlexPoint("VGR", over_nipple(VGR_VACUUM_CYLINDER)),
+    FlexPoint("VGR", lead_end(VGR_VACUUM_CYLINDER)),
+    FlexPoint("VGR", (110.0, 0.0, 125.0)),
+    # Outside the circle the back of the arm sweeps when it turns and goes down (radius about 140).
+    FlexPoint("VGR", (75.0, 12.0, 140.0)),
+    # In the gap between the two posts of the left tower column, 38 mm from the axis: a turn of the
+    # tower moves it little, so the hose winds round the axis instead of being dragged round the tower.
+    FlexPoint("vgr_rotate", (8.0, -155.0, 170.0)),
+    FlexPoint("vgr_lift", (-8.0, -165.0, 215.0)),
+    FlexPoint("vgr_extend", (-12.0, -235.0, 215.0)),
+    FlexPoint("vgr_extend", (-32.0, -298.0, 232.0)),
+    FlexPoint("vgr_extend", (-30.0, -308.0, 278.0)),
+    FlexPoint("vgr_extend", (8.0, -312.0, 312.0)),
+    FlexPoint("vgr_extend", lead_end(VGR_SUCTION)),
+    FlexPoint("vgr_extend", over_nipple(VGR_SUCTION)),
+)
+
+# Photos 1 and 2: out of the oven base, up behind the oven, a large loop above the gripper crane
+# (mpo_crane_travel) and straight down the slide to the cup (mpo_crane_lower). The loop points on the
+# crane stay in front of the camera station (y < 159), so the loop clears it at every crane position.
+MPO_VACUUM_FLEX = (
+    FlexPoint("MPO", over_nipple(MPO_VACUUM_CYLINDER)),
+    FlexPoint("MPO", lead_end(MPO_VACUUM_CYLINDER)),
+    FlexPoint("MPO", (5.0, 216.0, 103.0)),
+    FlexPoint("MPO", (-30.0, 242.0, 128.0)),
+    FlexPoint("MPO", (-22.0, 305.0, 160.0)),
+    FlexPoint("MPO", (40.0, 338.0, 190.0)),
+    FlexPoint("MPO", (150.0, 330.0, 225.0)),
+    FlexPoint("MPO", (205.0, 250.0, 280.0)),
+    FlexPoint("mpo_crane_travel", (214.0, 132.0, 334.0)),
+    FlexPoint("mpo_crane_travel", (196.0, 102.0, 330.0)),
+    FlexPoint("mpo_crane_lower", (172.0, 128.0, 310.0)),
+    FlexPoint("mpo_crane_lower", lead_end(MPO_SUCTION)),
+    FlexPoint("mpo_crane_lower", over_nipple(MPO_SUCTION)),
+)
+
+# Photo 1: the small loop from the feeder valve over to the pusher on the turntable. It comes down over
+# the axis of the turntable, so that half a turn winds it round the axis instead of pulling it across.
+MPO_FEEDER_FLEX = (
+    FlexPoint("MPO", over_nipple(MPO_FEEDER_VALVE_TOP)),
+    FlexPoint("MPO", lead_end(MPO_FEEDER_VALVE_TOP)),
+    FlexPoint("MPO", (328.0, 293.0, 155.0)),
+    FlexPoint("MPO", (312.0, 300.0, 205.0)),
+    FlexPoint("MPO", (292.0, 276.0, 228.0)),
+    FlexPoint("mpo_turntable", (268.0, 212.0, 238.0)),
+    FlexPoint("mpo_turntable", (244.0, 214.0, 230.0)),
+    FlexPoint("mpo_turntable", (246.0, 250.0, 198.0)),
+    FlexPoint("mpo_turntable", lead_end(MPO_FEEDER_PISTON)),
+    FlexPoint("mpo_turntable", over_nipple(MPO_FEEDER_PISTON)),
+)
+
+# hose node name: (group, control points)
+FLEX_HOSES: dict[str, tuple[str, tuple[FlexPoint, ...]]] = {
+    "hose_vgr_vacuum": ("HOSES_VGR", VGR_VACUUM_FLEX),
+    "hose_mpo_vacuum": ("HOSES_MPO", MPO_VACUUM_FLEX),
+    "hose_mpo_feeder_piston": ("HOSES_MPO", MPO_FEEDER_FLEX),
+}
+
 
 def path_of(route: Route) -> list[Point]:
     """Points of the hose centre line: over the start nipple, straight out, the via points, and back on the end nipple."""
-    start_tip, start_out = Vector(route.start.tip), Vector(route.start.out)
-    end_tip, end_out = Vector(route.end.tip), Vector(route.end.out)
-    return [
-        tuple(start_tip - OVER_NIPPLE * start_out),
-        tuple(start_tip + route.start.lead * start_out),
-        *route.via,
-        tuple(end_tip + route.end.lead * end_out),
-        tuple(end_tip - OVER_NIPPLE * end_out),
-    ]
+    return [over_nipple(route.start), lead_end(route.start), *route.via, lead_end(route.end), over_nipple(route.end)]
 
 
 def _resample(points: list[Vector], spacing: float) -> list[Vector]:
@@ -326,6 +359,71 @@ def centre_line(route: Route) -> list[Vector]:
     return line
 
 
+def centripetal_spline(points: list[Vector], step: float) -> list[Vector]:
+    """Points about step apart on the centripetal Catmull-Rom curve through points.
+
+    The same curve as three.js CatmullRomCurve3(points, false, "centripetal"), which a viewer uses to
+    redraw a moving hose: the end points are mirrored, and the knots are spaced by the square root
+    of the chord. Unlike the uniform curve it does not overshoot or loop where one span is much
+    longer than the next, which happens when a joint pulls two control points apart.
+    """
+    padded = [2 * points[0] - points[1], *points, 2 * points[-1] - points[-2]]
+    out = []
+    for span in range(len(points) - 1):
+        x0, x1, x2, x3 = padded[span : span + 4]
+        dt0, dt1, dt2 = ((b - a).length ** 0.5 for a, b in ((x0, x1), (x1, x2), (x2, x3)))
+        # three.js guards the knots the same way when two points coincide.
+        dt1 = 1.0 if dt1 < 1e-4 else dt1
+        dt0 = dt1 if dt0 < 1e-4 else dt0
+        dt2 = dt1 if dt2 < 1e-4 else dt2
+        t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1
+        t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1
+        c2 = -3 * x1 + 3 * x2 - 2 * t1 - t2
+        c3 = 2 * x1 - 2 * x2 + t1 + t2
+        pieces = max(1, math.ceil((x2 - x1).length / step))
+        out += [x1 + t1 * u + c2 * u * u + c3 * u * u * u for u in (piece / pieces for piece in range(pieces))]
+    out.append(points[-1])
+    return out
+
+
+# A joint node is made unturned at its origin, with the stations in the pose of the CAD (joints.apply).
+JOINT_ORIGINS = {joint.name: joint.origin for joint in joints.JOINTS if joint.moves}
+
+
+def flex_local(factory: bpy.types.Object, point: FlexPoint) -> Vector:
+    """The point in the frame of its node, mm. Fixed to that node, so the same in every pose."""
+    origin = JOINT_ORIGINS.get(point.node)
+    if origin is not None:
+        return Vector(point.at) - Vector(origin)
+    node = bpy.data.objects[point.node]
+    return (node.matrix_world.inverted() @ factory.matrix_world @ (Vector(point.at) * MM)) / MM
+
+
+def flex_now(factory: bpy.types.Object, node_name: str, local: Vector) -> Vector:
+    """Where a point fixed to a node is now, mm in the factory frame."""
+    node = bpy.data.objects[node_name]
+    return (factory.matrix_world.inverted() @ node.matrix_world @ (local * MM)) / MM
+
+
+def draw_flex(factory: bpy.types.Object, groups: dict[str, bpy.types.Object]) -> None:
+    joints_made = all(name in bpy.data.objects for name in JOINT_ORIGINS)
+    for name, (group, points) in FLEX_HOSES.items():
+        if not joints_made:
+            # A build without the stations has no joints: draw the hose as in the CAD.
+            drawn = [tuple(point) for point in centripetal_spline([Vector(point.at) for point in points], SPACING)]
+            kit.tube(name, groups[group], drawn, HOSE_RADIUS, "hose_blue", step=SPACING)
+            continue
+        locals_ = [flex_local(factory, point) for point in points]
+        now = [flex_now(factory, point.node, local) for point, local in zip(points, locals_)]
+        drawn = [tuple(point) for point in centripetal_spline(now, SPACING)]
+        hose = kit.tube(name, groups[group], drawn, HOSE_RADIUS, "hose_blue", step=SPACING)
+        hose["flex_radius_mm"] = HOSE_RADIUS
+        # ID properties take no mixed lists, so each point is a small record.
+        hose["flex_points"] = [
+            {"node": point.node, "mm": [round(value, 2) for value in local]} for point, local in zip(points, locals_)
+        ]
+
+
 def draw_tee(name: str, parent: bpy.types.Object, centre: Point, bar: Point) -> None:
     c, b = Vector(centre), Vector(bar)
     kit.cylinder(name + "_bar", parent, tuple(c - TEE_HALF * b), tuple(c + TEE_HALF * b), 2.2, "ft_blue", segments=12)
@@ -338,10 +436,12 @@ def build(factory: bpy.types.Object) -> None:
         factory,
         FROM_PHOTOS + "; hose ends on nipples measured in the 9 V CAD; hose 4 x 1 mm (data sheet); routes are examples, not a piping plan",
     )
+    groups = {}
     for station, routes in (("SLD", SLD_ROUTES), ("VGR", VGR_ROUTES), ("MPO", MPO_ROUTES)):
-        hoses = kit.group(f"HOSES_{station}", pneumatics, FROM_PHOTOS)
+        hoses = groups[f"HOSES_{station}"] = kit.group(f"HOSES_{station}", pneumatics, FROM_PHOTOS)
         for route in routes:
             kit.tube(f"hose_{route.name}", hoses, [tuple(point) for point in centre_line(route)], HOSE_RADIUS, "hose_blue", step=SPACING)
+    draw_flex(factory, groups)
     tees = kit.group("TEE_PIECES", pneumatics, "T-pieces the CAD lacks; shape of the fischertechnik blue T-piece, size estimated")
     draw_tee("tee_mpo_door", tees, *MPO_DOOR_TEE)
     draw_tee("tee_mpo_supply", tees, *MPO_SUPPLY_TEE)

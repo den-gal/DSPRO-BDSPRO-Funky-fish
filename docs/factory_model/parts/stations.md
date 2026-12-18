@@ -36,7 +36,7 @@ Material mapping (`CAD_MATERIALS` and `BY_PART` in `stations.py`), by CAD colour
 - `#666666`: small dark grey parts; on mini motors: black.
 - `#cccccc`, `#bfbfbf`, `#cad1ee`, `#a49e96`, `#00fefe`: steel (axles, rods, couplings).
 - `#fefefe`: white plastic; lens of a light barrier: lit white LED.
-- `#fdddc1`, and `#fefefe` on compressor circuits and the MPO turntable: barrels of the pneumatic cylinders, clear plastic with transmission. Piston rods (`#666666` on `*Piston`): black.
+- `#fdddc1`, and `#fefefe` on compressor circuits and the MPO turntable: barrels of the pneumatic cylinders (SLD ejectors, MPO pusher, the two VGR foot cylinders, oven door), clear plastic: transmission 0.95, IOR 1.1 so the thin tube does not smear the piston behind it. Piston rods (`#666666` on `*Piston`): black.
 - Materials that already carry a palette name (the camera station file) are kept; a copy `NAME.001` made by the importer is folded back onto `NAME`.
 - `#0099fe`, `#3266cc`: compressor blue. `#0000fe`, `#0000bf`: valve coils, `ft_blue`.
 - `#feed19`, `#fefe00`: yellow. `#329932`, `#00fe00`: green. `#e87006`, `#fe7e00`: orange cable.
@@ -81,11 +81,11 @@ The return spring of the pusher stays with `FeederPiston`, the rear guide caps o
 
 ## Open points
 
-- Pneumatic cylinders: the CAD has no piston inside the barrels, so the clear barrels look empty and dark; the red piston of the photos needs geometry.
+- Pistons inside the barrels are drawn by `parts/detail_mpo_sld.py` (`cylinder_pistons.md`).
+- Oven window: photos 01 and 04 show none (opaque red front panel, open bay below), so nothing is drawn.
 
 - Red under the studio lights: flat tops show pinkish highlights where the photos show a deeper red; `ft_red` (shared) could take a higher roughness (about 0.4).
 
 - Signs: our signs have a yellow frame around the white plate; the CAD plate is one piece.
 - Sign text: the CAD says "Vakuum Gripper Robot", ours "Vacuum Gripper Robot".
-- Oven window: the CAD door (`MPOOvenDoor`) and walls are solid black and red blocks with no window faces, so a smoked window needs geometry, not a material.
 - About 2.9 million triangles; hidden valve internals could be removed.

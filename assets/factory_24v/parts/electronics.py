@@ -13,8 +13,8 @@ import bpy
 from mathutils import Vector
 
 import kit
-from kit import FROM_DATA_SHEET, FROM_PHOTOS, TRAY_TOP, Point
-from parts.base import PLC_LOWER_TOP
+from kit import FROM_DATA_SHEET, FROM_PHOTOS, STATION_PLATE_TOP, TRAY_TOP, Point
+from parts import plc
 
 # --- Adapter boards -------------------------------------------------------
 # One "adapter board 24V" per station with PLC I/O (HBW, SSC, MPO, VGR, SLD):
@@ -43,17 +43,22 @@ MODEL_HEADER_PINS = {
 }
 # Centre, height of the surface below and turn about Z.
 ADAPTER_BOARDS = {
-    # Photo 2: two boards on the strip behind the warehouse, headers along X.
-    # The outer one serves the warehouse; the one nearer the MPO the camera station.
-    "adapter_board_HBW": ((-310.0, 328.0, TRAY_TOP), 0.0),
-    "adapter_board_SSC": ((-180.0, 328.0, TRAY_TOP), 0.0),
-    # Photos 1 and 4: between the gripper robot and the MPO, behind the aisle strut.
-    "adapter_board_VGR": ((5.0, 80.0, TRAY_TOP), 0.0),
-    # Photos 1, 3, 5: the large board between gripper robot and sorting line; its
-    # PLC header runs front to back near its left edge.
-    "adapter_board_SLD": ((250.0, -15.0, TRAY_TOP), 90.0),
-    # Photos 1 and 5: behind the saw tower of the MPO, towards the back edge.
-    "adapter_board_MPO": ((158.0, 309.0, TRAY_TOP), 90.0),
+    # Positions from photo measurements (photogrammetry tools, see electronics.md).
+    # HBW: photo 2, -X end at x -245 (+-4), black header strip along y 300 from x -211
+    # to -129; hidden in photo 1 by the router standing over its front edge.
+    "adapter_board_HBW": ((-181.0, 270.0, TRAY_TOP), 0.0),
+    # SSC: photo 2, -X edge at x -90 (y 280..354), header strip along y 340 from
+    # x -71 to +42; its corner is seen in photo 1 at (-86, 329). Nearest to the camera station.
+    "adapter_board_SSC": ((-26.0, 311.0, TRAY_TOP), 0.0),
+    # VGR: photo 1, visible part x -38..16, y -16..38, its back strip with ST1
+    # (photos 1, 4); the rest is hidden under the gripper robot. ST1 to the back.
+    "adapter_board_VGR": ((25.0, 12.0, TRAY_TOP), 180.0),
+    # SLD: photos 1 and 3 (orthophotos at Z 85), x 190..280, y -100..32; ST1 near
+    # its -X edge, rainbow cables leave to +X.
+    "adapter_board_SLD": ((235.0, -34.0, TRAY_TOP), -90.0),
+    # MPO: photo 1, visible strip x 204..234, y 252..326 at the back of the MPO;
+    # the rest hidden. Placed with its +X edge on that strip, long side along Y.
+    "adapter_board_MPO": ((190.0, 290.0, TRAY_TOP), 90.0),
 }
 BOARD_SIZES = {name: BOARD_SIZE for name in ADAPTER_BOARDS}
 
@@ -87,15 +92,25 @@ TXT_SCREEN = (36.0, 48.5)
 TXT_ROW_PITCH = 7.4
 
 # --- Others -------------------------------------------------------------------
-# TP-Link TL-WR902AC, 74 x 67 x 22 mm, standing on edge where the 9 V CAD had its router
-# (x[-208,-151] y[185,203], photos 1, 2, 4). It stands on the CAD's router holder
-# (HBWRouteurStructure, top Z = 88), which is still in the model; photo 4 shows a black holder under it.
-ROUTER_HOLDER_TOP = 88.0
-ROUTER_AT = (-179.5, 194.0, ROUTER_HOLDER_TOP)
+# TP-Link TL-WR902AC, 74 x 67 x 22 mm, standing on edge behind the rack. Photo
+# measurement (from_photos.md): front face with the LEDs at y = 209, right side
+# at x = -164 (the left side is hidden by the rack), top at Z = 176 +- 8. So it
+# stands raised: on two black fischertechnik blocks on the HBW plate, over the
+# front edge of the HBW adapter board (photo 4 shows a black holder under it).
 ROUTER_SIZE = (67.0, 22.0, 74.0)
-# Raspberry Pi 4B (board 85 x 56) in a black case, ports to -X (photo 2), on the lower PLC plate behind the PLC.
-GATEWAY_AT = (-458.0, 326.0, PLC_LOWER_TOP)
-GATEWAY_SIZE = (94.0, 64.0, 30.0)
+ROUTER_AT = (-164.0 - ROUTER_SIZE[0] / 2, 209.0 + ROUTER_SIZE[1] / 2, 176.0 - ROUTER_SIZE[2])
+# Raspberry Pi 4B (board 85 x 56) in a black case, ports to -X (photo 2).
+# Photo measurement: centre (-355, 315), about 85 x 62 mm, top at Z = 115 +- 10.
+# It stands on the HBW plate; 40 mm case height brings the top to Z 111 (estimate).
+GATEWAY_FEET = 0.0
+GATEWAY_SIZE = (85.0, 62.0, 40.0)
+GATEWAY_AT = (-355.0, 315.0, STATION_PLATE_TOP)
+# Where a patch cable leaves the RJ45 plug of each device, factory frame, mm.
+# plc.py ends its Pi cable here; the router cable is drawn here from plc.ROUTER_HANDOVER.
+LAN_PORTS = {
+    "gateway": (GATEWAY_AT[0] - GATEWAY_SIZE[0] / 2 - 14.0, GATEWAY_AT[1] - 18.0, GATEWAY_AT[2] + GATEWAY_FEET + 9.0),
+    "router": (ROUTER_AT[0] - ROUTER_SIZE[0] / 2 - 15.0, ROUTER_AT[1], ROUTER_AT[2] + 12.0),
+}
 
 
 def boxes(name: str, parent: bpy.types.Object, corners: Sequence[tuple[Point, Point]], colour: str) -> bpy.types.Object:
@@ -328,43 +343,67 @@ def build_adapter_boards(factory: bpy.types.Object) -> None:
 
 
 def build_router(factory: bpy.types.Object) -> None:
-    router = kit.group("ROUTER", factory, FROM_DATA_SHEET + "; TP-Link TL-WR902AC, 74 x 67 x 22 mm", ROUTER_AT)
+    router = kit.group("ROUTER", factory, FROM_DATA_SHEET + "; TP-Link TL-WR902AC, 74 x 67 x 22 mm; position measured in photos 1, 2, 4", ROUTER_AT)
     width, depth, height = ROUTER_SIZE
     kit.box("housing", router, (-width / 2, -depth / 2, 0.0), (width / 2, depth / 2, height), "router_white", bevel=5.0)
     # LED column near the right edge of the face to the front (photos 3, 4).
     boxes("leds", router, [((width / 2 - 9.0, -depth / 2 - 0.4, z), (width / 2 - 7.4, -depth / 2 + 0.5, z + 2.2)) for z in (46.0, 40.0, 34.0)], "led_green")
-    # LAN port on the side to the PLC, low, with a white patch cable (photo 2).
+    # Holder: two black 15 mm blocks from the HBW plate up to the router (estimate).
+    lift = ROUTER_AT[2] - STATION_PLATE_TOP
+    boxes("holder", router, [((x - 7.5, -depth / 2, -lift), (x + 7.5, depth / 2, 0.0)) for x in (-width / 2 + 9.0, width / 2 - 9.0)], "ft_black")
+    # Side to the PLC: micro-USB power from the Pi above, RJ45 below (photo 2).
     kit.box("lan_port", router, (-width / 2 - 0.4, -6.0, 6.0), (-width / 2 + 0.5, 6.0, 18.0), "rubber")
     kit.box("lan_plug", router, (-width / 2 - 16.0, -5.5, 7.0), (-width / 2 + 0.2, 5.5, 17.0), "wire_white", bevel=1.0)
+    kit.box("usb_plug", router, (-width / 2 - 12.0, -4.0, 26.0), (-width / 2 + 0.2, 4.0, 32.0), "wire_grey", bevel=0.8)
+    # LAN cable from the hand-over point of the PLC patch cable (plc.py) to the plug.
     origin = Vector(ROUTER_AT)
-    path = [(-width / 2 - 15.0, 0.0, 12.0)] + [tuple(Vector(point) - origin) for point in ((-240.0, 196.0, 80.0), (-265.0, 230.0, 74.0), (-285.0, 280.0, 75.0), (-340.0, 290.0, 76.0), (-460.0, 292.0, 78.0), (-500.0, 290.0, 90.0))]
-    kit.tube("lan_cable", router, path, 2.6, "wire_white")
+    start = Vector(plc.ROUTER_HANDOVER)
+    port = Vector(LAN_PORTS["router"])
+    route = [
+        start,
+        (start.x + 25.0, start.y + 2.0, STATION_PLATE_TOP + 4.0),
+        (-330.0, start.y + 2.0, STATION_PLATE_TOP + 4.0),
+        (port.x - 25.0, port.y + 15.0, STATION_PLATE_TOP + 8.0),
+        (port.x - 8.0, port.y, port.z - 12.0),
+        port + Vector((1.0, 0.0, 0.0)),
+    ]
+    kit.tube("lan_cable", router, [tuple(Vector(point) - origin) for point in route], 2.6, "wire_white")
 
 
 def build_gateway(factory: bpy.types.Object) -> None:
-    gateway = kit.group("IOT_GATEWAY", factory, FROM_PHOTOS + "; a Raspberry Pi 4B (board 85 x 56 mm) in a black case", GATEWAY_AT)
-    length, depth, height = GATEWAY_SIZE
+    gateway = kit.group("IOT_GATEWAY", factory, FROM_PHOTOS + "; a Raspberry Pi 4B (board 85 x 56 mm) in a black case; position measured in photos 1, 2", GATEWAY_AT)
+    length, depth, _ = GATEWAY_SIZE
     half_l, half_d = length / 2, depth / 2
-    kit.box("case", gateway, (-half_l, -half_d, 0.0), (half_l, half_d, height), "black_plate", bevel=2.5)
+    floor, height = GATEWAY_FEET, GATEWAY_SIZE[2]
+    kit.box("case", gateway, (-half_l, -half_d, floor), (half_l, half_d, height), "black_plate", bevel=2.5)
     # Vents: a hex field on the lid and a row above the ports (photo 2).
     vents = [(-half_l + 10.0 + 6.0 * column + 3.0 * (row % 2), -half_d + 12.0 + 5.2 * row, height) for row in range(8) for column in range(4)]
-    vents += [(-half_l + 0.0, -16.0 + 5.0 * index, height - 5.0) for index in range(7)]
-    discs("vents", gateway, vents[:-7], 1.5, 0.1, "rubber", segments=6)
-    for index, (x, y, z) in enumerate(vents[-7:]):
-        kit.cylinder(f"vent_front_{index}", gateway, (x - 0.3, y, z), (x + 0.2, y, z), 1.4, "rubber", segments=6)
+    discs("vents", gateway, vents, 1.5, 0.1, "rubber", segments=6)
+    for index in range(7):
+        y, z = -16.0 + 5.0 * index, height - 5.0
+        kit.cylinder(f"vent_front_{index}", gateway, (-half_l - 0.3, y, z), (-half_l + 0.2, y, z), 1.4, "rubber", segments=6)
     # Port end of the Pi 4B: USB 2 (black) and USB 3 (blue) stacks, Gigabit Ethernet.
     x_face = -half_l - 0.3
     for name, y, colour in (("usb2", 18.0, "chip"), ("usb3", 0.0, "ft_blue")):
-        kit.box(f"{name}_port", gateway, (x_face, y - 7.0, 4.0), (x_face + 0.6, y + 7.0, 20.0), "steel")
-        kit.box(f"{name}_tongues", gateway, (x_face - 0.1, y - 5.0, 6.0), (x_face + 0.7, y + 5.0, 18.0), colour)
-    kit.box("ethernet_port", gateway, (x_face, -26.0, 4.0), (x_face + 0.6, -10.0, 18.0), "steel")
-    kit.box("ethernet_led", gateway, (x_face - 0.2, -12.5, 15.0), (x_face + 0.6, -10.5, 16.5), "led_yellow")
-    # Plugged cables: grey into USB 2, white into Ethernet, running to the PLC CPU (photo 2).
+        kit.box(f"{name}_port", gateway, (x_face, y - 7.0, floor + 4.0), (x_face + 0.6, y + 7.0, floor + 20.0), "steel")
+        kit.box(f"{name}_tongues", gateway, (x_face - 0.1, y - 5.0, floor + 6.0), (x_face + 0.7, y + 5.0, floor + 18.0), colour)
+    kit.box("ethernet_port", gateway, (x_face, -26.0, floor + 4.0), (x_face + 0.6, -10.0, floor + 18.0), "steel")
+    kit.box("ethernet_led", gateway, (x_face - 0.2, -12.5, floor + 15.0), (x_face + 0.6, -10.5, floor + 16.5), "led_yellow")
+    # RJ45 plug; plc.py draws its cable from LAN_PORTS["gateway"].
+    kit.box("lan_plug", gateway, (x_face - 14.0, -24.0, floor + 5.0), (x_face, -12.0, floor + 13.0), "wire_white", bevel=1.0)
+    # Grey USB cable from USB 2 to the router, which the Pi powers (commissioning p3).
+    kit.box("usb_plug", gateway, (x_face - 14.0, 12.0, floor + 5.0), (x_face, 24.0, floor + 13.0), "wire_grey", bevel=1.0)
     origin = Vector(GATEWAY_AT)
-    for name, y, colour, radius in (("usb", 18.0, "wire_grey", 2.0), ("lan", -18.0, "wire_white", 2.6)):
-        kit.box(f"{name}_plug", gateway, (x_face - 14.0, y - 6.0, 5.0), (x_face, y + 6.0, 13.0), colour, bevel=1.0)
-        path = [(x_face - 13.0, y, 9.0)] + [tuple(Vector(point) - origin) for point in ((-525.0, 326.0 + y * 0.4, 72.0), (-540.0, 310.0 + y * 0.3, 80.0), (-535.0, 296.0, 86.0))]
-        kit.tube(f"{name}_cable", gateway, path, radius, colour)
+    router_x = ROUTER_AT[0] - ROUTER_SIZE[0] / 2 - 11.0
+    route = [
+        (GATEWAY_AT[0] - half_l - 26.0, GATEWAY_AT[1] + 14.0, STATION_PLATE_TOP + 6.0),
+        (GATEWAY_AT[0] - half_l - 20.0, GATEWAY_AT[1] - 50.0, STATION_PLATE_TOP + 3.0),
+        (-300.0, ROUTER_AT[1] + 10.0, STATION_PLATE_TOP + 3.0),
+        (router_x - 25.0, ROUTER_AT[1], ROUTER_AT[2] + 10.0),
+        (router_x, ROUTER_AT[1], ROUTER_AT[2] + 29.0),
+    ]
+    path = [(x_face - 13.0, 18.0, floor + 9.0)] + [tuple(Vector(point) - origin) for point in route]
+    kit.tube("usb_cable", gateway, path, 2.0, "wire_grey")
 
 
 def build(factory: bpy.types.Object) -> None:
