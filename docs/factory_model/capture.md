@@ -11,6 +11,10 @@ those estimates. This page says what to record on the next visit.
 - Even light, no flash. Close the blinds if the sun makes hard shadows.
 - Put a steel ruler or a tape measure flat on the board, in view. It gives the
   scale a second time, next to the board itself (1140 x 740 mm).
+- Lay out the AprilTags of [apriltags_36h11.pdf](apriltags_36h11.pdf), printed at 100 %:
+  pages 1 to 5 whole and taped to the table around the board, the small tags of page 6 on
+  card, held with reusable putty on the board and the station plates, at least three where
+  the pan-tilt camera sees them. Note which ID is where. Nothing moves after the first photo.
 - Take the poster with faces out of view if that is easy. The photos stay out
   of the repository in any case.
 
