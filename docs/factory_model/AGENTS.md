@@ -34,9 +34,14 @@ before you change the model.
 2. Draw with the helpers of `kit.py` (box, cylinder, prism, tube, ribbon,
    text). Colours are names of `kit.PALETTE`; add a colour there, do not
    make a material in the module.
-3. A part script does not touch the objects of the CAD. It uses
+3. A part script does not read the objects of the CAD. It uses
    coordinates, with a comment that names the CAD node they were measured
-   on. Only `stations.py` and `joints.py` touch the CAD.
+   on. Only `stations.py` and `joints.py` change the CAD.
+   One exception: a part that takes the place of CAD geometry (`signs.py`,
+   `valves.py`) removes that geometry in one function named
+   `remove_cad_...()`, does nothing when the CAD is not loaded, and says
+   so on its page. A part that must move with an axis hangs its objects
+   on the joint node of `joints.py`.
 4. Say where each number comes from: data sheet (file, page), photo
    (number), or estimate. Put it in a comment and in the page of the part.
 5. Look at the result. Render the part alone, then in the factory, from a

@@ -19,6 +19,7 @@ docs/factory_model/
   parts/NAME.md                one page per part: sources, dimensions, open points
   joints.md                    the moving axes
   sources.md                   what the model is built from; no public 24 V model exists
+  capture.md                   what to photograph and measure at the factory on the next visit
   AGENTS.md                    the rules for work on the model, for coding agents
 ```
 
