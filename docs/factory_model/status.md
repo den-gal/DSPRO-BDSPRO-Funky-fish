@@ -25,9 +25,14 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 
 - **Cables**: a third pass was running (boards moved, wires that fly through the air). Check
   `parts/cables.py` builds and look at the photo-5 view before trusting it.
-- **Viewer and animation player** (`factory_io/camera/factory.html`, `joint_player.js`,
-  `station_pose.js`, `viewer.py`, [animation.md](animation.md), `assets/factory_24v/timelines/`):
-  not committed, because `viewer.py` and `viewer.html` also hold edits of the owner.
+- **Viewer and animation player**: the new files are committed (`factory_io/camera/factory.html`,
+  `joint_player.js`, `station_pose.js`, `assets/factory_24v/timelines/`, `tests/test_timelines.py`,
+  [animation.md](animation.md)). The routes they need are in `viewer.py`, which is NOT
+  committed together with `viewer.html`, `tests/test_camera_viewer.py` and
+  `factory_io/README.md`, because these also hold edits of the owner. With the working tree
+  the tests pass (178 passed, 5 skipped) and `/factory?timeline=demo` plays an 84 s order.
+  Open: `vgr_lift` is 41 to 55 mm too low against the surfaces, pucks jump after the
+  ejectors (no chute slope), belt links do not move, frame rate on a real GPU is unchecked.
 - **Camera station extras** (`assets/camera_station/extras.py`, `from_cad.py`): same reason.
 - **Studio second pass**: bevels on the CAD edges and a phone look, render only.
 - **Exported model files**: `factory_models/factory_24v/` is older than the code. Run the

@@ -1,0 +1,131 @@
+// The pose of the camera station, shared by the page of the station alone
+// (viewer.html) and the page of the whole factory (factory.html): the joint
+// contract of the model, the stream of poses, the address that fixes a pose,
+// and the stream of frames. The scene, the lights and the layout stay with each page.
+import * as THREE from 'three';
+
+// The position feed jumps from one pose to the next and never shows the way
+// between. The model turns at this speed so that a jump reads as a movement;
+// the numbers always show what was reported.
+export const DISPLAY_SPEED_DEG_PER_S = 90;
+// The position comes about every 2 s, frames several times a second. Well past that, what is shown is old.
+export const STALE_AFTER_MS = 8000;
+
+// The contract of the model (docs/camera/model.md): pan p turns the node
+// "pan" by -p about +Y, tilt t turns the node "tilt" by +t about +X.
+const PAN_AXIS = new THREE.Vector3(0, -1, 0);
+const TILT_AXIS = new THREE.Vector3(1, 0, 0);
+
+// The two joints below root, with the rotation they have at pan 0 and tilt 0; null if root has no camera station.
+export function findJoints(root) {
+  const pan = root.getObjectByName('pan');
+  const tilt = root.getObjectByName('tilt');
+  if (!pan || !tilt) return null;
+  return {
+    pan: { node: pan, rest: pan.quaternion.clone() },
+    tilt: { node: tilt, rest: tilt.quaternion.clone() },
+  };
+}
+
+const turn = new THREE.Quaternion();
+
+export function applyPose(joints, pose) {
+  if (!joints) return;
+  joints.pan.node.quaternion.copy(joints.pan.rest).multiply(turn.setFromAxisAngle(PAN_AXIS, THREE.MathUtils.degToRad(pose.pan)));
+  joints.tilt.node.quaternion.copy(joints.tilt.rest).multiply(turn.setFromAxisAngle(TILT_AXIS, THREE.MathUtils.degToRad(pose.tilt)));
+}
+
+function approach(current, goal, maxStep) {
+  const delta = goal - current;
+  return Math.abs(delta) <= maxStep ? goal : current + Math.sign(delta) * maxStep;
+}
+
+// Follows /events. onPose gets every reported pose for the numbers on the
+// page; step(seconds) moves the shown pose towards it and says whether it moved.
+// ?pan=30&tilt=-20 starts at a fixed pose without a feed, for a look at the model alone.
+export function followPose(onPose) {
+  const follower = {
+    target: { pan: 0, tilt: 0 },
+    shown: { pan: 0, tilt: 0 },
+    // What the pose comes from; the mock camera can feed the page without the broker.
+    source: 'i/ptu/pos',
+    lastEventAt: null,
+    fixedFromAddress: false,
+    step(seconds) {
+      const maxStep = DISPLAY_SPEED_DEG_PER_S * seconds;
+      const before = follower.shown.pan + ',' + follower.shown.tilt;
+      follower.shown.pan = approach(follower.shown.pan, follower.target.pan, maxStep);
+      follower.shown.tilt = approach(follower.shown.tilt, follower.target.tilt, maxStep);
+      return follower.shown.pan + ',' + follower.shown.tilt !== before;
+    },
+    // What the page says about the feed; null until the first event or a fixed pose.
+    state() {
+      if (follower.lastEventAt === null) return follower.fixedFromAddress ? { text: 'Fixed pose from the address', stale: false } : null;
+      const age = performance.now() - follower.lastEventAt;
+      return age > STALE_AFTER_MS
+        ? { text: 'No position for ' + Math.round(age / 1000) + ' s', stale: true }
+        : { text: 'Following ' + follower.source, stale: false };
+    },
+  };
+
+  function take(pose) {
+    if (pose.source) follower.source = pose.source;
+    follower.target.pan = pose.pan_deg;
+    follower.target.tilt = pose.tilt_deg;
+    onPose(pose);
+  }
+
+  const query = new URLSearchParams(location.search);
+  if (query.has('pan') || query.has('tilt')) {
+    take({ pan_deg: Number(query.get('pan') ?? 0), tilt_deg: Number(query.get('tilt') ?? 0) });
+    Object.assign(follower.shown, follower.target);
+    follower.fixedFromAddress = true;
+  }
+
+  new EventSource('/events').onmessage = (message) => {
+    const first = follower.lastEventAt === null;
+    take(JSON.parse(message.data));
+    follower.lastEventAt = performance.now();
+    // Nothing moved to get here; start at the reported pose.
+    if (first) Object.assign(follower.shown, follower.target);
+  };
+  return follower;
+}
+
+// Follows /frames into the <img> image; state() says how old the latest frame is.
+export function followFrames(image) {
+  let lastFrameAt = null;
+  let lastFrameTs = null;
+  new EventSource('/frames').onmessage = (message) => {
+    const frame = JSON.parse(message.data);
+    image.src = frame.image;
+    lastFrameAt = performance.now();
+    lastFrameTs = frame.ts ? String(frame.ts).slice(11, 23) : null;
+  };
+  return {
+    state() {
+      if (lastFrameAt === null) return null;
+      const age = performance.now() - lastFrameAt;
+      return age > STALE_AFTER_MS
+        ? { text: 'No frame for ' + Math.round(age / 1000) + ' s', stale: true }
+        : { text: 'i/cam' + (lastFrameTs ? ' at ' + lastFrameTs : ''), stale: false };
+    },
+  };
+}
+
+// The numbers of one reported pose, for the elements with these ids that a page has.
+export function showPoseNumbers(pose) {
+  const show = (id, text) => { const element = document.getElementById(id); if (element) element.textContent = text; };
+  show('pan', pose.pan_deg.toFixed(1) + ' deg');
+  show('tilt', pose.tilt_deg.toFixed(1) + ' deg');
+  show('raw-pan', pose.pan === undefined ? '-' : pose.pan.toFixed(4));
+  show('raw-tilt', pose.tilt === undefined ? '-' : pose.tilt.toFixed(4));
+  show('ts', pose.ts ? String(pose.ts).slice(11, 23) : '-');
+}
+
+// Writes a state() result into element; leaves it alone while there is nothing to say.
+export function showState(element, state) {
+  if (!state) return;
+  element.classList.toggle('stale', state.stale);
+  element.textContent = state.text;
+}
