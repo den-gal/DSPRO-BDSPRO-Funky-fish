@@ -133,3 +133,32 @@ Main error sources:
 - Photo 2's scale, which affects the PLC y positions.
 - Photo 3's error at the back.
 - Pick error of 3 px, which is 2-5 mm in most places.
+
+## From the top-down video (started, not finished)
+
+Work dir: /dev/shm/factory_24v_work/video/. Scripts there: vcrop.py (crop a frame with a pixel grid), rect.py (focal length and true aspect of a rectangle from its 4 image corners), vcam.py (frame cameras).
+
+Orientation in the frames: image up = +X, image right = -Y. The PLC is at the bottom (-X) and the logo at the bottom right (-X, -Y).
+
+Board size (item 2), settled in favour of the data sheet:
+- In frame 43, the sharpest frame (Laplacian variance 1551), I picked the 4 outer corners of the case by hand: TL (68, 226), TR (513, 139), BR (536, 910) and BL (90, 843). Each pick is good to about 2 px.
+- From the vanishing points of the case edges (principal point assumed at the centre): f = 596 px, tilt 16.6 deg, true long/short ratio 1.485.
+- The data sheet gives 1190/790 = 1.506. My earlier photo measurement (1257 x 797) gives 1.58, which this rules out.
+- With 2 px corner picks, the ratio is about +-0.02. So the data sheet (tray 1140 x 740, case 1190 x 790) is right.
+- My earlier left-edge numbers from photo 1 (board x -710, frame -745) are about 35 mm too far left. This is distortion at the edge of the ultra-wide photo 1. The model's TRAY_X (-675, 465) stands.
+- The same edge error applies, in part, to the photo 1 orthophoto readings near the left edge (front-left plate x -675, logo). Treat them as +-15 mm until they are re-measured from the video.
+
+Frame cameras (vcam.py):
+- Frame 43 is posed by PnP on the 4 case corners.
+- The other frames are registered to frame 43 by an ORB homography, with 1200-2000 inliers on frames 49, 55, 135, 157 and 239.
+- BUG: the PnP took the mirror solution (the eye comes out at Z = -930), so the poses are not yet usable. Fix: take the other IPPE solution, or flip the sign so the camera sits above the board. The camera is about 1 m above the board, near X +200, Y -125.
+
+Not done (items 1 and 3-7):
+- the orthophotos (Z = 63, 85 and the PLC front height);
+- the X/Y of the adapter boards, Pi, router, TXT, PLC row, carrier outer edge, handle, plates and seam, screws, compressors, valves, stickers and the white disc;
+- the station offsets and the MPO board against the saw tower;
+- the cable routes (measurements/cable_routes_from_video.md was not written);
+- the motion log (measurements/motion_from_video.md was not written);
+- the top-down render check.
+
+The 5-view photo render was stopped, and the 50 % blends with the photos were never made.

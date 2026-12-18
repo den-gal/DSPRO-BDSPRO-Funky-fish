@@ -47,9 +47,12 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 1. **Restructure** (approved): one umbrella `factory_model/` with `vendor/`, `factory_24v/`
    (scripts, `parts/`, `out/` for generated GLBs) and `camera_station/`. LFS rules by `out/`
    and `vendor/`. Rename `detail_mpo_sld.py` to `cylinder_pistons.py`.
-2. **Finish the video measurements**: board size (1140 x 740 against the measured
-   1195 x 757), the adapter boards hidden in the photos, the MPO board against the saw tower,
-   the cable routes from above, a motion log as a reference timeline.
+2. **Finish the video measurements**. Settled: the board size is the data sheet's 1140 x 740
+   (the video gives a side ratio of 1.485 +-0.02 for the case; the 1195 x 757 from photo 1
+   was lens distortion, so readings near the left edge of photo 1 are about 35 mm off).
+   Not done: frame cameras (the pose solver took the mirror solution; take the other IPPE
+   solution), orthophotos, the adapter boards hidden in the photos, the MPO board against
+   the saw tower, the cable routes from above, a motion log as a reference timeline.
 3. **Cables**: more and shorter wires that hug the frames; seven components have no wires.
 4. **FBX as station source**: `factory_models/modular_gui/Gesamtmodell_5_18_09.fbx` has named
    parts and axis groups and 36 % fewer triangles. Try it behind a flag, switch only if
