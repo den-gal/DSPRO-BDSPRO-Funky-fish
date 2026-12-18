@@ -13,7 +13,7 @@ Everything that talks MQTT to the factory, or stands in for it.
 | `sim/replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
 | `sim/mock_camera.py` | A virtual pan-tilt camera on the mock broker: `o/ptu` moves it, `i/ptu/pos` reports it. With `--frames datasets/camera/poses/poses.jsonl` it also publishes on `i/cam` the recorded frame nearest to its pose; with `--room-view` a drawn room instead. With `--viewer` it serves the 3D model itself, turned from its own state, so the model also shows the camera on its way |
 | `sim/room_view.py` | The picture behind `mock_camera --room-view`: an empty room with a marker where each station is seen, drawn for the pose the camera points at, also in the middle of a move. A stand-in until a real view or a factory model replaces it |
-| `camera/viewer.py` | A local page with the 3D model of the camera station, turned to the position on `i/ptu/pos`, and the latest frame of `i/cam` beside it. Read-only |
+| `camera/viewer.py` | A local page with the 3D model of the camera station, turned to the position on `i/ptu/pos`, and the latest frame of `i/cam` beside it. At `/factory` the same for the whole factory, from the parts in `assets/factory_24v/assembly.json`, with the view of the station's camera beside its picture; `?timeline=demo` plays a timeline of `assets/factory_24v/timelines/` (`docs/factory_model/animation.md`). Serves the web-weight parts of `parts_web/` where they exist, gzipped. Read-only |
 
 One rule: `experiments/` at the repo root may import from here, never the
 other way round.
@@ -35,7 +35,7 @@ camera that answers commands, and a viewer. All of it runs on
 uv run python -m factory_io.sim.mock_broker        # 1: the broker
 uv run python -m factory_io.sim.replay datasets/given/TwoOrdersComplete --speed 10 --exclude factory_ptu_pos   # 2: the factory's messages
 uv run python -m factory_io.sim.mock_camera # 3: o/ptu moves a virtual camera, i/ptu/pos reports it (--instant: without delay)
-uv run python -m factory_io.camera.viewer   # 4: http://localhost:8137 shows the camera move and its picture (reads FACTORY_BROKER_URI)
+uv run python -m factory_io.camera.viewer   # 4: http://localhost:8137 shows the camera move and its picture (reads FACTORY_BROKER_URI); /factory the whole factory
 mqttui -b mqtt://localhost:1883             # 4: watch the topics
 ```
 

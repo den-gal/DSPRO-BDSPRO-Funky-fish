@@ -1,0 +1,363 @@
+{
+  "name": "factory_24v",
+  "note": "Parts of the model. file is relative to factory_models/factory_24v/. translation (metres) and rotation (quaternion x, y, z, w) are in glTF axes (Y up) and move the part on top of what its file says. locked: the file was changed by hand, build.py does not write it again.",
+  "parts": [
+    {
+      "name": "ADAPTER_BOARDS",
+      "file": "parts/adapter_boards.glb",
+      "drawn_by": "parts/electronics",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "BASE",
+      "file": "parts/base.glb",
+      "drawn_by": "parts/base",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "CABLES",
+      "file": "parts/cables.glb",
+      "drawn_by": "parts/cables",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "DPS",
+      "file": "parts/dps.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "DPS_DETAIL",
+      "file": "parts/dps_detail.glb",
+      "drawn_by": "parts/detail_dps",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "ENV",
+      "file": "parts/env.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "HBW",
+      "file": "parts/hbw.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "HBW_DETAIL",
+      "file": "parts/hbw_detail.glb",
+      "drawn_by": "parts/detail_hbw",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "IOT_GATEWAY",
+      "file": "parts/iot_gateway.glb",
+      "drawn_by": "parts/electronics",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "MPO",
+      "file": "parts/mpo.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "PLATE_LINKS",
+      "file": "parts/plate_links.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "PLC",
+      "file": "parts/plc.glb",
+      "drawn_by": "parts/plc",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "PNEUMATICS",
+      "file": "parts/pneumatics.glb",
+      "drawn_by": "parts/pneumatics",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "ROUTER",
+      "file": "parts/router.glb",
+      "drawn_by": "parts/electronics",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "SIGNS",
+      "file": "parts/signs.glb",
+      "drawn_by": "parts/signs",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "SLD",
+      "file": "parts/sld.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "SSC",
+      "file": "parts/ssc.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "TXT",
+      "file": "parts/txt.glb",
+      "drawn_by": "parts/electronics",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "VALVES_24V",
+      "file": "parts/valves_24v.glb",
+      "drawn_by": "parts/valves",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "VGR",
+      "file": "parts/vgr.glb",
+      "drawn_by": "stations",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    },
+    {
+      "name": "WORKPIECES",
+      "file": "parts/workpieces.glb",
+      "drawn_by": "parts/workpieces",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "locked": false
+    }
+  ]
+}

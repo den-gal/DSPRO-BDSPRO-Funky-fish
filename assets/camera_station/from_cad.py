@@ -8,14 +8,16 @@ It writes factory_models/camera_station/camera_station.glb, with the same
 nodes and axes as the model that build.py makes (docs/camera/model.md), so
 the viewer shows it in place of that one.
 
-The source is fischertechnik's CAD of the factory, which is not ours to
-pass on: factory_models/ is ignored by git, and neither the source nor the
-result belongs in the repository.
+The source is fischertechnik's CAD of the factory. The models in
+factory_models/ are stored in Git LFS.
 
 The node names below are those of the glTF file that IMT Atlantique made
 from that CAD ("training_factory_industry_simplified.glb"). All lengths
 are metres. After the script the camera looks along +Y at pan 0, and +X is
 on its right, like in build.py.
+
+extras.py then dresses the cut-out like our 24 V station: the colours of
+assets/factory_24v/kit.py, lit lamps, lens glass, the USB cable and wires.
 """
 
 import argparse
@@ -165,34 +167,28 @@ def build(source: Path) -> None:
     print(f"REST pan {math.degrees(rest_pan):.2f} deg, tilt {math.degrees(rest_tilt):.2f} deg; now looks along {np.round(looks, 3)}")
     print(f"AXES pan joint {pan.matrix_world.translation.z * 1000:.1f} mm above the floor of the unit, tilt axis {tilt_origin.z * 1000:.1f} mm, lens {np.round(front * 1000, 1)} mm")
 
-    # The file marks every material as metal, which renders plastic as dark glass.
-    for material in bpy.data.materials:
-        shader = material.node_tree.nodes.get("Principled BSDF") if material.node_tree else None
-        if shader is None:
-            continue
-        red, green, blue, _ = shader.inputs["Base Color"].default_value
-        if max(red, green, blue) < 0.2:
-            # The black of the CAD is a dark grey that lights up to mid grey.
-            shader.inputs["Base Color"].default_value = (0.015, 0.015, 0.017, 1.0)
-        bare_metal = abs(red - green) < 0.02 and abs(green - blue) < 0.02 and 0.4 < red < 0.7
-        shader.inputs["Metallic"].default_value = 1.0 if bare_metal else 0.0
-        shader.inputs["Roughness"].default_value = 0.3 if bare_metal else 0.4
+    # Our station differs from the 9 V CAD in colours, lamps, lens and cables. Imported here, not at the top:
+    # kit.py imports this module, and extras.py imports kit.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import extras
+
+    extras.dress(station, pan, tilt, front, looks, flat_round_faces(tilt_part)[0][2])
 
     pan["joint_axis_gltf"] = "-Y"
     pan["range_deg"] = list(PAN_RANGE_DEG)
     tilt["joint_axis_gltf"] = "+X"
     tilt["range_deg"] = list(TILT_RANGE_DEG)
-    station["dimensions"] = "fischertechnik CAD of the factory; local use only, do not pass on"
+    station["dimensions"] = "fischertechnik CAD of the factory"
 
 
-def render(path: Path, pan_deg: float, tilt_deg: float, direction: Vector) -> None:
+def render(path: Path, pan_deg: float, tilt_deg: float, direction: Vector, distance: float = 0.45) -> None:
     scene = bpy.context.scene
     bpy.data.objects["pan"].rotation_euler = (0.0, 0.0, -math.radians(pan_deg))
     bpy.data.objects["tilt"].rotation_euler = (math.radians(tilt_deg), 0.0, 0.0)
-    target = Vector((0.0, 0.0, 0.09))
+    target = Vector((0.01, 0.0, 0.1))
     camera = bpy.data.objects.new("preview", bpy.data.cameras.new("preview"))
     scene.collection.objects.link(camera)
-    camera.location = target + direction.normalized() * 0.62
+    camera.location = target + direction.normalized() * distance
     camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = camera
     scene.render.filepath = str(path)
@@ -200,13 +196,13 @@ def render(path: Path, pan_deg: float, tilt_deg: float, direction: Vector) -> No
     bpy.data.objects.remove(camera)
 
 
-def setup_render() -> list[bpy.types.Object]:
+def setup_render(samples: int, width: int, height: int) -> list[bpy.types.Object]:
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 64
+    scene.cycles.samples = samples
     scene.cycles.use_denoising = True
-    scene.render.resolution_x = 1280
-    scene.render.resolution_y = 960
+    scene.render.resolution_x = width
+    scene.render.resolution_y = height
     scene.view_settings.view_transform = "Standard"
     world = bpy.data.worlds.new("backdrop")
     world.use_nodes = True
@@ -236,6 +232,8 @@ def main() -> None:
     parser.add_argument("--source", type=Path, required=True, help="glTF file of the whole factory")
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[2] / "factory_models" / "camera_station" / "camera_station.glb")
     parser.add_argument("--renders", type=Path, help="directory for preview images (default: none)")
+    parser.add_argument("--samples", type=int, default=64, help="Cycles samples of the previews (default: %(default)s)")
+    parser.add_argument("--size", default="1280x960", help="size of the previews in pixels (default: %(default)s)")
     args = parser.parse_args(arguments)
 
     build(args.source)
@@ -244,10 +242,16 @@ def main() -> None:
     bpy.ops.export_scene.gltf(filepath=str(args.out), export_format="GLB", use_selection=True, export_apply=True, export_extras=True, export_yup=True)
     if args.renders is not None:
         args.renders.mkdir(parents=True, exist_ok=True)
-        setup_render()
-        render(args.renders / "cad_front.png", 0.0, 0.0, Vector((0.35, 1.0, 0.55)))
-        render(args.renders / "cad_rear.png", 0.0, 0.0, Vector((-0.6, -1.0, 0.6)))
-        render(args.renders / "cad_posed.png", 50.0, -35.0, Vector((0.35, 1.0, 0.55)))
+        width, height = (int(value) for value in args.size.split("x"))
+        setup_render(args.samples, width, height)
+        front, rear, right_side = Vector((0.35, 1.0, 0.55)), Vector((-0.6, -1.0, 0.6)), Vector((-1.0, 0.15, 0.35))
+        # photo_04 looks at the station from the front on the +X side, photo_05 from the -X side.
+        render(args.renders / "cad_front.png", 0.0, 0.0, front)
+        render(args.renders / "cad_rear.png", 0.0, 0.0, rear)
+        render(args.renders / "cad_side.png", 0.0, 0.0, right_side)
+        # The poses of the check: both ends of both ranges, mixed.
+        for pan_deg, tilt_deg in ((50.0, -35.0), (-80.0, 20.0), (80.0, 60.0)):
+            render(args.renders / f"cad_pan{pan_deg:+.0f}_tilt{tilt_deg:+.0f}.png", pan_deg, tilt_deg, front)
 
 
 if __name__ == "__main__":

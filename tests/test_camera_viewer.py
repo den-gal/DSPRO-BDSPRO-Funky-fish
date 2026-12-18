@@ -1,3 +1,4 @@
+import gzip
 import http.client
 import json
 import threading
@@ -31,6 +32,35 @@ def three_dir(tmp_path: Path) -> Path:
     return directory
 
 
+PART = b"glTF part of the factory"
+
+
+@pytest.fixture
+def factory_dir(tmp_path: Path) -> Path:
+    directory = tmp_path / "factory_24v"
+    (directory / "parts").mkdir(parents=True)
+    (directory / "parts" / "dps.glb").write_bytes(PART)
+    return directory
+
+
+@pytest.fixture
+def assembly(tmp_path: Path) -> Path:
+    manifest = tmp_path / "assembly.json"
+    manifest.write_text(
+        json.dumps({"parts": [{"name": "DPS", "file": "parts/dps.glb"}]})
+    )
+    return manifest
+
+
+@pytest.fixture
+def timelines_dir(tmp_path: Path) -> Path:
+    directory = tmp_path / "timelines"
+    directory.mkdir()
+    (directory / "demo.json").write_text(json.dumps({"duration": 1.0, "tracks": {}}))
+    (directory / "make_demo.py").write_text("print('not for the browser')")
+    return directory
+
+
 class Served(NamedTuple):
     poses: LatestFeed
     frames: LatestFeed
@@ -38,10 +68,19 @@ class Served(NamedTuple):
 
 
 @pytest.fixture
-def served(three_dir: Path) -> Iterator[Served]:
+def served(
+    three_dir: Path, factory_dir: Path, assembly: Path, timelines_dir: Path
+) -> Iterator[Served]:
     feed, frames = LatestFeed(), LatestFeed()
     server = make_server(
-        feed, port=0, three_dir=three_dir, model=BUILT_MODEL, frames=frames
+        feed,
+        port=0,
+        three_dir=three_dir,
+        model=BUILT_MODEL,
+        frames=frames,
+        assembly=assembly,
+        factory_dir=factory_dir,
+        timelines_dir=timelines_dir,
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -58,6 +97,20 @@ def get(port: int, path: str) -> tuple[int, str, bytes]:
         connection.request("GET", path)
         response = connection.getresponse()
         return response.status, response.getheader("Content-Type", ""), response.read()
+    finally:
+        connection.close()
+
+
+def request(
+    port: int, method: str, path: str, headers: dict[str, str] | None = None
+) -> http.client.HTTPResponse:
+    """The whole response, read, so its headers can be checked after the connection closed."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        connection.request(method, path, headers=headers or {})
+        response = connection.getresponse()
+        response.read()
+        return response
     finally:
         connection.close()
 
@@ -234,3 +287,144 @@ def test_streams_frames_apart_from_poses(served: Served) -> None:
     served.frames.update('{"image": "x"}')
     assert first_event(port, "/frames") == {"image": "x"}
     assert first_event(port) == {"pan_deg": 1.0}
+
+
+def test_serves_the_factory_page_its_manifest_and_its_parts(served: Served) -> None:
+    port = served.port
+    status, content_type, page = get(port, "/factory")
+    assert status == 200
+    assert content_type.startswith("text/html")
+    assert b"/factory/assembly.json" in page
+    status, content_type, manifest = get(port, "/factory/assembly.json")
+    assert status == 200
+    assert content_type == "application/json"
+    part = json.loads(manifest)["parts"][0]
+    status, content_type, body = get(port, "/factory/" + part["file"])
+    assert (status, content_type, body) == (200, "model/gltf-binary", PART)
+
+
+def test_both_pages_get_the_shared_pose_code(served: Served) -> None:
+    port = served.port
+    status, content_type, script = get(port, "/station_pose.js")
+    assert status == 200
+    assert content_type.startswith("text/javascript")
+    assert b"export function followPose" in script
+    for page in ("/", "/factory"):
+        assert b"/station_pose.js" in get(port, page)[2], page
+
+
+def test_tells_the_size_of_a_part_without_sending_it(served: Served) -> None:
+    response = request(served.port, "HEAD", "/factory/parts/dps.glb")
+    assert response.status == 200
+    assert response.getheader("Content-Length") == str(len(PART))
+    assert request(served.port, "HEAD", "/factory/parts/missing.glb").status == 404
+
+
+def test_a_part_that_did_not_change_is_not_sent_again(
+    served: Served, factory_dir: Path
+) -> None:
+    port = served.port
+    first = request(port, "GET", "/factory/parts/dps.glb")
+    tag = first.getheader("ETag")
+    assert tag
+    again = request(port, "GET", "/factory/parts/dps.glb", {"If-None-Match": tag})
+    assert again.status == 304
+    (factory_dir / "parts" / "dps.glb").write_bytes(PART + b" rebuilt")
+    rebuilt = request(port, "GET", "/factory/parts/dps.glb", {"If-None-Match": tag})
+    assert rebuilt.status == 200
+
+
+def test_serves_nothing_outside_the_factory_models(served: Served) -> None:
+    port = served.port
+    for path in (
+        "/factory/../assembly.json",
+        "/factory/%2e%2e/assembly.json",
+        "/factory/parts/../../three/build/three.module.js",
+        "/factory/parts/missing.glb",
+    ):
+        assert get(port, path)[0] == 404, path
+
+
+def test_the_factory_page_hears_of_a_missing_manifest(
+    three_dir: Path, factory_dir: Path, tmp_path: Path
+) -> None:
+    server = make_server(
+        LatestFeed(),
+        port=0,
+        three_dir=three_dir,
+        model=BUILT_MODEL,
+        assembly=tmp_path / "no_assembly.json",
+        factory_dir=factory_dir,
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert get(server.server_address[1], "/factory/assembly.json")[0] == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_serves_the_joints_beside_the_manifest(served: Served, assembly: Path) -> None:
+    assert get(served.port, "/factory/joints.json")[0] == 404
+    assembly.with_name("joints.json").write_text(json.dumps({"joints": []}))
+    status, content_type, body = get(served.port, "/factory/joints.json")
+    assert (status, content_type) == (200, "application/json")
+    assert json.loads(body) == {"joints": []}
+
+
+def test_serves_timelines_and_nothing_else_of_their_directory(served: Served) -> None:
+    port = served.port
+    status, content_type, body = get(port, "/timelines/demo.json")
+    assert (status, content_type) == (200, "application/json")
+    assert json.loads(body)["duration"] == 1.0
+    for path in (
+        "/timelines/make_demo.py",
+        "/timelines/missing.json",
+        "/timelines/../assembly.json",
+        "/timelines/%2e%2e/assembly.json",
+    ):
+        assert get(port, path)[0] == 404, path
+
+
+def test_the_factory_page_gets_the_player(served: Served) -> None:
+    status, content_type, script = get(served.port, "/joint_player.js")
+    assert status == 200
+    assert content_type.startswith("text/javascript")
+    assert b"export class Player" in script
+    assert b"/joint_player.js" in get(served.port, "/factory")[2]
+
+
+def test_compresses_parts_for_a_browser_that_takes_gzip(served: Served) -> None:
+    response = request(
+        served.port, "GET", "/factory/parts/dps.glb", {"Accept-Encoding": "gzip"}
+    )
+    assert response.getheader("Content-Encoding") == "gzip"
+    plain = request(served.port, "GET", "/factory/parts/dps.glb")
+    assert plain.getheader("Content-Encoding") is None
+    assert response.getheader("ETag") != plain.getheader("ETag")
+    # The size the page weighs its progress with is that of the file itself.
+    head = request(
+        served.port, "HEAD", "/factory/parts/dps.glb", {"Accept-Encoding": "gzip"}
+    )
+    assert head.getheader("Content-Length") == str(len(PART))
+
+
+def test_the_body_of_a_compressed_part_is_the_part(served: Served) -> None:
+    connection = http.client.HTTPConnection("127.0.0.1", served.port, timeout=5)
+    try:
+        connection.request(
+            "GET", "/factory/parts/dps.glb", headers={"Accept-Encoding": "gzip"}
+        )
+        assert gzip.decompress(connection.getresponse().read()) == PART
+    finally:
+        connection.close()
+
+
+def test_prefers_the_web_weight_part_where_there_is_one(
+    served: Served, factory_dir: Path
+) -> None:
+    assert get(served.port, "/factory/parts/dps.glb")[2] == PART
+    (factory_dir / "parts_web").mkdir()
+    (factory_dir / "parts_web" / "dps.glb").write_bytes(b"glTF web part")
+    assert get(served.port, "/factory/parts/dps.glb")[2] == b"glTF web part"

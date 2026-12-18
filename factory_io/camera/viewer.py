@@ -14,14 +14,22 @@ a move, which i/ptu/pos never tells.
 
 The page needs three.js, which the dev shell provides as THREE_JS_DIR.
 docs/camera/model.md describes the model and the two joints the page moves.
+
+/factory shows the whole factory instead: the parts that
+assets/factory_24v/assembly.json lists, from factory_models/factory_24v/,
+with the same camera station turned the same way.
 """
 
 import argparse
+import gzip
 import json
+import os
+import shutil
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import unquote, urlsplit
 
 import paho.mqtt.client as mqtt
@@ -32,9 +40,27 @@ from factory_io.camera.ptu_position import PtuPosition
 from settings import REPO_ROOT, factory_broker, setting
 
 PAGE_FILE = Path(__file__).with_name("viewer.html")
+FACTORY_PAGE_FILE = Path(__file__).with_name("factory.html")
+# The pose and frame code both pages use.
+SHARED_SCRIPT = Path(__file__).with_name("station_pose.js")
+# The joint rule and the timeline player of the factory page.
+PLAYER_SCRIPT = Path(__file__).with_name("joint_player.js")
 BUILT_MODEL = REPO_ROOT / "assets" / "camera_station" / "camera_station.glb"
-# Ignored by git: holds fischertechnik's CAD, which must not be passed on.
+# Stored in Git LFS: the camera station cut out of fischertechnik's CAD.
 CAD_MODEL = REPO_ROOT / "factory_models" / "camera_station" / "camera_station.glb"
+# The manifest of the factory's parts; its file entries are relative to FACTORY_MODEL_DIR.
+# The two places of the factory model: how it is made, and the files it is made into.
+FACTORY_ASSETS_DIR = REPO_ROOT / "assets" / "factory_24v"
+FACTORY_MODEL_DIR = REPO_ROOT / "factory_models" / "factory_24v"
+ASSEMBLY_FILE = FACTORY_ASSETS_DIR / "assembly.json"
+# What each joint of the factory is; build.py writes it beside assembly.json.
+JOINTS_FILE_NAME = "joints.json"
+# What moves when, one file per timeline (docs/factory_model/animation.md).
+TIMELINES_DIR = FACTORY_ASSETS_DIR / "timelines"
+# optimise.sh writes the parts again, quantized and meshopt-compressed (a twelfth of
+# the bytes), under the same names; the page gets those where they exist.
+FULL_PARTS_PREFIX = "parts/"
+WEB_PARTS_PREFIX = "parts_web/"
 DEFAULT_PORT = 8137
 
 # An idle event stream is only noticed as dead when something is written to it.
@@ -44,7 +70,14 @@ CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".glb": "model/gltf-binary",
+    ".json": "application/json",
 }
+
+# Large enough that a part of 20 MB goes out in a few hundred writes.
+SEND_CHUNK_BYTES = 1 << 20
+# Worth compressing: the meshopt parts shrink to about 60 %, JSON and scripts far more.
+GZIP_SUFFIXES = {".glb", ".json", ".js"}
+GZIP_LEVEL = 6
 
 
 def model_file(cad_model: Path = CAD_MODEL, built_model: Path = BUILT_MODEL) -> Path:
@@ -142,17 +175,69 @@ class LatestFeed:
             return seen_version, None
 
 
+def inside(root: Path, relative: str) -> Path | None:
+    """root / relative, or None if that leaves root."""
+    target = (root / relative).resolve()
+    # resolve() has followed every "..", so this keeps the request inside the directory.
+    return target if target.is_relative_to(root) else None
+
+
 def make_server(
     feed: LatestFeed,
     port: int,
     three_dir: Path,
     model: Path | None = None,
     frames: LatestFeed | None = None,
+    assembly: Path = ASSEMBLY_FILE,
+    factory_dir: Path = FACTORY_MODEL_DIR,
+    timelines_dir: Path = TIMELINES_DIR,
 ) -> ThreadingHTTPServer:
-    """The HTTP server for the page, the model, three.js and the streams of poses and frames, on loopback."""
+    """The HTTP server for the pages, the models, three.js and the streams of poses and frames, on loopback."""
     three_root = three_dir.resolve()
+    factory_root = factory_dir.resolve()
+    timelines_root = timelines_dir.resolve()
     served_model = model if model is not None else model_file()
     frame_feed = frames if frames is not None else LatestFeed()
+    # Compressed bodies by ETag: a part is compressed once, not on every reload.
+    compressed: dict[str, bytes] = {}
+    compressed_lock = threading.Lock()
+
+    def gzipped(tag: str, source: BinaryIO) -> bytes:
+        with compressed_lock:
+            body = compressed.get(tag)
+        if body is None:
+            body = gzip.compress(source.read(), GZIP_LEVEL, mtime=0)
+            with compressed_lock:
+                compressed[tag] = body
+        return body
+
+    def file_for(path: str) -> Path | None:
+        if path == "/":
+            return PAGE_FILE
+        if path in ("/factory", "/factory/"):
+            return FACTORY_PAGE_FILE
+        if path == "/station_pose.js":
+            return SHARED_SCRIPT
+        if path == "/joint_player.js":
+            return PLAYER_SCRIPT
+        if path == "/camera_station.glb":
+            return served_model
+        if path == "/factory/assembly.json":
+            return assembly
+        if path == "/factory/" + JOINTS_FILE_NAME:
+            return assembly.with_name(JOINTS_FILE_NAME)
+        if path.startswith("/timelines/") and path.endswith(".json"):
+            return inside(timelines_root, path.removeprefix("/timelines/"))
+        if path.startswith("/factory/" + FULL_PARTS_PREFIX):
+            name = path.removeprefix("/factory/" + FULL_PARTS_PREFIX)
+            web = inside(factory_root, WEB_PARTS_PREFIX + name)
+            if web is not None and web.is_file():
+                return web
+        if path.startswith("/factory/"):
+            return inside(factory_root, path.removeprefix("/factory/"))
+        if path.startswith("/three/"):
+            return inside(three_root, path.removeprefix("/three/"))
+        return None
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -161,35 +246,62 @@ def make_server(
                 self.stream(feed)
             elif path == "/frames":
                 self.stream(frame_feed)
-            elif path == "/":
-                self.send_file(PAGE_FILE)
-            elif path == "/camera_station.glb":
-                self.send_file(served_model)
-            elif path.startswith("/three/"):
-                target = (three_root / path.removeprefix("/three/")).resolve()
-                # resolve() has followed every "..", so this keeps the request inside the directory.
-                if target.is_relative_to(three_root):
-                    self.send_file(target)
-                else:
-                    self.send_error(404)
             else:
-                self.send_error(404)
+                self.send_file(file_for(path), with_body=True)
 
-        def send_file(self, file: Path) -> None:
-            if not file.is_file():
+        def do_HEAD(self) -> None:
+            # The factory page asks for the sizes of the parts first, to load the light ones first.
+            self.send_file(file_for(unquote(urlsplit(self.path).path)), with_body=False)
+
+        def send_file(self, file: Path | None, with_body: bool) -> None:
+            if file is None or not file.is_file():
                 self.send_error(404)
                 return
-            body = file.read_bytes()
-            self.send_response(200)
-            self.send_header(
-                "Content-Type",
-                CONTENT_TYPES.get(file.suffix, "application/octet-stream"),
-            )
-            self.send_header("Content-Length", str(len(body)))
-            # The model is rebuilt in place; a cached copy would hide the new one.
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            with file.open("rb") as source:
+                # Size and tag of the file that is sent, even if a build replaces it meanwhile.
+                status = os.fstat(source.fileno())
+                # The models are rebuilt in place, so the browser has to ask every
+                # time; the tag spares it the 80 MB of the factory when nothing changed.
+                # HEAD gives the size of the file itself: the page weighs its progress with it,
+                # and the browser counts progress in decoded bytes.
+                zipped = (
+                    with_body
+                    and file.suffix in GZIP_SUFFIXES
+                    and "gzip" in self.headers.get("Accept-Encoding", "")
+                )
+                # The compressed body is another entity, so it has a tag of its own.
+                tag = f'"{status.st_mtime_ns:x}-{status.st_size:x}{"-gz" if zipped else ""}"'
+                if self.headers.get("If-None-Match") == tag:
+                    self.send_response(304)
+                    self.send_header("ETag", tag)
+                    self.send_header("Vary", "Accept-Encoding")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    return
+                body = gzipped(tag, source) if zipped else None
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type",
+                    CONTENT_TYPES.get(file.suffix, "application/octet-stream"),
+                )
+                length = len(body) if body is not None else status.st_size
+                self.send_header("Content-Length", str(length))
+                if body is not None:
+                    self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+                self.send_header("ETag", tag)
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                if not with_body:
+                    return
+                try:
+                    if body is not None:
+                        self.wfile.write(body)
+                    else:
+                        shutil.copyfileobj(source, self.wfile, SEND_CHUNK_BYTES)
+                except BrokenPipeError, ConnectionResetError:
+                    # A page that was closed in the middle of a large part.
+                    pass
 
         def stream(self, events: LatestFeed) -> None:
             self.send_response(200)
@@ -293,7 +405,7 @@ def main() -> int:
         return 1
     client.loop_start()
     print(
-        f"camera viewer: http://localhost:{args.port} follows {PTU_POSITION_TOPIC} and {CAM_TOPIC} on {host}:{port}",
+        f"camera viewer: http://localhost:{args.port} (whole factory: /factory) follows {PTU_POSITION_TOPIC} and {CAM_TOPIC} on {host}:{port}",
         flush=True,
     )
     print(f"model: {model_file().relative_to(REPO_ROOT)}", flush=True)

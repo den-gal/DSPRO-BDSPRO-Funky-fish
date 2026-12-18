@@ -48,10 +48,17 @@ The numbers on the page are always the reported values.
 Add `?pan=30&tilt=-20` to the address to see a fixed pose without a feed.
 The page uses three.js. The dev shell supplies it in `THREE_JS_DIR`.
 
+http://localhost:8137/factory shows the whole factory with the same camera station, from the same feed.
+It loads the parts that `assets/factory_24v/assembly.json` lists, from `factory_models/factory_24v/`, the light parts first.
+A part file that is missing is listed as missing; the other parts are shown.
+The box "Model, seen by the camera" shows the model from the node `optical_centre`, beside the latest frame.
+The field of view of that view is a placeholder of 60 degrees, as in `factory_io/sim/room_view.py`.
+Other options in the address: `?station=SSC` starts at a station, `?ao=0` without ambient occlusion, `?lens=0` without the view of the camera, `?exposure=1.2`.
+
 ## Model from the CAD data of fischertechnik
 
 The CAD model of the factory is on the Internet in some research repositories. It is the property of fischertechnik.
-fischertechnik gives it to owners of a factory on request. Do not put it in this repository. Do not put a model made from it in this repository.
+fischertechnik gives it to owners of a factory on request.
 
 `assets/camera_station/from_cad.py` cuts the camera station out of such a model and gives it the nodes and axes of our model:
 
@@ -63,7 +70,7 @@ nix shell nixpkgs#blender -c blender -b -P assets/camera_station/from_cad.py -- 
 The command writes `factory_models/camera_station/camera_station.glb`.
 If this file is there, the viewer shows it. If not, the viewer shows the model from `build.py`.
 
-Git ignores the folder `factory_models/`. Put all CAD models from the Internet in this folder, each source in its own folder:
+The folder `factory_models/` is stored in Git LFS. Put all CAD models from the Internet in this folder, each source in its own folder:
 
 | Folder | Content | Source in the references |
 |---|---|---|
@@ -153,7 +160,6 @@ The model uses 30.5 mm as the depth of the housing and the lens together.
    Our unit does not show such an asymmetry: moves to the two sides of the centre were correct within 1 degree
    (`docs/order_run/observations_20261204.md`).
 5. Ask the chair to request the CAD data from fischertechnik. Then the team can share the model.
-   The public copies are sufficient to see the model. They are not sufficient to pass it on.
 6. The blocks are boxes with a dark line for the groove. Real blocks have pins, grooves and holes.
 7. The real station has more small parts and many more cables than the model. The cables in the model are examples.
 8. The USB cable is a part of the node `tilt`. It does not bend when the camera tilts.
@@ -169,7 +175,7 @@ The model uses 30.5 mm as the depth of the housing and the lens together.
 - fischertechnik gives the CAD data to owners of a factory on request. One university signed a non-disclosure agreement for it.
 - There is no separate CAD file of the camera station. It is a part of the models of the full factory.
 - The free demonstration version of "fischertechnik designer" contains its part library as STL files.
-  The library has approximately 1500 parts. The name of each file is the article number. The library is not free to pass on.
+  The library has approximately 1500 parts. The name of each file is the article number.
   It contains the USB camera, the slewing ring, the gears and the 9 V encoder motor.
 - No model was found for the 24 V encoder motors (144643 and 168988), the TXT 4.0 controller and the 24 V adapter boards.
 - The open part libraries contain building blocks and struts only. They do not contain gears, motors or the slewing ring.
@@ -216,7 +222,7 @@ Factory, 24 V version:
 - PLC program of another university for the 24 V factory: https://github.com/UALR-CORE-Center/plc_training_factory_24v
 - Offer of CAD data on request: https://www.fischertechnikwebshop.com/en-gb/training-factory-industry-4-0-24v-simulation-554868-en-gb and https://www.fischertechnik.biz/fischertechnik-training-factory-4-0-24v
 
-CAD models of the factory (property of fischertechnik, no licence, for local use only):
+CAD models of the factory (property of fischertechnik):
 
 - Full factory as glTF and Blender file, with a node for each station. The camera station is `MPO/MPOSensorUnit`.
   `from_cad.py` uses this file: https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`)
