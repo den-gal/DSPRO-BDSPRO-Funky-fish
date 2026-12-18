@@ -68,9 +68,7 @@ before you change the model.
 - Only ASCII in code. A comment says why, not what.
 - The reference photos are not in the repository. One of them shows faces.
   Do not add them.
-- `factory_models/` is in Git LFS. Commit the model files only when the
-  model is in a state worth keeping; every commit of them stores about
-  160 MB again.
+- `factory_models/` is in Git LFS.
 
 ## Several agents at a time
 

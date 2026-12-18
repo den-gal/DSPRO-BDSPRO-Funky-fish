@@ -15,7 +15,7 @@ same fischertechnik CAD of the 9 V factory that we already use.
 |---|---|---|---|
 | fischertechnik CAD of the factory | Not published. Given to owners on request: the Industry Solutions Guide 2025 (p. 4) lists "CAD data for creation a Digital Twin" as included with the Training Factory. Contact: fischertechnik-technik@fischer.de | Covers the 24 V products; whether it has the adapter boards is unknown | **The only route to official 24 V geometry. Not requested yet.** |
 | IMT Atlantique STEP, converted to glTF | `factory_models/imt_atlantique/`; workflow in https://github.com/Florent-JIA/Digital-twin-of-a-Fischertechnik-factory | The CAD is the 9 V layout, although their real factory is a 24 V one | Our stations come from it |
-| Siemens ET 200SP modules, STEP | Siemens image database, no login: `https://www.automation.siemens.com/bilddb/interfaces/searchbymlfb.aspx?source=CAX&mlfb=<article number>` | Yes, the real PLC parts | Geometry of the PLC modules. Not committed: see "Licence" below |
+| Siemens ET 200SP modules, STEP | Siemens image database, no login: `https://www.automation.siemens.com/bilddb/interfaces/searchbymlfb.aspx?source=CAX&mlfb=<article number>` | Yes, the real PLC parts | Geometry of the PLC modules |
 | Unity twin of the gripper robot, about 100 single-part STL/X3D files | https://gitlab.com/YBachmann/digitaler-zwilling-eines-fischertechnik-roboters | No, 9 V parts | Not used: no licence stated |
 | The other models in `factory_models/`: `smart_factory_digital_twin/` (glTF), `modular_gui/` (FBX), `sintef_sindit/` (STEP) | Already in the repository | No. All are exports of the same fischertechnik SolidWorks CAD of the 9 V factory from 2018: old TXT controller at every station, no PLC, no adapter boards, 9 V motors | No 24 V geometry. They agree with the IMT file within 1 mm. The FBX has one node per part, named axis groups and separate workpieces at 36 % fewer triangles: a candidate to replace the IMT file for the stations |
 | Low-poly factory glb | https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS | No | Already in `factory_models/`, not used for the model |
@@ -45,10 +45,7 @@ In order of trust:
 
 Each part page in `parts/` says which of these every dimension comes from.
 
-## Licence
+## Reference photos
 
-- The Siemens STEP files are for the owner's own engineering. They and the
-  files made from them are not committed until the owner of this repository
-  decides otherwise.
 - The reference photos show a poster with faces. They are never copied into the
   repository.

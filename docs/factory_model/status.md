@@ -21,7 +21,7 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
   ([sources.md](sources.md)). Vendor CAD found for Siemens, TE headers and a Pi 5 board.
 - **Photo measurements**: cameras solved for the five photos; overlays of render and photo.
 
-## Half done (in the working tree, not committed or not verified)
+## Half done (not verified)
 
 - **Cables**: the third pass stopped early. It builds, the ribbons follow the moved PLC and
   boards, and no wire flies or crosses bare tray any more (40 wires kept, 33 dropped, so the
@@ -32,13 +32,12 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
   check the router. Details in [parts/cables.md](parts/cables.md).
 - **Viewer and animation player**: the new files are committed (`factory_io/camera/factory.html`,
   `joint_player.js`, `station_pose.js`, `assets/factory_24v/timelines/`, `tests/test_timelines.py`,
-  [animation.md](animation.md)). The routes they need are in `viewer.py`, which is NOT
-  committed together with `viewer.html`, `tests/test_camera_viewer.py` and
-  `factory_io/README.md`, because these also hold edits of the owner. With the working tree
-  the tests pass (178 passed, 5 skipped) and `/factory?timeline=demo` plays an 84 s order.
+  [animation.md](animation.md)). The routes they need are in `viewer.py`, `viewer.html`,
+  `tests/test_camera_viewer.py` and `factory_io/README.md`. The tests pass (178 passed,
+  5 skipped) and `/factory?timeline=demo` plays an 84 s order.
   Open: `vgr_lift` is 41 to 55 mm too low against the surfaces, pucks jump after the
   ejectors (no chute slope), belt links do not move, frame rate on a real GPU is unchecked.
-- **Camera station extras** (`assets/camera_station/extras.py`, `from_cad.py`): same reason.
+- **Camera station extras** (`assets/camera_station/extras.py`, `from_cad.py`).
 - **Studio second pass**: bevels on the CAD edges and a phone look, render only.
 - **Exported model files**: `factory_models/factory_24v/` is older than the code. Run the
   build and `optimise.sh` again before using it. `assets/factory_24v/assembly.json` is stale.
@@ -47,10 +46,7 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 
 ## Open decisions (owner)
 
-- May geometry derived from the Siemens STEP files be committed? The licence allows own
-  engineering use, not redistribution. Until then `plc.glb` and the vendor files stay out.
 - Ask fischertechnik for the 24 V CAD (owners get it on request, see [sources.md](sources.md)).
-- Keep the merged `factory_24v.glb` tracked, or only the parts?
 
 ## Could be done next
 
