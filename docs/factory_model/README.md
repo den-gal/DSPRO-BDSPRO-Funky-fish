@@ -18,6 +18,7 @@ factory_models/factory_24v/    the result (Git LFS)
 docs/factory_model/
   parts/NAME.md                one page per part: sources, dimensions, open points
   joints.md                    the moving axes
+  sources.md                   what the model is built from; no public 24 V model exists
   AGENTS.md                    the rules for work on the model, for coding agents
 ```
 
