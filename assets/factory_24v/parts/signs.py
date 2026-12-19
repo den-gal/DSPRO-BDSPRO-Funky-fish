@@ -180,4 +180,4 @@ def build(factory: bpy.types.Object) -> None:
         carriage = bpy.data.objects.get(VGR_CARRIAGE) if sign.station == "vgr" else None
         if carriage is not None:
             # The real sign rides on the vertical carriage (photo 03); hung below it, it follows the joint.
-            kit.from_cad.adopt(drawn, carriage)
+            kit.adopt(drawn, carriage)

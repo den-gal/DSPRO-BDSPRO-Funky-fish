@@ -2,14 +2,13 @@
 
 No CAD of the 24 V factory is public. The mechanics of the stations are the
 same in both factories as far as our photos show, so the stations come from
-the glTF file that IMT Atlantique made from the 9 V CAD. SSC is the camera
-station that from_cad.py cut out of that file, with its pan and tilt joints.
+the glTF file that IMT Atlantique made from the 9 V CAD. camera_station.py
+gives the camera station (SSC) its pan and tilt joints.
 
 What the 9 V CAD shows and our factory does not have is taken out here; what
 only our factory has is drawn by the modules in parts/.
 """
 
-import math
 from pathlib import Path
 from typing import Callable
 
@@ -17,12 +16,12 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+import camera_station
 import kit
-from kit import FROM_CAD, MM, from_cad
+from kit import FROM_CAD, MM
 
 # Nodes of the 9 V CAD that are stations of the kickoff slides as they are.
 STATIONS = ("HBW", "VGR", "DPS", "MPO", "SLD")
-SENSOR_UNIT = "MPOSensorUnit"
 SENSOR_POLE = "HBWSensorPole"
 # The CAD calls the TXT controller beside the input station "Console". Ours is a TXT 4.0, drawn in parts/electronics.py.
 TXT_CONTROLLER = "Console"
@@ -32,38 +31,6 @@ PLATE_LINKS = "ModulePhysicalLinks"
 # Parts of the 9 V CAD that our 24 V factory does not have. The router of the 9 V factory stood at
 # x[-208,-151] y[185,203] z[88,145] (factory frame, mm), right of the rack; ours is drawn as ROUTER.
 NOT_IN_24V = ("HBWRouter",)
-
-
-def place_camera_station(factory: bpy.types.Object, camera_station: Path) -> None:
-    """Put the camera station with joints where the rigid one of the CAD stands."""
-    unit = bpy.data.objects[SENSOR_UNIT]
-    pan_part, tilt_part = (
-        bpy.data.objects[from_cad.PAN_PART],
-        bpy.data.objects[from_cad.TILT_PART],
-    )
-    # from_cad.py moved the pan axis to the Z axis and the floor of the unit to Z = 0, then turned the unit
-    # in quarter turns until the camera looked along +Y. The same numbers, taken here, undo that.
-    turntable = from_cad.flat_round_faces(pan_part)[0]
-    _, looks = from_cad.lens_axis(tilt_part, from_cad.flat_round_faces(tilt_part)[0][2])
-    quarter_turns = round(math.atan2(looks[0], looks[1]) / (math.pi / 2))
-    stands_at = Matrix.Translation(
-        Vector((turntable[1][0], turntable[1][1], kit.lowest_point(unit)))
-    ) @ Matrix.Rotation(-quarter_turns * math.pi / 2, 4, "Z")
-    kit.remove_tree(unit)
-
-    known = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(camera_station))
-    imported = [obj for obj in bpy.data.objects if obj not in known]
-    station = next(obj for obj in imported if obj.name == "camera_station")
-    station.parent = None
-    station.matrix_world = stands_at
-    bpy.context.view_layer.update()
-    ssc = kit.group("SSC", factory, FROM_CAD, tuple(stands_at.translation / MM))
-    from_cad.adopt(station, ssc)
-    # The importer wraps a file in a root node of its own when the file has several; nothing may be left of it.
-    for obj in imported:
-        if obj.parent is None and obj is not station:
-            bpy.data.objects.remove(obj)
 
 
 # What each material of the CAD is, by its name in the file without Blender's ".001" suffixes. The CAD
@@ -132,7 +99,7 @@ BY_PART: tuple[tuple[str, str, str], ...] = (
     ("MPOLED", "mat_7", "clear_plastic"),
     ("MPOLED", "mat_13", "ft_dark_grey"),
     ("MPOLEDOrange", "mat_38", "ft_yellow"),
-    # The camera of the camera station is black (photos 01, 04); from_cad.py left the CAD's grey on it.
+    # The camera of the camera station is black (photos 01, 04).
     ("MPOCameraRotor", "mat_4", "ft_black"),
     ("MPOCameraRotor", "mat_13", "ft_black"),
     # Station signs: white plate in a yellow frame with black text (photos 01, 03, 04).
@@ -176,8 +143,8 @@ def fix_materials(factory: bpy.types.Object) -> None:
             if slot.material is None:
                 continue
             cad = _cad_name(slot.material)
-            # camera_station.glb already carries palette names; imported after a palette material exists,
-            # its copy is named NAME.001 and must fold back onto the one material of that name.
+            # camera_station.py has put its unit on palette colours already. A copy named NAME.001
+            # folds back onto the one material of that name.
             if cad in kit.PALETTE:
                 if slot.material.name != cad:
                     slot.material = _colour(cad)
@@ -304,7 +271,7 @@ def split_rods(factory: bpy.types.Object) -> None:
     bpy.context.view_layer.update()
 
 
-def build(factory: bpy.types.Object, source: Path, camera_station: Path) -> None:
+def build(factory: bpy.types.Object, source: Path) -> None:
     """Bring the CAD in and hang its stations below factory. The scene must hold nothing but factory."""
     known = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(source))
@@ -313,17 +280,17 @@ def build(factory: bpy.types.Object, source: Path, camera_station: Path) -> None
 
     for name in STATIONS:
         station = bpy.data.objects[name]
-        from_cad.adopt(station, factory)
+        kit.adopt(station, factory)
         station["source"] = FROM_CAD
 
-    place_camera_station(factory, camera_station)
+    camera_station.build(factory)
 
     pole = bpy.data.objects[SENSOR_POLE]
     env = kit.group("ENV", factory, FROM_CAD, tuple(pole.matrix_world.translation / MM))
-    from_cad.adopt(pole, env)
+    kit.adopt(pole, env)
 
     links = kit.group("PLATE_LINKS", factory, FROM_CAD)
-    from_cad.adopt(bpy.data.objects[PLATE_LINKS], links)
+    kit.adopt(bpy.data.objects[PLATE_LINKS], links)
 
     bpy.data.objects.remove(bpy.data.objects[TXT_CONTROLLER])
     bpy.data.objects.remove(bpy.data.objects[CAD_BASE_PLATE])

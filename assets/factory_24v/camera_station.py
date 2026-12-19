@@ -1,40 +1,106 @@
-"""What our 24 V camera station has and the 9 V CAD does not: colours, lit lamps, lens glass, cables.
+"""The camera station (SSC): the unit of the 9 V CAD with joints, dressed like ours.
 
-from_cad.py calls dress() after it has put the joints in. Everything here
-is drawn with the helpers of assets/factory_24v/kit.py, in millimetres, and
-coloured from kit.PALETTE, so the station matches the rest of the factory
-model and stations.py leaves its materials alone.
+stations.py calls build() while the CAD is in the scene. build() gives the
+unit the nodes "camera_station", "pan", "tilt" and "optical_centre"
+(docs/camera/model.md), which the viewer and the twin address, and draws
+what our 24 V station has and the 9 V CAD does not: colours, lit lamps,
+lens glass, the USB cable and wires.
 
-Positions are in the frame of the cut-out station at pan 0 and tilt 0:
-the camera looks along +Y, +X is on its right, Z = 0 is the floor of the
-unit. In the factory +Y of this frame is the front of the factory turned
-round: the camera faces the front, and +X here is the warehouse side.
+The node names below are those of the glTF file that IMT Atlantique made
+from the CAD ("training_factory_industry_simplified.glb").
+
+The CAD has no named axes and does not stand at pan 0 and tilt 0. build()
+therefore works in a frame of the station: the pan axis is the Z axis, the
+floor of the unit is Z = 0, and at pan 0 the camera looks along +Y with +X
+on its right. In the factory +Y of this frame is the front of the factory
+turned round: the camera faces the front, and +X here is the warehouse
+side. Every position below is in that frame; build() puts the finished
+station back where the CAD has it.
 
 Photos: ref/photo_01.jpg (front, above), photo_04.jpg (front left),
 photo_05.jpg (right side of the factory, so the -X side here).
 """
 
-import sys
-from pathlib import Path
+import math
 from typing import Sequence
 
+import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
-ASSETS = Path(__file__).resolve().parents[1]
-for needed in (ASSETS / "factory_24v", ASSETS / "camera_station"):
-    if str(needed) not in sys.path:
-        sys.path.insert(0, str(needed))
-import from_cad  # noqa: E402
-import kit  # noqa: E402
+import kit
+
+UNIT = "MPOSensorUnit"
+PAN_PART = "MPORotor"
+TILT_PART = "MPOCameraRotor"
+
+# Limits measured on the real unit (docs/camera/pan_tilt_unit.md), degrees.
+PAN_RANGE_DEG = (-88.8, 89.0)
+TILT_RANGE_DEG = (-88.8, 88.4)
+
+
+def flat_round_faces(obj: bpy.types.Object) -> list[tuple[float, np.ndarray, np.ndarray]]:
+    """(radius, centre, normal) of every flat circular patch of the mesh, largest first.
+
+    The CAD has no named axes. A flat round patch is the face of a gear, a
+    turntable or a lens, and its centre and normal are a point on the axis
+    and the direction of the axis.
+    """
+    mesh = bmesh.new()
+    mesh.from_mesh(obj.data)
+    seen: set[int] = set()
+    found = []
+    for first in mesh.verts:
+        if first.index in seen:
+            continue
+        seen.add(first.index)
+        stack, island = [first], []
+        while stack:
+            vertex = stack.pop()
+            island.append(vertex)
+            for edge in vertex.link_edges:
+                other = edge.other_vert(vertex)
+                if other.index not in seen:
+                    seen.add(other.index)
+                    stack.append(other)
+        if len(island) < 30:
+            continue
+        points = np.array([obj.matrix_world @ vertex.co for vertex in island])
+        centre = points.mean(axis=0)
+        variance, directions = np.linalg.eigh(np.cov((points - centre).T))
+        spread = np.sqrt(np.abs(variance))
+        if spread[0] < 0.0003 and abs(spread[1] - spread[2]) < 0.15 * spread[2]:
+            box_centre = (points.min(axis=0) + points.max(axis=0)) / 2
+            found.append((float(spread[2]), box_centre, directions[:, 0]))
+    mesh.free()
+    return sorted(found, key=lambda patch: -patch[0])
+
+
+def lens_axis(camera: bpy.types.Object, tilt_axis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(centre of the front of the lens, direction the camera looks), from the round faces of the lens."""
+    across = [patch for patch in flat_round_faces(camera) if abs(float(np.dot(patch[2], tilt_axis))) < 0.3 and patch[0] > 0.004]
+    barrel = [patch for patch in across if abs(float(np.dot(patch[2], across[0][2]))) > 0.99]
+    centres = np.array([patch[1] for patch in barrel])
+    direction = across[0][2]
+    # The lens sticks out of the housing: its faces lie on the side the camera looks to.
+    if float(np.dot(centres.mean(axis=0) - kit.world_points(camera).mean(axis=0), direction)) < 0:
+        direction = -direction
+    front = centres[np.argmax(centres @ direction)]
+    return front, direction
+
+
+def about(point: Vector, angle: float, axis: str) -> Matrix:
+    return Matrix.Translation(point) @ Matrix.Rotation(angle, 4, axis) @ Matrix.Translation(-point)
+
 
 Point = Sequence[float]
 
 SOURCE_PHOTOS = "drawn from photos 01, 04 and 05 of our factory; routes and sizes estimated to a few millimetres"
 SOURCE_LENS = "lens glass and iris ring drawn on the lens of the CAD; colours from photos 01 and 04"
 
-# The CAD colours are flat codes for kinds of parts; the same table as stations.py, for the materials of this unit.
+# The CAD colours are flat codes for kinds of parts; like the table of stations.py, for the materials of this
+# unit. recolour() runs first, and stations.fix_materials leaves a palette colour alone.
 CAD_COLOURS: dict[str, str] = {
     "mat_1": "ft_black",
     "mat_2": "ft_red",
@@ -121,7 +187,7 @@ def _wire(name: str, group: bpy.types.Object, origin: Vector, points: Sequence[P
 
 def lens(tilt: bpy.types.Object, camera: bpy.types.Object, front: np.ndarray, looks: np.ndarray, tilt_axis: np.ndarray) -> None:
     """Glossy dark glass in a light iris ring on the front of the lens of the CAD."""
-    patches = [patch for patch in from_cad.flat_round_faces(camera) if abs(float(np.dot(patch[2], tilt_axis))) < 0.3 and patch[0] > 0.004]
+    patches = [patch for patch in flat_round_faces(camera) if abs(float(np.dot(patch[2], tilt_axis))) < 0.3 and patch[0] > 0.004]
     # spread is the standard deviation of a ring of points, radius / sqrt(2).
     front_radius = min(patches, key=lambda patch: float(np.linalg.norm(patch[1] - front)))[0] * 2**0.5 / kit.MM
     group, origin = _frame("lens_glass", tilt, SOURCE_LENS)
@@ -261,14 +327,14 @@ def lamp_wires(station: bpy.types.Object) -> None:
 
 def camera_box(camera: bpy.types.Object, tilt_z_m: float) -> tuple[Vector, Vector]:
     """Corners (mm) of the camera housing: the part of the tilt part above the tilt gear (outer radius 23.8 mm)."""
-    points = from_cad.world_points(camera)
+    points = kit.world_points(camera)
     above = points[points[:, 2] > tilt_z_m + 0.026]
     return _mm(above.min(axis=0)), _mm(above.max(axis=0))
 
 
 def dress(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Object, front: np.ndarray, looks: np.ndarray, tilt_axis: np.ndarray) -> None:
     """Colours of our factory, lit lamps, lens glass, cables. Call with pan and tilt at 0."""
-    camera = bpy.data.objects[from_cad.TILT_PART]
+    camera = bpy.data.objects[TILT_PART]
     recolour([obj for obj in station.children_recursive if obj.type == "MESH"])
     box = camera_box(camera, tilt.matrix_world.translation.z)
     print(f"CAMERA housing x[{box[0].x:.1f},{box[1].x:.1f}] y[{box[0].y:.1f},{box[1].y:.1f}] z[{box[0].z:.1f},{box[1].z:.1f}] mm")
@@ -276,3 +342,64 @@ def dress(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Obje
     usb_cable(station, pan, tilt, box)
     tilt_motor_wires(pan)
     lamp_wires(station)
+
+
+def build(factory: bpy.types.Object) -> None:
+    """Make the unit of the CAD the part SSC of factory, with joints and extras. The CAD must be in the scene."""
+    unit = bpy.data.objects[UNIT]
+    pan_part, tilt_part = bpy.data.objects[PAN_PART], bpy.data.objects[TILT_PART]
+    in_factory = unit.matrix_world.copy()
+    unit.parent = None
+    unit.matrix_world = in_factory
+    bpy.context.view_layer.update()
+    meshes = [obj for obj in (unit, *unit.children_recursive) if obj.type == "MESH"]
+
+    # The turntable is the largest round face of the pan part, the tilt gear that of the tilt part.
+    turntable = flat_round_faces(pan_part)[0]
+    tilt_gear = flat_round_faces(tilt_part)[0]
+    _, looks = lens_axis(tilt_part, tilt_gear[2])
+    lowest = min(float(kit.world_points(obj)[:, 2].min()) for obj in meshes)
+
+    # Into the frame of the station: the pan axis onto the Z axis and the floor of the unit to Z = 0, then
+    # quarter turns until the camera looks towards +Y. Whole quarter turns keep the unit square to the factory.
+    to_station = Matrix.Rotation(round(math.atan2(looks[0], looks[1]) / (math.pi / 2)) * (math.pi / 2), 4, "Z") @ Matrix.Translation(
+        Vector((-turntable[1][0], -turntable[1][1], -lowest))
+    )
+    kit.move(unit, to_station)
+
+    station = kit.empty("camera_station", None, Vector((0.0, 0.0, 0.0)))
+    kit.adopt(unit, station)
+    turntable = flat_round_faces(pan_part)[0]
+    pan = kit.empty("pan", station, Vector((0.0, 0.0, turntable[1][2])))
+    # The CAD is not drawn at pan 0 and tilt 0. Turn each part back by what the lens shows, so that zero means straight and level.
+    _, looks = lens_axis(tilt_part, flat_round_faces(tilt_part)[0][2])
+    rest_pan = math.atan2(looks[0], looks[1])
+    kit.move(pan_part, Matrix.Rotation(rest_pan, 4, "Z"))
+    kit.adopt(pan_part, pan)
+
+    tilt_gear = flat_round_faces(tilt_part)[0]
+    tilt_origin = Vector((0.0, 0.0, float(tilt_gear[1][2])))
+    tilt = kit.empty("tilt", pan, tilt_origin)
+    _, looks = lens_axis(tilt_part, tilt_gear[2])
+    rest_tilt = math.asin(max(-1.0, min(1.0, float(looks[2]))))
+    kit.move(tilt_part, about(tilt_origin, -rest_tilt, "X"))
+    kit.adopt(tilt_part, tilt)
+
+    front, looks = lens_axis(tilt_part, flat_round_faces(tilt_part)[0][2])
+    kit.empty("optical_centre", tilt, Vector(front))
+    print(f"REST pan {math.degrees(rest_pan):.2f} deg, tilt {math.degrees(rest_tilt):.2f} deg; now looks along {np.round(looks, 3)}")
+    print(f"AXES pan joint {pan.matrix_world.translation.z * 1000:.1f} mm above the floor of the unit, tilt axis {tilt_origin.z * 1000:.1f} mm, lens {np.round(front * 1000, 1)} mm")
+
+    dress(station, pan, tilt, front, looks, flat_round_faces(tilt_part)[0][2])
+
+    pan["joint_axis_gltf"] = "-Y"
+    pan["range_deg"] = list(PAN_RANGE_DEG)
+    tilt["joint_axis_gltf"] = "+X"
+    tilt["range_deg"] = list(TILT_RANGE_DEG)
+    station["dimensions"] = "fischertechnik CAD of the factory"
+
+    stands_at = to_station.inverted()
+    ssc = kit.group("SSC", factory, kit.FROM_CAD, tuple(stands_at.translation / kit.MM))
+    station.matrix_world = stands_at
+    bpy.context.view_layer.update()
+    kit.adopt(station, ssc)

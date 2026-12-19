@@ -48,7 +48,6 @@ import studio  # noqa: E402
 
 MODELS = kit.REPO_ROOT / "factory_models"
 SOURCE = MODELS / "sources" / "base" / "imt_atlantique" / "training_factory_industry_simplified.glb"
-CAMERA_STATION = MODELS / "camera_station" / "camera_station.glb"
 PARTS_DIR = MODELS / "factory_24v" / "parts"
 ASSEMBLY = Path(__file__).resolve().with_name("assembly.json")
 
@@ -57,10 +56,10 @@ ASSEMBLY = Path(__file__).resolve().with_name("assembly.json")
 PARTS = ("base", *sorted(path.stem for path in (Path(__file__).resolve().parent / "parts").glob("*.py") if path.stem != "base"))
 
 
-def build(source: Path | None, camera_station: Path, parts: tuple[str, ...]) -> tuple[bpy.types.Object, dict[str, str]]:
+def build(source: Path | None, parts: tuple[str, ...]) -> tuple[bpy.types.Object, dict[str, str]]:
     """Build the factory. Returns its root and, for every top node, the module that drew it."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    factory = kit.from_cad.empty("factory_24v", None, (0.0, 0.0, 0.0))
+    factory = kit.empty("factory_24v", None, (0.0, 0.0, 0.0))
     factory["variant"] = "Training Factory Industry 4.0 24V with PLC S7-1500, Art. 560840"
     factory["source"] = "stations: " + kit.FROM_CAD + "; control parts and base: " + kit.FROM_PHOTOS
     drawn_by: dict[str, str] = {}
@@ -70,7 +69,7 @@ def build(source: Path | None, camera_station: Path, parts: tuple[str, ...]) -> 
             drawn_by.setdefault(node.name, module)
 
     if source is not None:
-        stations.build(factory, source, camera_station)
+        stations.build(factory, source)
         # Before the parts: a part may hang its geometry on a joint node, so that it moves with the axis.
         joints.apply(factory)
         claim("stations")
@@ -156,7 +155,6 @@ def main() -> None:
     arguments = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=SOURCE, help="glTF file of the 9 V factory (default: %(default)s)")
-    parser.add_argument("--camera-station", type=Path, default=CAMERA_STATION, help="result of from_cad.py (default: %(default)s)")
     parser.add_argument("--parts-dir", type=Path, default=PARTS_DIR, help="where the part files go (default: %(default)s)")
     parser.add_argument("--assembly", type=Path, default=ASSEMBLY, help="list of the parts (default: %(default)s)")
     parser.add_argument("--no-export", action="store_true", help="write no glTF files")
@@ -169,12 +167,11 @@ def main() -> None:
     parser.add_argument("--size", default="1600x1200", help="size of the images in pixels (default: %(default)s)")
     args = parser.parse_args(arguments)
     if not args.no_cad:
-        for needed in (args.source, args.camera_station):
-            if not needed.is_file():
-                sys.exit(f"factory_24v: {needed} is missing (docs/camera/model.md says where the CAD comes from)")
+        if not args.source.is_file():
+            sys.exit(f"factory_24v: {args.source} is missing (factory_models/README.md says where the CAD comes from)")
 
     parts = tuple(name for name in args.parts.split(",") if name)
-    factory, drawn_by = build(None if args.no_cad else args.source, args.camera_station, parts)
+    factory, drawn_by = build(None if args.no_cad else args.source, parts)
     for node in sorted(factory.children, key=lambda node: node.name):
         print(f"NODE {node.name}: {sum(1 for part in node.children_recursive if part.type == 'MESH')} meshes")
     if not args.no_export:

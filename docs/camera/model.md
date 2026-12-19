@@ -1,7 +1,8 @@
 # 3D model of the camera station
 
-Status: 2026-12-06. Third version. The layout follows the drawing of the station in the occupancy plan.
-The shapes of the blocks are simple. Only the camera body has true dimensions.
+Status: 2026-12-19. The camera station is a part of the model of the factory (`docs/factory_model/`).
+Its shape comes from the CAD data of fischertechnik. Colours, lamps, lens glass and cables are drawn from photos of our station.
+The earlier model, drawn by hand from the occupancy plan, is removed. The git history has it (`assets/camera_station/build.py`).
 
 ## Purpose
 
@@ -14,9 +15,10 @@ Thus the same model follows the real camera and the mock camera.
 
 | File | Content |
 |---|---|
-| `assets/camera_station/build.py` | The Blender script that makes the model and the images. |
-| `assets/camera_station/camera_station.glb` | The model in glTF format. The unit is the metre. |
-| `docs/camera/img/model_*.png` | Images of the model. |
+| `assets/factory_24v/camera_station.py` | Gives the station of the CAD its joints and the extras of our station. A step of `assets/factory_24v/build.py`. |
+| `factory_models/factory_24v/parts/ssc.glb` | The model in glTF format: the part SSC of the factory. The unit is the metre. Stored in Git LFS. |
+| `factory_models/factory_24v/parts_web/ssc.glb` | The same part, a tenth of the size, for the page. |
+| `docs/camera/img/model_*.png` | Images of the earlier model, drawn by hand. |
 | `docs/camera/img/compare_*.png` | A photo and the model from the same side. |
 | `docs/camera/reference_photos/` | Photos of the real factory, taken on site. |
 
@@ -25,14 +27,16 @@ Remove this photo or crop it before you publish the repository.
 
 ## How to make the model again
 
-Blender 5.2 is necessary. It is not in the dev shell.
+The camera station is made with the factory. Blender is necessary. It is not in the dev shell.
 
 ```
-nix shell nixpkgs#blender -c blender -b -P assets/camera_station/build.py -- --renders docs/camera/img
+nix shell nixpkgs#blender -c blender -b -P assets/factory_24v/build.py
+assets/factory_24v/optimise.sh
 ```
 
-The command writes the glTF file and six images. It takes about three minutes.
-Add `--only model_head` to make one image only. Then the command does not write the glTF file.
+The first command writes all parts of the factory, `ssc.glb` among them. It takes less than a minute.
+The second command writes the light copies for the page.
+`docs/factory_model/README.md` describes the build.
 
 ## How to see the model move
 
@@ -50,6 +54,7 @@ The page uses three.js. The dev shell supplies it in `THREE_JS_DIR`.
 
 http://localhost:8137/factory shows the whole factory with the same camera station, from the same feed.
 It loads the parts that `assets/factory_24v/assembly.json` lists, from `factory_models/factory_24v/`, the light parts first.
+The page of the station alone shows the part SSC of the same list.
 A part file that is missing is listed as missing; the other parts are shown.
 The box "Model, seen by the camera" shows the model from the node `optical_centre`, beside the latest frame.
 The field of view of that view is a placeholder of 60 degrees, as in `factory_io/sim/room_view.py`.
@@ -60,15 +65,8 @@ Other options in the address: `?station=SSC` starts at a station, `?ao=0` withou
 The CAD model of the factory is on the Internet in some research repositories. It is the property of fischertechnik.
 fischertechnik gives it to owners of a factory on request.
 
-`assets/camera_station/from_cad.py` cuts the camera station out of such a model and gives it the nodes and axes of our model:
-
-```
-nix shell nixpkgs#blender -c blender -b -P assets/camera_station/from_cad.py -- \
-    --source factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb
-```
-
-The command writes `factory_models/camera_station/camera_station.glb`.
-If this file is there, the viewer shows it. If not, the viewer shows the model from `build.py`.
+`assets/factory_24v/camera_station.py` takes the camera station of such a model and gives it the nodes and axes of the section "Structure of the model".
+The build of the factory reads `factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb`.
 
 The folder `factory_models/` is stored in Git LFS. Put all CAD models from the Internet in `factory_models/sources/`, each source in its own folder: in `base/` if a script reads it, in `ref/` if not.
 
@@ -79,14 +77,13 @@ The folder `factory_models/` is stored in Git LFS. Put all CAD models from the I
 | `sources/ref/modular_gui/` | Full factory, FBX | TomasSedlacek99 |
 | `sources/ref/sintef_sindit/` | Four stations, STEP. Blender cannot read STEP. | SINTEF |
 | `sources/ref/aws_lowpoly/` | Simple model made by hand | FabianBellgardt |
-| `camera_station/` | The result of `from_cad.py` | |
-The script was made for the file `training_factory_industry_simplified.glb` of IMT Atlantique
+`camera_station.py` was made for the file `training_factory_industry_simplified.glb` of IMT Atlantique
 (https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry, branch `dev`).
 In that file the camera station is the node `MPOSensorUnit`.
 
-Values from the CAD model that are different in our model from `build.py`:
+Values from the CAD model that were different in the earlier model drawn by hand:
 
-| Item | CAD model | Model from `build.py` |
+| Item | CAD model | Model drawn by hand |
 |---|---|---|
 | Tilt gear | outer diameter 47.6 mm (30 teeth) | 40 teeth, radius 30 mm |
 | Height of the tilt axis above the pan joint | 67.3 mm | 72.5 mm |
@@ -98,21 +95,21 @@ The script turns the camera to pan 0 and tilt 0. It finds the two axes and the l
 ## Structure of the model
 
 The model has three levels. Each level is a named node in the glTF file.
-The file has 12 nodes. Each node below a level is one mesh.
+The file has 50 nodes. The names that start with `MPO` are those of the CAD.
 
 ```
-camera_station           fixed
-|-- mpo_housing          oven housing of the multi-processing station
-|-- deck                 base plate, frame of black beams, four blocks below the ring
-|-- slew_ring            black gear ring with 58 teeth
-|-- pan_drive            pan motor, worm shaft, traffic light, red "online" lamp, label
-|-- reference_switch     switch of the pan axis
-`-- pan                  turns about the vertical axis
-    |-- pan_body         turntable, two cheeks, tilt motor, pinion, switch of the tilt axis, wires
-    `-- tilt             turns about the horizontal axis
-        |-- tilt_cradle  axle, black tilt gear with 40 teeth, block below the camera
-        |-- camera_body  camera, lens, USB cable with ferrite
-        `-- optical_centre   the point where a virtual camera goes
+SSC                      the part: where the station stands in the factory
+`-- camera_station       fixed; the frame of the rules below
+    |-- MPOSensorUnit    structure, pan motor, gear, lamps, switch of the pan axis
+    |-- lamp_wiring      leads of the lamps and the pan motor
+    |-- usb_cable_fixed  USB cable below the turntable
+    `-- pan              turns about the vertical axis
+        |-- MPORotor         turntable, cheeks, tilt motor
+        |-- m2_wiring, pan_back_wiring, usb_cable_pan
+        `-- tilt             turns about the horizontal axis
+            |-- MPOCameraRotor   tilt gear, camera, lens
+            |-- lens_glass, usb_cable_tilt
+            `-- optical_centre   the point where a virtual camera goes
 ```
 
 Rules for a viewer:
@@ -120,13 +117,19 @@ Rules for a viewer:
 - Set only the rotation of the node `pan` and the rotation of the node `tilt`.
 - For a pan angle `p` in degrees, turn `pan` by `-p` about the glTF axis +Y.
 - For a tilt angle `t` in degrees, turn `tilt` by `+t` about the glTF axis +X.
-- At pan 0 and tilt 0, the camera points along the glTF axis -Z.
+- At pan 0 and tilt 0, the camera points along the axis -Z of the node `camera_station`.
+  In the factory this node is turned: there the camera points to the front of the factory.
+- The file does not store the joints at 0. It stores them at the angles that our camera stands at in the photos:
+  the property `rest` in the `extras` of each joint node (pan 22.5, tilt -15 degrees). Turn by the angle minus `rest`.
 - Pan increases to the right. Tilt increases upward. This agrees with `i/ptu/pos`.
-- Each joint node has the properties `joint_axis_gltf` and `range_deg` in its `extras`.
+- Each joint node has the properties `joint_axis_gltf`, `range_deg` and `rest` in its `extras`.
 
-A better model can replace this model. It must have the same node names and the same axes.
+Another model can replace this model. It must have the same node names and the same axes.
 
 ## Dimensions
+
+The ranges and the camera body apply to our station. The other rows are the values of the earlier model drawn by hand.
+The model from the CAD has the values of the CAD (see the table above).
 
 | Item | Value | Source |
 |---|---|---|
@@ -160,12 +163,10 @@ The model uses 30.5 mm as the depth of the housing and the lens together.
    Our unit does not show such an asymmetry: moves to the two sides of the centre were correct within 1 degree
    (`docs/order_run/observations_20261204.md`).
 5. Ask the chair to request the CAD data from fischertechnik. Then the team can share the model.
-6. The blocks are boxes with a dark line for the groove. Real blocks have pins, grooves and holes.
-7. The real station has more small parts and many more cables than the model. The cables in the model are examples.
-8. The USB cable is a part of the node `tilt`. It does not bend when the camera tilts.
-9. The lamps do not change. The model shows the green lamp on.
-10. The position of the worm shaft of the pan motor is an estimate. The drawing does not show it clearly.
-11. The occupancy plan is not consistent about the motors. See the section below.
+6. The real station has more cables than the model. The cables in the model are drawn from photos; their routes are estimates.
+7. The USB cable has a piece on each joint. The pieces meet on the axes and do not bend when the camera moves.
+8. The lamps do not change. The model shows the green lamp and the red "online" lamp on.
+9. The occupancy plan is not consistent about the motors. See the section below.
 
 ## What we found on the Internet
 
@@ -225,7 +226,7 @@ Factory, 24 V version:
 CAD models of the factory (property of fischertechnik):
 
 - Full factory as glTF and Blender file, with a node for each station. The camera station is `MPO/MPOSensorUnit`.
-  `from_cad.py` uses this file: https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`)
+  The build of the factory uses this file: https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`)
 - Full 24 V factory as glTF, with a description of the moving axes of each station (`docs/STATIONS.md`): https://github.com/jonathangu0/Smart-Factory-Digital-Twin
 - Full factory as FBX: https://github.com/TomasSedlacek99/Modular_GUI
 - STEP files of the high-bay warehouse, the multi-processing station, the vacuum gripper and the sorting line.

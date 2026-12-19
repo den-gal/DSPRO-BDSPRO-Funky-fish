@@ -9,18 +9,15 @@ so that one plastic has one colour in the whole model.
 """
 
 import math
-import sys
 from pathlib import Path
 from typing import Sequence
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-# from_cad.py is a Blender script next door, not a package.
-sys.path.insert(0, str(REPO_ROOT / "assets" / "camera_station"))
-import from_cad  # noqa: E402
 
 MM = 0.001
 
@@ -430,10 +427,40 @@ def text(
     return obj
 
 
+def world_points(obj: bpy.types.Object) -> np.ndarray:
+    return np.array([obj.matrix_world @ vertex.co for vertex in obj.data.vertices])
+
+
+def move(obj: bpy.types.Object, transform: Matrix) -> None:
+    obj.matrix_world = transform @ obj.matrix_world
+    bpy.context.view_layer.update()
+
+
+def adopt(child: bpy.types.Object, parent: bpy.types.Object) -> None:
+    """Make parent the parent of child without moving child."""
+    world = child.matrix_world.copy()
+    child.parent = parent
+    child.matrix_parent_inverse = parent.matrix_world.inverted()
+    child.matrix_world = world
+    bpy.context.view_layer.update()
+
+
+def empty(name: str, parent: bpy.types.Object | None, location: Vector) -> bpy.types.Object:
+    """An empty at a point of the world; with a parent, adopted by it."""
+    node = bpy.data.objects.new(name, None)
+    node.empty_display_size = 0.02
+    bpy.context.scene.collection.objects.link(node)
+    node.location = location
+    bpy.context.view_layer.update()
+    if parent is not None:
+        adopt(node, parent)
+    return node
+
+
 def lowest_point(root: bpy.types.Object) -> float:
     """Lowest Z of every mesh below root, in metres in the world."""
     return min(
-        float(from_cad.world_points(obj)[:, 2].min())
+        float(world_points(obj)[:, 2].min())
         for obj in (root, *root.children_recursive)
         if obj.type == "MESH" and len(obj.data.vertices)
     )

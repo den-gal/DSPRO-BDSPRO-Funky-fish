@@ -11,9 +11,9 @@ show.
 | Part file | `factory_models/factory_24v/parts/<node>.glb`, one per node below |
 | Nodes | `HBW`, `VGR`, `DPS`, `MPO`, `SLD`, `SSC` (with `pan`, `tilt`, `optical_centre`), `ENV`, `PLATE_LINKS` |
 
-Source files: `factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb`
-(the 9 V CAD as glTF by IMT Atlantique) and `factory_models/camera_station/camera_station.glb`
-(the camera station cut out of it with its joints by `assets/camera_station/from_cad.py`).
+Source file: `factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb`
+(the 9 V CAD as glTF by IMT Atlantique). `assets/factory_24v/camera_station.py` gives the camera
+station of that file its joints and the extras of our station (`docs/camera/model.md`).
 
 ## Dimensions and sources
 

@@ -9,8 +9,7 @@ about each source.
 
 ```
 factory_models/
-  factory_24v/                    built here   our 24 V factory
-  camera_station/                 built here   the camera station with pan and tilt joints
+  factory_24v/                    built here   our 24 V factory, the camera station among its parts
   sources/
     base/                         downloads that the build reads
       imt_atlantique/                          9 V factory, glTF, named station nodes
@@ -24,15 +23,16 @@ factory_models/
 
 A download moves from `ref/` to `base/` when a script starts to read it.
 
-## Models built here
+## Model built here
 
-Both are made from `sources/base/imt_atlantique/` and can be made again at any time. Blender
-is not in the dev shell; `nix shell nixpkgs#blender -c blender ...` runs it.
+Made from `sources/base/` and can be made again at any time. Blender is not in the dev shell;
+`nix shell nixpkgs#blender -c blender ...` runs it.
 
 | File | Made by | What it is |
 |---|---|---|
 | `factory_24v/parts/*.glb`, `factory_24v/factory_24v.glb` | `blender -b -P assets/factory_24v/build.py`, then `blender -b -P assets/factory_24v/assemble.py` | Our factory (Art. 560840) as one file per part and as one file. Stations from the 9 V CAD; tray, PLC, controller, boards, cables, hoses and workpieces drawn from photos and data sheets. Every node has a `source` property. See `docs/factory_model/`. |
-| `camera_station/camera_station.glb` | `blender -b -P assets/camera_station/from_cad.py -- --source factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb` | The camera station alone, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this file. `factory_24v/` needs it. |
+| `factory_24v/parts/ssc.glb` | the same build (`assets/factory_24v/camera_station.py`) | The camera station, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this part alone on its first page. See `docs/camera/model.md`. |
+| `factory_24v/parts_web/*.glb` | `assets/factory_24v/optimise.sh` | The parts again, quantized and compressed, for the page. |
 
 ## Downloads (`sources/`)
 

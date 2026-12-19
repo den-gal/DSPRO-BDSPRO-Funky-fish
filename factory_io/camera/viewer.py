@@ -15,9 +15,10 @@ a move, which i/ptu/pos never tells.
 The page needs three.js, which the dev shell provides as THREE_JS_DIR.
 docs/camera/model.md describes the model and the two joints the page moves.
 
-/factory shows the whole factory instead: the parts that
-assets/factory_24v/assembly.json lists, from factory_models/factory_24v/,
-with the same camera station turned the same way.
+The model is the camera station of the factory model: the part SSC in
+factory_models/factory_24v/. /factory shows the whole factory instead: the
+parts that assets/factory_24v/assembly.json lists, with the same camera
+station turned the same way.
 """
 
 import argparse
@@ -45,9 +46,6 @@ FACTORY_PAGE_FILE = Path(__file__).with_name("factory.html")
 SHARED_SCRIPT = Path(__file__).with_name("station_pose.js")
 # The joint rule and the timeline player of the factory page.
 PLAYER_SCRIPT = Path(__file__).with_name("joint_player.js")
-BUILT_MODEL = REPO_ROOT / "assets" / "camera_station" / "camera_station.glb"
-# Stored in Git LFS: the camera station cut out of fischertechnik's CAD.
-CAD_MODEL = REPO_ROOT / "factory_models" / "camera_station" / "camera_station.glb"
 # The manifest of the factory's parts; its file entries are relative to FACTORY_MODEL_DIR.
 # The two places of the factory model: how it is made, and the files it is made into.
 FACTORY_ASSETS_DIR = REPO_ROOT / "assets" / "factory_24v"
@@ -61,6 +59,8 @@ TIMELINES_DIR = FACTORY_ASSETS_DIR / "timelines"
 # the bytes), under the same names; the page gets those where they exist.
 FULL_PARTS_PREFIX = "parts/"
 WEB_PARTS_PREFIX = "parts_web/"
+# The part of the factory that is the camera station, with the nodes pan, tilt and optical_centre.
+CAMERA_STATION_PART = "ssc.glb"
 DEFAULT_PORT = 8137
 
 # An idle event stream is only noticed as dead when something is written to it.
@@ -80,9 +80,10 @@ GZIP_SUFFIXES = {".glb", ".json", ".js"}
 GZIP_LEVEL = 6
 
 
-def model_file(cad_model: Path = CAD_MODEL, built_model: Path = BUILT_MODEL) -> Path:
-    """The model to show: the one from_cad.py cut out of the CAD if it is there, else the one build.py made."""
-    return cad_model if cad_model.is_file() else built_model
+def model_file(factory_dir: Path = FACTORY_MODEL_DIR) -> Path:
+    """The camera station to show: the part of the factory, its light copy if optimise.sh made one."""
+    web = factory_dir / WEB_PARTS_PREFIX / CAMERA_STATION_PART
+    return web if web.is_file() else factory_dir / FULL_PARTS_PREFIX / CAMERA_STATION_PART
 
 
 def pose_event(payload: bytes) -> str | None:
@@ -196,7 +197,7 @@ def make_server(
     three_root = three_dir.resolve()
     factory_root = factory_dir.resolve()
     timelines_root = timelines_dir.resolve()
-    served_model = model if model is not None else model_file()
+    served_model = model if model is not None else model_file(factory_dir)
     frame_feed = frames if frames is not None else LatestFeed()
     # Compressed bodies by ETag: a part is compressed once, not on every reload.
     compressed: dict[str, bytes] = {}
@@ -340,7 +341,7 @@ def page_server(port: int, feed: LatestFeed, frames: LatestFeed) -> ThreadingHTT
     model = model_file()
     if not model.is_file():
         raise FileNotFoundError(
-            f"{model} is missing; build it with assets/camera_station/build.py"
+            f"{model} is missing; build it with assets/factory_24v/build.py"
         )
     return make_server(feed, port, three_dir, model, frames)
 

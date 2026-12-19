@@ -37,10 +37,11 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
   5 skipped) and `/factory?timeline=demo` plays an 84 s order.
   Open: `vgr_lift` is 41 to 55 mm too low against the surfaces, pucks jump after the
   ejectors (no chute slope), belt links do not move, frame rate on a real GPU is unchecked.
-- **Camera station extras** (`assets/camera_station/extras.py`, `from_cad.py`).
+- **Camera station**: since 2026-12-19 a step of the factory build (`assets/factory_24v/camera_station.py`);
+  the page of the station alone shows the part `ssc.glb`. The hand-drawn model and the separate file are removed.
 - **Studio second pass**: bevels on the CAD edges and a phone look, render only.
 - **Exported model files**: `factory_models/factory_24v/` was built from the code of
-  2026-12-18 (21 parts, the merged file, `parts_web/` with 1.66 M triangles and 1833 draw
+  2026-12-18, `ssc.glb` and the merged file from that of 2026-12-19 (21 parts, the merged file, `parts_web/` with 1.66 M triangles and 1833 draw
   calls). Nothing checks that they follow the code: build and run `optimise.sh` again after
   a change. The Siemens housings the PLC needs are in `factory_models/sources/base/siemens/`.
 - **Top-down video**: a 123 s video from above was given last. Its measurements, as far as
@@ -52,9 +53,10 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 
 ## Could be done next
 
-1. **Restructure** (approved): one umbrella `factory_model/` with `vendor/`, `factory_24v/`
-   (scripts, `parts/`, `out/` for generated GLBs) and `camera_station/`. LFS rules by `out/`
-   and `vendor/`. Rename `detail_mpo_sld.py` to `cylinder_pistons.py`.
+1. **Restructure**: done on 2026-12-19 as far as the owner wanted it. Downloads are in
+   `factory_models/sources/base/` (read by the build) and `sources/ref/` (not read); the camera
+   station is part of the factory build. The scripts stay in `assets/factory_24v/`.
+   Still open: rename `detail_mpo_sld.py` to `cylinder_pistons.py`.
 2. **Finish the video measurements**. Settled: the board size is the data sheet's 1140 x 740
    (the video gives a side ratio of 1.485 +-0.02 for the case; the 1195 x 757 from photo 1
    was lens distortion, so readings near the left edge of photo 1 are about 35 mm off).

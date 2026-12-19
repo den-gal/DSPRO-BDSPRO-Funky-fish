@@ -1,7 +1,7 @@
 # 3D model of the factory
 
 A model of our factory (Training Factory Industry 4.0 24V with PLC S7-1500,
-Art. 560840) for the digital twin and for pictures. Status: 2026-12-18.
+Art. 560840) for the digital twin and for pictures. Status: 2026-12-19.
 
 The model is a set of parts. Each part is one glTF file. A list says which
 parts belong to the model, and one command puts them together.
@@ -12,9 +12,14 @@ assets/factory_24v/            how the model is made (Blender scripts)
   assemble.py                  puts the part files together into one file
   assembly.json                the list of the parts
   parts/                       one script per part that we draw ourselves
+  camera_station.py            the camera station: joints and what only our station has
 factory_models/factory_24v/    the result (Git LFS)
   parts/NAME.glb               one file per part
+  parts_web/NAME.glb           the same parts, light, for the page (optimise.sh)
   factory_24v.glb              all parts in one file
+factory_models/sources/        downloads (Git LFS)
+  base/                        what the build reads: the 9 V CAD, the Siemens housings
+  ref/                         other models of the factory, to compare; no script reads them
 docs/factory_model/
   parts/NAME.md                one page per part: sources, dimensions, open points
   joints.md                    the moving axes

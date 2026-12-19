@@ -39,7 +39,7 @@ def placement(part: dict) -> Matrix:
 
 def assemble(assembly: dict, model_dir: Path) -> bpy.types.Object:
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    factory = kit.from_cad.empty(assembly["name"], None, Vector((0.0, 0.0, 0.0)))
+    factory = kit.empty(assembly["name"], None, Vector((0.0, 0.0, 0.0)))
     factory["variant"] = "Training Factory Industry 4.0 24V with PLC S7-1500, Art. 560840"
     for part in assembly["parts"]:
         path = model_dir / part["file"]
@@ -52,7 +52,7 @@ def assemble(assembly: dict, model_dir: Path) -> bpy.types.Object:
         for root in roots:
             root.matrix_world = placement(part) @ root.matrix_world
             bpy.context.view_layer.update()
-            kit.from_cad.adopt(root, factory)
+            kit.adopt(root, factory)
         print(f"PART {part['name']}: {path.name}")
     return factory
 

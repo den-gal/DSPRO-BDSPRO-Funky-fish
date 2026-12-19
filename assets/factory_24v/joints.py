@@ -4,7 +4,7 @@ The model is the 3D side of the digital twin. Every axis of a station is an
 empty ("joint") at a point of the axis; the CAD nodes that the axis moves
 hang below it, and a joint that rides on another hangs below that one, as
 the mechanics do (HBW: travel -> lift -> fork). The camera station brings
-its joints "pan" and "tilt" (assets/camera_station/from_cad.py); they are
+its joints "pan" and "tilt" (camera_station.py); they are
 listed here too, so that one table has every axis.
 
 Values are those of the PLC of the 24 V factory where it has the axis
@@ -40,7 +40,8 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 
-from kit import MM, from_cad
+import kit
+from kit import MM
 
 MANUAL = "manual"
 PLC = "PLC of the 24 V factory"
@@ -181,7 +182,7 @@ JOINTS: tuple[Joint, ...] = (
               (0.0, 37.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 24 at the edge of the chute")
         for colour, y in (("White", -156.0), ("Red", -216.0), ("Blue", -276.0))
     ),
-    # Made by assets/camera_station/from_cad.py; limits measured on our unit (docs/camera/pan_tilt_unit.md).
+    # Made by camera_station.py; limits measured on our unit (docs/camera/pan_tilt_unit.md).
     # At pan 0 the camera looks to the front (-Y); a positive pan turns it clockwise seen from above.
     # Our camera stands panned 20 to 25 deg towards -X and tilted 10 to 20 deg down (photos).
     Joint("SSC", "pan", None, (), "revolute", None, "-Z",
@@ -281,10 +282,10 @@ def apply(factory: bpy.types.Object) -> None:
         if joint.moves:
             # Made without a parent, the joint is not turned in the world, so its own axes are those of
             # the factory; adopt keeps that.
-            node = from_cad.empty(joint.name, None, frame @ (Vector(joint.origin) * MM))
-            from_cad.adopt(node, bpy.data.objects[joint.parent or joint.station])
+            node = kit.empty(joint.name, None, frame @ (Vector(joint.origin) * MM))
+            kit.adopt(node, bpy.data.objects[joint.parent or joint.station])
             for moved in joint.moves:
-                from_cad.adopt(bpy.data.objects[moved], node)
+                kit.adopt(bpy.data.objects[moved], node)
         else:
             node = bpy.data.objects[joint.name]
         node["joint_kind"] = joint.kind

@@ -10,7 +10,6 @@ import pytest
 
 from factory_io.camera.ptu_position import PTU_UNITS_PER_DEGREE, PtuPosition
 from factory_io.camera.viewer import (
-    BUILT_MODEL,
     LatestFeed,
     frame_event,
     make_server,
@@ -33,6 +32,7 @@ def three_dir(tmp_path: Path) -> Path:
 
 
 PART = b"glTF part of the factory"
+STATION = b"glTF camera station"
 
 
 @pytest.fixture
@@ -40,6 +40,7 @@ def factory_dir(tmp_path: Path) -> Path:
     directory = tmp_path / "factory_24v"
     (directory / "parts").mkdir(parents=True)
     (directory / "parts" / "dps.glb").write_bytes(PART)
+    (directory / "parts" / "ssc.glb").write_bytes(STATION)
     return directory
 
 
@@ -76,7 +77,6 @@ def served(
         feed,
         port=0,
         three_dir=three_dir,
-        model=BUILT_MODEL,
         frames=frames,
         assembly=assembly,
         factory_dir=factory_dir,
@@ -186,14 +186,13 @@ def test_ignores_a_payload_that_is_not_a_position(payload: bytes) -> None:
     assert pose_event(payload) is None
 
 
-def test_prefers_the_model_from_the_cad_over_the_one_in_the_repository(
-    tmp_path: Path,
+def test_the_camera_station_is_a_part_of_the_factory_and_its_light_copy_wins(
+    factory_dir: Path,
 ) -> None:
-    built, cad = tmp_path / "built.glb", tmp_path / "cad.glb"
-    built.write_bytes(b"glTF built")
-    assert model_file(cad, built) == built
-    cad.write_bytes(b"glTF cad")
-    assert model_file(cad, built) == cad
+    assert model_file(factory_dir) == factory_dir / "parts" / "ssc.glb"
+    (factory_dir / "parts_web").mkdir()
+    (factory_dir / "parts_web" / "ssc.glb").write_bytes(b"glTF light")
+    assert model_file(factory_dir) == factory_dir / "parts_web" / "ssc.glb"
 
 
 def test_serves_the_page_and_the_model(served: Served) -> None:
@@ -205,7 +204,7 @@ def test_serves_the_page_and_the_model(served: Served) -> None:
     status, content_type, model = get(port, "/camera_station.glb")
     assert status == 200
     assert content_type == "model/gltf-binary"
-    assert model[:4] == b"glTF"
+    assert model == STATION
 
 
 def test_serves_three_js_and_nothing_outside_its_directory(served: Served) -> None:
@@ -352,7 +351,6 @@ def test_the_factory_page_hears_of_a_missing_manifest(
         LatestFeed(),
         port=0,
         three_dir=three_dir,
-        model=BUILT_MODEL,
         assembly=tmp_path / "no_assembly.json",
         factory_dir=factory_dir,
     )

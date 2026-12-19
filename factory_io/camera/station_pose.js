@@ -16,14 +16,21 @@ export const STALE_AFTER_MS = 8000;
 const PAN_AXIS = new THREE.Vector3(0, -1, 0);
 const TILT_AXIS = new THREE.Vector3(1, 0, 0);
 
+// The file stores a joint at the angle of its extras "rest" (degrees), not at 0: the factory is drawn
+// with the camera turned the way ours stands. This is the rotation of the node at angle 0.
+function atZero(node, axis) {
+  const rest = node.userData.rest ?? 0;
+  return node.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, THREE.MathUtils.degToRad(-rest)));
+}
+
 // The two joints below root, with the rotation they have at pan 0 and tilt 0; null if root has no camera station.
 export function findJoints(root) {
   const pan = root.getObjectByName('pan');
   const tilt = root.getObjectByName('tilt');
   if (!pan || !tilt) return null;
   return {
-    pan: { node: pan, rest: pan.quaternion.clone() },
-    tilt: { node: tilt, rest: tilt.quaternion.clone() },
+    pan: { node: pan, rest: atZero(pan, PAN_AXIS) },
+    tilt: { node: tilt, rest: atZero(tilt, TILT_AXIS) },
   };
 }
 

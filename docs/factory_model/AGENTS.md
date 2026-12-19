@@ -36,7 +36,7 @@ before you change the model.
    make a material in the module.
 3. A part script does not read the objects of the CAD. It uses
    coordinates, with a comment that names the CAD node they were measured
-   on. Only `stations.py` and `joints.py` change the CAD.
+   on. Only `stations.py`, `camera_station.py` and `joints.py` change the CAD.
    One exception: a part that takes the place of CAD geometry (`signs.py`,
    `valves.py`) removes that geometry in one function named
    `remove_cad_...()`, does nothing when the CAD is not loaded, and says
