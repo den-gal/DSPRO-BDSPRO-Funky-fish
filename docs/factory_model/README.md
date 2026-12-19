@@ -25,6 +25,7 @@ docs/factory_model/
   joints.md                    the moving axes
   sources.md                   what the model is built from; no public 24 V model exists
   capture.md                   what to photograph and measure at the factory on the next visit
+  visit_steps.md               the visit step by step, with pictures (img/visit/)
   status.md                    what is done, what is half done, what could be done next
   notes/                       raw research notes of the agents (measurements, vendor CAD)
   AGENTS.md                    the rules for work on the model, for coding agents
