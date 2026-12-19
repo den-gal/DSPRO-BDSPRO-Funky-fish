@@ -13,7 +13,7 @@ Public constants for other modules: `RIBBON_OUTLETS` (where the five grey ribbon
 
 ## Geometry: vendor CAD or drawn
 
-The housings come from Siemens CAx models (STEP from `https://www.automation.siemens.com/bilddb/interfaces/searchbymlfb.aspx?source=CAX&mlfb=<article number>`, converted to GLB). Siemens names the files by drawing number (`G_ST70_XX_<number>V`). `VENDOR_FILES` in `plc.py` maps each article number to its file; the article numbers come from the STEP headers. Files are looked up in `factory_models/vendor/siemens/` first, then in the work directory. A missing file means the drawn box is used.
+The housings come from Siemens CAx models (STEP from `https://www.automation.siemens.com/bilddb/interfaces/searchbymlfb.aspx?source=CAX&mlfb=<article number>`, converted to GLB). Siemens names the files by drawing number (`G_ST70_XX_<number>V`). `VENDOR_FILES` in `plc.py` maps each article number to its file; the article numbers come from the STEP headers. Files are looked up in `factory_models/sources/base/siemens/` first, then in the work directory. A missing file means the drawn box is used.
 
 | Part | Article (file) | Note |
 |---|---|---|

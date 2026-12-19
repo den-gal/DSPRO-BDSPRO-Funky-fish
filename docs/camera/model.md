@@ -64,21 +64,21 @@ fischertechnik gives it to owners of a factory on request.
 
 ```
 nix shell nixpkgs#blender -c blender -b -P assets/camera_station/from_cad.py -- \
-    --source factory_models/imt_atlantique/training_factory_industry_simplified.glb
+    --source factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb
 ```
 
 The command writes `factory_models/camera_station/camera_station.glb`.
 If this file is there, the viewer shows it. If not, the viewer shows the model from `build.py`.
 
-The folder `factory_models/` is stored in Git LFS. Put all CAD models from the Internet in this folder, each source in its own folder:
+The folder `factory_models/` is stored in Git LFS. Put all CAD models from the Internet in `factory_models/sources/`, each source in its own folder: in `base/` if a script reads it, in `ref/` if not.
 
 | Folder | Content | Source in the references |
 |---|---|---|
-| `imt_atlantique/` | Full factory, glTF binary | IMT Atlantique |
-| `smart_factory_digital_twin/` | Full factory, glTF with a `.bin` file of 400 MB | jonathangu0 |
-| `modular_gui/` | Full factory, FBX | TomasSedlacek99 |
-| `sintef_sindit/` | Four stations, STEP. Blender cannot read STEP. | SINTEF |
-| `aws_lowpoly/` | Simple model made by hand | FabianBellgardt |
+| `sources/base/imt_atlantique/` | Full factory, glTF binary | IMT Atlantique |
+| `sources/ref/smart_factory_digital_twin/` | Full factory, glTF with a `.bin` file of 400 MB | jonathangu0 |
+| `sources/ref/modular_gui/` | Full factory, FBX | TomasSedlacek99 |
+| `sources/ref/sintef_sindit/` | Four stations, STEP. Blender cannot read STEP. | SINTEF |
+| `sources/ref/aws_lowpoly/` | Simple model made by hand | FabianBellgardt |
 | `camera_station/` | The result of `from_cad.py` | |
 The script was made for the file `training_factory_industry_simplified.glb` of IMT Atlantique
 (https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry, branch `dev`).

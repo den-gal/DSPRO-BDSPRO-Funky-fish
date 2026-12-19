@@ -42,7 +42,7 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 - **Exported model files**: `factory_models/factory_24v/` was built from the code of
   2026-12-18 (21 parts, the merged file, `parts_web/` with 1.66 M triangles and 1833 draw
   calls). Nothing checks that they follow the code: build and run `optimise.sh` again after
-  a change. The Siemens housings the PLC needs are in `factory_models/vendor/siemens/`.
+  a change. The Siemens housings the PLC needs are in `factory_models/sources/base/siemens/`.
 - **Top-down video**: a 123 s video from above was given last. Its measurements, as far as
   they went, are at the end of [notes/from_photos.md](notes/from_photos.md).
 
@@ -62,7 +62,7 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
    solution), orthophotos, the adapter boards hidden in the photos, the MPO board against
    the saw tower, the cable routes from above, a motion log as a reference timeline.
 3. **Cables**: more and shorter wires that hug the frames; seven components have no wires.
-4. **FBX as station source**: `factory_models/modular_gui/Gesamtmodell_5_18_09.fbx` has named
+4. **FBX as station source**: `factory_models/sources/ref/modular_gui/Gesamtmodell_5_18_09.fbx` has named
    parts and axis groups and 36 % fewer triangles. Try it behind a flag, switch only if
    nothing looks worse ([notes/local_models.md](notes/local_models.md)).
 5. **Coincident CAD faces** (NFC controller, gripper turntable gear) flicker in the viewer.

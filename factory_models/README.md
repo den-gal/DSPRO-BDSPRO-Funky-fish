@@ -9,34 +9,41 @@ about each source.
 
 ```
 factory_models/
-  factory_24v/                  built here   our 24 V factory
-  camera_station/               built here   the camera station with pan and tilt joints
-  imt_atlantique/               download     9 V factory, glTF, named station nodes
-  smart_factory_digital_twin/   download     factory as glTF, most detail
-  modular_gui/                  download     9 V factory, FBX
-  sintef_sindit/                download     four single stations, STEP
-  aws_lowpoly/                  download     simple factory made by hand
+  factory_24v/                    built here   our 24 V factory
+  camera_station/                 built here   the camera station with pan and tilt joints
+  sources/
+    base/                         downloads that the build reads
+      imt_atlantique/                          9 V factory, glTF, named station nodes
+      siemens/                                 housings of the PLC, converted from Siemens STEP
+    ref/                          downloads that no code reads; to compare and to look things up
+      smart_factory_digital_twin/              factory as glTF, most detail
+      modular_gui/                             9 V factory, FBX
+      sintef_sindit/                           four single stations, STEP
+      aws_lowpoly/                             simple factory made by hand
 ```
+
+A download moves from `ref/` to `base/` when a script starts to read it.
 
 ## Models built here
 
-Both are made from `imt_atlantique/` and can be made again at any time. Blender
+Both are made from `sources/base/imt_atlantique/` and can be made again at any time. Blender
 is not in the dev shell; `nix shell nixpkgs#blender -c blender ...` runs it.
 
 | File | Made by | What it is |
 |---|---|---|
 | `factory_24v/parts/*.glb`, `factory_24v/factory_24v.glb` | `blender -b -P assets/factory_24v/build.py`, then `blender -b -P assets/factory_24v/assemble.py` | Our factory (Art. 560840) as one file per part and as one file. Stations from the 9 V CAD; tray, PLC, controller, boards, cables, hoses and workpieces drawn from photos and data sheets. Every node has a `source` property. See `docs/factory_model/`. |
-| `camera_station/camera_station.glb` | `blender -b -P assets/camera_station/from_cad.py -- --source factory_models/imt_atlantique/training_factory_industry_simplified.glb` | The camera station alone, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this file. `factory_24v/` needs it. |
+| `camera_station/camera_station.glb` | `blender -b -P assets/camera_station/from_cad.py -- --source factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb` | The camera station alone, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this file. `factory_24v/` needs it. |
 
-## Downloads
+## Downloads (`sources/`)
 
 | Folder | File | Source | Notes |
 |---|---|---|---|
-| `imt_atlantique/` | `training_factory_industry_simplified.glb` | https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`) | 9 V factory with TXT controllers. Every station and part is a named node (`HBW`, `MPO`, `MPOSensorUnit`, ...). The only download the code reads. |
-| `smart_factory_digital_twin/` | `training_factory_official.gltf`, `training_factory_official.bin` | https://github.com/jonathangu0/Smart-Factory-Digital-Twin | 4.7 million triangles. The repository speaks of the 24 V factory, but the geometry shows the layout without PLC. The file requires the extension `NV_materials_mdl`, so Blender imports it only after `extensionsRequired` is removed, and then without colours. `docs/STATIONS.md` in the repository describes the moving axes. |
-| `modular_gui/` | `Gesamtmodell_5_18_09.fbx` | https://github.com/TomasSedlacek99/Modular_GUI | Whole 9 V factory. Comes into Blender lying on its side. |
-| `sintef_sindit/` | `hbw.step`, `mpo.step`, `sld.step`, `vgr.step` | https://github.com/SINTEF-9012/SINDIT (folder `learning_factory_instance/binaries_import/`) | Single stations, no input station and no camera station. A note in that folder says fischertechnik has the copyright. Blender cannot read STEP; FreeCAD can. |
-| `aws_lowpoly/` | `factory_modell_elements_named.glb` | https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS | Made by hand, not from CAD. Blocks only. |
+| `base/imt_atlantique/` | `training_factory_industry_simplified.glb` | https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`) | 9 V factory with TXT controllers. Every station and part is a named node (`HBW`, `MPO`, `MPOSensorUnit`, ...). The stations of our model come from it. |
+| `base/siemens/` | `G_ST70_XX_*.glb` (12 files) | https://www.automation.siemens.com/bilddb/ (search by article number; no login) | Housings of the ET 200SP modules, CPU, BaseUnits, BusAdapter and server module, converted with `assets/factory_24v/step_to_glb.py`. `parts/plc.py` reads them and draws boxes where a file is missing. `docs/factory_model/notes/vendor_cad.md` has the article of each file. |
+| `ref/smart_factory_digital_twin/` | `training_factory_official.gltf`, `training_factory_official.bin` | https://github.com/jonathangu0/Smart-Factory-Digital-Twin | 4.7 million triangles. The repository speaks of the 24 V factory, but the geometry shows the layout without PLC. The file requires the extension `NV_materials_mdl`, so Blender imports it only after `extensionsRequired` is removed, and then without colours. `docs/STATIONS.md` in the repository describes the moving axes. |
+| `ref/modular_gui/` | `Gesamtmodell_5_18_09.fbx` | https://github.com/TomasSedlacek99/Modular_GUI | Whole 9 V factory. Comes into Blender lying on its side. |
+| `ref/sintef_sindit/` | `hbw.step`, `mpo.step`, `sld.step`, `vgr.step` | https://github.com/SINTEF-9012/SINDIT (folder `learning_factory_instance/binaries_import/`) | Single stations, no input station and no camera station. A note in that folder says fischertechnik has the copyright. Blender cannot read STEP; FreeCAD can. |
+| `ref/aws_lowpoly/` | `factory_modell_elements_named.glb` | https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS | Made by hand, not from CAD. Blocks only. |
 
 ## Not downloaded
 
@@ -48,8 +55,6 @@ is not in the dev shell; `nix shell nixpkgs#blender -c blender ...` runs it.
 - Hand-made FreeCAD models of 24 V parts (encoder motor 144643, mini motor,
   switch, valve, compressor, an adapter board), shapes simplified:
   https://github.com/soham10i/stf-hw
-- Siemens CAD of the PLC (ET 200SP, CPU 1512SP F-1 PN): CAx Download Manager,
-  free account needed: https://support.industry.siemens.com/My/ww/en/CAxOnline
 - List of the PLC modules of our factory:
   https://fiproductmedia.azureedge.net/media/Marketing%20Materials/Operating%20instructions/BA_BAUGRUPPEN_SIEMENS_S7_1500_LERNFABRIK_4_0_24V_EN.pdf
 - Vacuum gripper as STL and Blender files, 9 V parts:

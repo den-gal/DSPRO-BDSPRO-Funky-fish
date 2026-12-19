@@ -47,7 +47,7 @@ import stations  # noqa: E402
 import studio  # noqa: E402
 
 MODELS = kit.REPO_ROOT / "factory_models"
-SOURCE = MODELS / "imt_atlantique" / "training_factory_industry_simplified.glb"
+SOURCE = MODELS / "sources" / "base" / "imt_atlantique" / "training_factory_industry_simplified.glb"
 CAMERA_STATION = MODELS / "camera_station" / "camera_station.glb"
 PARTS_DIR = MODELS / "factory_24v" / "parts"
 ASSEMBLY = Path(__file__).resolve().with_name("assembly.json")

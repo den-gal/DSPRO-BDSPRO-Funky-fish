@@ -118,7 +118,7 @@ ROUTER_HANDOVER = (-462.0, 250.0, 92.0)
 # number; the article numbers are in the STEP headers. A part whose file is
 # missing is drawn instead. Where Siemens had no file for our exact article
 # a part with the same housing stands in (noted per entry).
-VENDOR_DIR = kit.REPO_ROOT / "factory_models" / "vendor" / "siemens"
+VENDOR_DIR = kit.REPO_ROOT / "factory_models" / "sources" / "base" / "siemens"
 VENDOR_FALLBACK_DIR = Path("/dev/shm/factory_24v_work/vendor_cad/glb")
 VENDOR_FILES = {
     "6ES7512-1DK01-0AB0": "G_ST70_XX_93813V",  # CPU 1512SP-1 PN, same housing as our F-1 PN

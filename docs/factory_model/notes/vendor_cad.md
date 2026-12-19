@@ -101,7 +101,7 @@ the light BaseUnits (BU15-P16+A0+2D), which the Siemens files above already cont
 colour. A separate 5.08 mm terminal block is not needed for them; 282836-2 is there only in case one turns up elsewhere.
 TE files carry no colours (one default grey primitive); colour them in the build.
 
-Sintef test (`factory_models/sintef_sindit/hbw.step`, 32 MB, read-only): read 22.2 s, mesh 3.5 s, total 26.9 s
+Sintef test (`factory_models/sources/ref/sintef_sindit/hbw.step`, 32 MB, read-only): read 22.2 s, mesh 3.5 s, total 26.9 s
 (29 s wall, 0.74 GB RAM); 646 062 triangles, 736 meshes; 5.3 MB glb `glb/sintef_hbw.glb`;
 box 366.55 x 298.04 x 576.80 mm (min -149.39, -113.54, 288.40).
 

@@ -7,7 +7,7 @@ Confidence classes:
 - **data sheet**: an official fischertechnik document (data sheet, manual, product name).
 - **community**: measured or stated by the community (ft:pedia, ftcommunity forum).
 - **9V CAD**: bounding box of a mesh in the repo's 9 V CAD
-  (`factory_models/imt_atlantique/training_factory_industry_simplified.glb`, simplified model
+  (`factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb`, simplified model
   of unknown accuracy). The mesh can contain attached parts. It applies to the 24 V part only
   where the 24 V part uses the same housing, and that is not proven.
 - **scaled**: scaled from a drawing. It is an estimate.
