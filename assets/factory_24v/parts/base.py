@@ -248,10 +248,12 @@ def _brand(name: str, parent: bpy.types.Object, start: Sequence[float], size: fl
 def build_stickers(base: bpy.types.Object) -> None:
     stickers = kit.group("stickers", base, FROM_PHOTOS + "; lettering in Blender's font, not the brand typeface")
     z = TRAY_TOP
-    # Logo sticker in front of the warehouse, photo 1 (homography): clear film from x -640 to -418, centred on y -321.
-    end = _brand("logo", stickers, (-632.0, -321.0), 16.0, z + STICKER_FILM)
-    _fish_logo("logo_fish", stickers, (end + 18.0, -321.0), 28.0, z + STICKER_FILM)
-    film = kit.box("logo_film", stickers, (-640.0, -336.0, z), (end + 40.0, -306.0, z + STICKER_FILM), "sticker_film")
+    # Logo sticker in front of the warehouse. Top-down video (2026-12-19): lettering from x -625 to -427,
+    # centred on y -333. Photo 1 had it 18 mm further left and 12 mm further in (distortion at its edge).
+    # The lettering alone is 160 mm long in the video, hence the size.
+    end = _brand("logo", stickers, (-626.0, -333.0), 17.7, z + STICKER_FILM)
+    _fish_logo("logo_fish", stickers, (end + 18.0, -333.0), 30.0, z + STICKER_FILM)
+    film = kit.box("logo_film", stickers, (-634.0, -349.0, z), (end + 42.0, -317.0, z + STICKER_FILM), "sticker_film")
     film["text"] = "fischertechnik"
 
     # Type label at the front right corner (photos 1 and 5), read from photo 5.

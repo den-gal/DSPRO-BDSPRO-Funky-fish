@@ -83,7 +83,9 @@ RIBBON_HEADERS = {name: _to_factory(name, _plc_header_local(BOARD_SIZES[name])) 
 
 # --- TXT 4.0 ----------------------------------------------------------------
 # Where the 9 V CAD has its TXT controller: centre of the footprint and the height it stands on.
-TXT_AT = (-44.0, -298.0, 70.0)
+# y from the top-down video (2026-12-19): the housing spans y -265 to -355, 12 mm nearer the edge than
+# photo 1 gave. The TXT stands under the camera of the video, so its height does not shift it there.
+TXT_AT = (-44.0, -310.0, 70.0)
 # Data sheet: 90 x 90 x 17.5 mm. It sits on a fischertechnik mounting frame (photo 3).
 TXT_SIZE = (90.0, 90.0, 17.5)
 TXT_MOUNT = 6.0

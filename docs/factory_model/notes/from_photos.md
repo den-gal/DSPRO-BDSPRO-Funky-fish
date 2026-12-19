@@ -162,3 +162,30 @@ Not done (items 1 and 3-7):
 - the top-down render check.
 
 The 5-view photo render was stopped, and the 50 % blends with the photos were never made.
+
+## Top-down video against the model (2026-12-19)
+
+Scripts: `assets/factory_24v/tools/topview/`. Camera of frame 43 from the case corners (residual 1.4 to 3.2 px;
+eye at x -62, y -302, 1050 mm above the table; the earlier "mirror solution" is fixed). 83 frames stacked to one
+picture. Video and model were cut through the same camera onto a plane and compared on a 10 mm grid.
+Resolution about 2 mm per pixel, readings good to about 5 mm.
+
+Agrees within 5 mm: front plate (edges y -274, x -671), base plate of the warehouse, router, left edge of the CPU (y 238).
+
+Corrected in the model:
+- TXT controller: centre y -310 (was -298).
+- Logo sticker: lettering x -625 to -427, centre y -333 (was 18 mm further left, 12 mm further in, and 10 % too small).
+
+Seen, not changed (the video is not sharp enough to give a number that is better than the photos):
+- The base plate of the gripper station ends at about y -35; the model (9 V CAD) has it to y +56. Between y +50 and
+  +10, x 140 to -30, the video shows grey tray with a strip of adapter boards. Either the 24 V plate is narrower or it
+  is turned by a quarter. Measure on site.
+- The PLC row ends at about y -113 (bracket to -131); the model ends at -95 (-122). The left edge agrees, so the
+  real row is about 15 mm longer.
+- The sign of the warehouse stands about 15 mm further out (+y) and 23 mm further to the front (-x).
+- The green terminal board left of the CPU is about 36 mm wide and reaches to x -571; the model has 18 mm and two pieces.
+- A grey bar lies along the left edge at y 362 to 375, x -430 to -590; the model has nothing there.
+
+Tried and dropped: finding the shift of each part by correlating edge pictures. The peak was not distinct
+(the base, which is fixed by construction, came out 15 mm off).
+
