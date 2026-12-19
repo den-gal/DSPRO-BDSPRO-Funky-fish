@@ -238,3 +238,6 @@ runs/*/*/*
 !assets/factory_24v/parts/
 !factory_models/factory_24v/parts/
 !docs/factory_model/parts/
+
+# Archives that are not in git (photos, video, manuals): see datasets/external.json
+datasets/external/

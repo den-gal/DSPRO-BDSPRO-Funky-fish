@@ -1,0 +1,33 @@
+{
+  "note": "Archives that are not in git: photos, video, manuals. datasets/fetch.py downloads them from the share named in .env, checks the SHA-256 and unpacks them into datasets/external/NAME/. An archive is never replaced: a changed set gets a new file name and a new entry.",
+  "archives": [
+    {
+      "name": "factory_photos",
+      "file": "factory_photos_2026-12-19.tar",
+      "bytes": 3276800,
+      "sha256": "811f86dcac38772444e5b00a5a4ddbbb13d53ff5c916ff89a8a308768194efb5",
+      "what": "The five phone photos of the 24 V factory (photo_01 to photo_05; one shows a poster with faces) and the drawing of the camera station. docs/factory_model/notes/from_photos.md names them by number."
+    },
+    {
+      "name": "factory_video",
+      "file": "factory_video_2026-12-19.tar",
+      "bytes": 62341120,
+      "sha256": "3373de091c07ccdb82e9b10ccd9004e0bcb5537e803390f4390748d7f87ded9e",
+      "what": "The 123 s video of the factory from above, its frames and a contact sheet."
+    },
+    {
+      "name": "official_images",
+      "file": "official_images_2026-12-19.tar",
+      "bytes": 34508800,
+      "sha256": "2550c1f5bb16748947461ff14e2d8ca5400eeb18683326c04aaa04ed26393634",
+      "what": "Pictures of the 24 V factory by fischertechnik (product pages, press, PDFs); high_quality/SOURCES.md says where each is from. Their copyright: reference only, do not publish."
+    },
+    {
+      "name": "manuals",
+      "file": "manuals_2026-12-19.tar",
+      "bytes": 108277760,
+      "sha256": "580f05a484b06f7efa0466c482c3b71d887b926ff51fd9042b42071626fb0feb",
+      "what": "Manuals and data sheets of the factory, the PLC and the controllers (fischertechnik, Siemens, resellers). Their copyright: reference only, do not publish."
+    }
+  ]
+}

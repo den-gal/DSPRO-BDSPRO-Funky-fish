@@ -28,6 +28,22 @@ Durations of the recorded sets are from the first to the last station-state
 message. 2026-11-30 has two orders from different people: BLUE at 11:36 UTC
 (no camera) and WHITE at 13:03 UTC (with camera).
 
+## Archives that are not in git
+
+Photos, video and manuals are too large for git, and some must not be
+public (faces, the manufacturer's copyright). They are tar files on a
+password-protected Nextcloud share. [external.json](external.json) lists
+them with size and SHA-256; `fetch.py` downloads them, checks the sum and
+unpacks them into `datasets/external/NAME/` (not in git):
+
+```
+uv run python -m datasets.fetch --list
+uv run python -m datasets.fetch
+```
+
+It needs `NEXT_CLOUD_SHARE_URL` and `NEXT_CLOUD_PW` in `.env`. An archive on
+the share is never replaced: a changed set is a new file with a new entry.
+
 ## Formats
 
 All sets use one file per topic with the same base names
