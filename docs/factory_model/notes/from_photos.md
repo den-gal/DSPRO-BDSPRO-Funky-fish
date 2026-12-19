@@ -177,7 +177,7 @@ Corrected in the model:
 - Logo sticker: lettering x -625 to -427, centre y -333 (was 18 mm further left, 12 mm further in, and 10 % too small).
 
 Seen, not changed (the video is not sharp enough to give a number that is better than the photos):
-- The base plate of the gripper station ends at about y -35; the model (9 V CAD) has it to y +56. Between y +50 and
+- (Settled, see "Official top-down photo" below: the plate is right, the grey band is a ribbon cable.) The base plate of the gripper station ends at about y -35; the model (9 V CAD) has it to y +56. Between y +50 and
   +10, x 140 to -30, the video shows grey tray with a strip of adapter boards. Either the 24 V plate is narrower or it
   is turned by a quarter. Measure on site.
 - The PLC row ends at about y -113 (bracket to -131); the model ends at -95 (-122). The left edge agrees, so the
@@ -214,4 +214,26 @@ which the video put in question, is hidden in this photo.
 
 The photo is also the best view we have of the empty PLC carrier (DIN rail, the two plate levels, the plug field).
 The other two product photos show the 9 V version and help nothing.
+
+## Official top-down photo against the model (2026-12-19)
+
+`official_560840_plc_1302x968.jpg` (fischertechnik webshop, 560840; in `/dev/shm/factory_24v_work/ref/high_quality/`,
+not in the repository): the factory with PLC in its open case, from above, about 1 mm per pixel. Camera from the four
+outer corners of the case (`tools/topview/cam_plc.py`): focal length 1650 px, residual 0.7 px, eye 1.8 m up. Photo and
+model were cut through that camera as for the video.
+
+- All station plates, the front plate and the board lie inside the model's outlines at the scale of the overview.
+- Gripper station: the back (+y) edge of its plate is at y +53 (model +56). The adapter board on it shows from
+  x -38 to +88 along the plate's back edge (model -39 to +89). The video's "bare tray from y +10 to -35" is a wide grey
+  ribbon cable that lies on the plate along x, from about y +3 to -38, and runs on toward the sorting line.
+  **The model does not have this cable there**: its ribbons reach the board from the back. That is the one visible
+  difference in this region; it belongs to `cables`/`electronics`.
+- PLC: the module row starts at y +102 (model +104) and ends at about -111 (model -104); CPU with bus adapter
+  94 mm wide (model 93). The row is 5 to 10 mm longer than the model, at the limit of the reading; the video said 15.
+- The logo of this unit sits further left (x about -650 to -520) than on ours. The model follows our unit.
+
+Other pictures of the set: `official_554868_fabrik` (the version without PLC, from the sorting line side) shows the
+gripper plate, its board, the two vacuum cylinders, valve and compressor in close view, and black struts that tie the
+station plates to each other; `official_560840_sps` shows the PLC and the adapter boards of the back row from the
+warehouse side. Both are good for detail, neither was measured.
 
