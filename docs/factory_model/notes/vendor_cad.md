@@ -1,6 +1,7 @@
 # Vendor CAD for the bought-in devices of the 24 V factory (Art. 560840)
 
 Status: 2026-12-18, Siemens part complete; other devices below. Work dir: `/dev/shm/factory_24v_work/vendor_cad/`
+In the repository since 2026-12-19: `files/siemens/` is `factory_models/sources/ref/siemens/`, the 12 converted files of `glb/` that the model uses are `factory_models/sources/base/siemens/`. The rest of the work dir is not kept.
 (`files/` downloads, `glb/` full conversions, `glb_lod/` web variants, `render/` check images).
 
 Converter: `assets/factory_24v/step_to_glb.py` (repo), run as
