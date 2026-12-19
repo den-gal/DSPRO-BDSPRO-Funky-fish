@@ -189,3 +189,29 @@ Seen, not changed (the video is not sharp enough to give a number that is better
 Tried and dropped: finding the shift of each part by correlating edge pictures. The peak was not distinct
 (the base, which is fixed by construction, came out 15 mm off).
 
+## Official product photo against the model (2026-12-19)
+
+Photo `560841_model.jpg` of the fischertechnik product page (in `/dev/shm/factory_24v_work/ref/product_560841/`, not in
+the repository): the 24 V factory on its bare board, without case and without the PLC modules, seen from the front
+right corner. Script: `assets/factory_24v/tools/topview/product_ortho.py`. Three board corners are visible; the fourth
+is the cut of the two back edges, of which the right one shows only 80 px. The board (1140 x 740) is rectified to a top
+view for two readings of that edge (slope 0.30 from the DIN rail, 0.37 read directly). Only what lies on the board is
+true to place; the readings differ by up to 8 mm between the two.
+
+| Edge on the board | Photo | Model |
+|---|---|---|
+| Warehouse plate, front (-x) | -388 to -393 | -391 |
+| Warehouse plate, right (-y) | -259 to -267 | -264 |
+| Gripper plate, front (-x) | -32 to -35 | -32 |
+| Gripper plate, right (-y) | -199 to -202 | -203 |
+| Sorting line plate, right (-y) | about -309 | -309 |
+| Front plate, back edge (+x) and right edge (-y) | -400, -277 | -400, -278 |
+| Logo lettering | x -635 to -415, centre y about -335 | x -625 to -427, centre y -333 |
+
+So the plates stand where the 9 V CAD has them, within the 5 to 8 mm this photo gives, and the board sits where
+`base.py` put it. The logo agrees with the correction made from the video. The back (+y) edge of the gripper plate,
+which the video put in question, is hidden in this photo.
+
+The photo is also the best view we have of the empty PLC carrier (DIN rail, the two plate levels, the plug field).
+The other two product photos show the 9 V version and help nothing.
+
