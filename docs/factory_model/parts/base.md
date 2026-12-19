@@ -51,3 +51,6 @@ method and its errors are in the measurement notes of the model work (`measureme
 
 - Steel ball corners of the case, if a photo shows them.
 - Board size: settle 1140 x 740 (data sheet) against 1195 x 757 (photos) with a photo that shows the left edge undistorted.
+  The top-down video (frame 43, four corners of the case rim) fits a rim of 1190 x 790 with 2 px of error and one of
+  1195 x 757 with 10 px: the side ratio of the data sheet holds, the photo figure does not. The video cannot tell the
+  scale (a thesis gives 1160 x 770, the same ratio); that needs a ruler.
