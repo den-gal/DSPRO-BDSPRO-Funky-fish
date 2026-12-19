@@ -55,7 +55,7 @@ def fetch(entry: dict, share_url: str, password: str) -> None:
         print(f"{entry['name']}: already here")
         return
     TARGET.mkdir(exist_ok=True)
-    part = TARGET / (entry["file"] + ".part")
+    part = TARGET / (Path(entry["file"]).name + ".part")
     print(f"{entry['name']}: downloading {entry['bytes'] / 1e6:.0f} MB")
     try:
         got = download(file_url(share_url, entry["file"]), password, part)

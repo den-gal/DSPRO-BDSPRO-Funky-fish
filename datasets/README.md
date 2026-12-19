@@ -41,6 +41,10 @@ uv run python -m datasets.fetch --list
 uv run python -m datasets.fetch
 ```
 
+On the share they are in folders by purpose: `factory_model/` (reference for
+the 3D model), `recordings/` (one folder per session date) and `derived/`
+(built by script, can be rebuilt).
+
 It needs `NEXT_CLOUD_SHARE_URL` and `NEXT_CLOUD_PW` in `.env`. An archive on
 the share is never replaced: a changed set is a new file with a new entry.
 
