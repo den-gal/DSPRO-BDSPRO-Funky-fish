@@ -42,7 +42,7 @@ uv run python -m datasets.fetch
 ```
 
 On the share they are in folders by purpose: `factory_model/` (reference for
-the 3D model), `recordings/` (one folder per session date) and `derived/`
+the 3D model), `mqtt_recordings/` (MQTT messages from the factory, one folder per session date) and `derived/`
 (built by script, can be rebuilt).
 
 It needs `NEXT_CLOUD_SHARE_URL` and `NEXT_CLOUD_PW` in `.env`. An archive on
