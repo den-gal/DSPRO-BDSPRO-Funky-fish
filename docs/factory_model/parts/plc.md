@@ -1,74 +1,64 @@
 # PLC: Siemens ET 200SP station on its black carrier
 
-The factory is controlled by a Siemens ET 200SP: a CPU 1512SP F-1 PN with a BusAdapter, 13 I/O modules and a server module.
-The station sits on a DIN rail on a sloped black carrier. The carrier holds the PLC connection board. The model shows the station, the single wires into the carrier, the carrier with its lip, slots, screws and ribbon headers, the carry handle and the two white patch cables.
+A Siemens ET 200SP controls the factory: a CPU 1512SP F-1 PN with a BusAdapter, 13 I/O modules and a server module.
+The station lies flat on its back on a mounting rail. The rail is on a closed black box, the carrier. The PLC
+connection board lies in the box and comes out behind it, under a low cover with the fuses, the 24 V input and the
+plugs of the five grey cables.
 
 | | |
 |---|---|
-| Drawn by | `assets/factory_24v/parts/plc.py` |
-| Part file | `factory_models/factory_24v/parts/plc.glb` |
-| Nodes | `PLC` (factory frame); `ET200SP` (station frame: X along the rail from the CPU, -Y front, Z up the modules); `cpu_1512sp_f_1_pn`; `module_02_*` to `module_14_*`; `wires_bundle_1..3`; `wires_cpu_supply`; `carrier_front`; `carrier`; `handle_and_screws`; `patch_cables`; Siemens housings `cpu_1512sp_f_1_pn_housing`, `bus_adapter_ba_2xrj45`, `module_NN_*_housing`, `base_unit_NN_*`, `server_module` |
+| Drawn by | `assets/factory_24v/parts/plc.py`; positions in `assets/factory_24v/layout.py` |
+| Part file | `factory_models/factory_24v/parts/plc.glb`, about 100 000 triangles |
+| Nodes | `PLC`; `ET200SP` (station frame: X along the rail from the CPU, Z up the modules, -Y out of the fronts) with `cpu_1512sp_f_1_pn`, `cpu_1512sp_f_1_pn_housing`, `bus_adapter_ba_2xrj45`, `module_NN_*`, `module_NN_*_housing`, `base_unit_NN_*`, `server_module`, `mounting_rail`, `wires_bundle_1..3`, `wires_cpu_supply`; `carrier` (`walls`, `lid`, `strip`, `carrier_screws`); `handle`; `connection_board` (`cover`, `board_and_fuses`, `ribbon_headers`, `power_input`); `patch_cables` |
 
-Public constants for other modules: `RIBBON_OUTLETS` (where the five grey ribbons HBW, SSC, MPO, VGR, SLD leave the carrier, factory frame, mm), `STATION` (station frame to factory frame, mm), `LEAN_BACK_DEG`, `FOOT`.
+For the cables: `layout.RIBBON_SLOT` gives the point on top of each plug where a grey cable comes out. It runs to +X.
 
-## Geometry: vendor CAD or drawn
+## Siemens models and what is drawn
 
-The housings come from Siemens CAx models (STEP from `https://www.automation.siemens.com/bilddb/interfaces/searchbymlfb.aspx?source=CAX&mlfb=<article number>`, converted to GLB). Siemens names the files by drawing number (`G_ST70_XX_<number>V`). `VENDOR_FILES` in `plc.py` maps each article number to its file; the article numbers come from the STEP headers. Files are looked up in `factory_models/sources/base/siemens/` first, then in the work directory. A missing file means the drawn box is used.
+The housings are Siemens CAx models (STEP, converted to GLB, in `factory_models/sources/base/siemens/`). `VENDOR_FILES`
+in `plc.py` maps the article numbers to the files.
 
-| Part | Article (file) | Note |
+| Part | Article | Note |
 |---|---|---|
-| CPU | 6ES7512-1DK01-0AB0 (93813V) | CPU 1512SP-1 PN, same housing as our F-1 PN. The server module in the file and the printed text are left out |
-| BusAdapter BA 2xRJ45 | 6AG2193-6AR00-4AA0 (10266V) | SIPLUS variant, same housing |
-| DQ 16x24VDC/0.5A ST | 6ES7132-6BH01-0BA0 (02124V) | |
-| DQ 8x24VDC/0.5A HF | 6ES7132-6BF01-0CA0 (05619V) | |
-| DQ 4x24VDC/2A HS | 6ES7132-6BD20-0DA0 (93607V) | |
-| DI 16x24VDC ST | 6ES7131-6BH01-0BA0 (02119V) | |
-| DI 8x24VDC HF | 6ES7131-6BF00-0CA0 (98309V) | a DI 8 ST stands in |
-| DI 8x24VDC HS | 6ES7131-6BF00-0DA0 (93606V) | |
-| AI 2xU ST | 6ES7134-6FB00-0BA1 (91819V) | |
-| BaseUnit light / dark | 6ES7193-6BP00-0DA0 (97956V) / 6ES7193-6BP00-0BA0 (97954V) | |
-| Server module | 6AG1193-6PA00-7AA0 (10246V) | SIPLUS variant, same housing |
+| CPU | 6ES7512-1DK01-0AB0 | CPU 1512SP-1 PN, stands in for the F-1 PN: same housing |
+| BusAdapter BA 2xRJ45, server module | 6AG2193-6AR00-4AA0, 6AG1193-6PA00-7AA0 | SIPLUS variants, same housing |
+| I/O modules | 6ES7132-6BH01-0BA0, -6BF01-0CA0, -6BD20-0DA0; 6ES7131-6BH01-0BA0, -6BF00-0CA0, -6BF00-0DA0; 6ES7134-6FB00-0BA1 | a DI 8 ST stands in for the DI 8 HF |
 
-- How a model is placed: the STEP frame is kept, then turned 90 degrees about X. Each part sits at its slot by its left edge, its mounting side and its bottom edge. Vertices are not scaled or fitted.
-- Printed text is dropped: it is about 40k triangles per module. Each model is decimated at load, to 1300 triangles for a module or BaseUnit and 7000 for the CPU. A mesh is shared by every slot of the same article.
-- Siemens colours are mapped to the palette. The housing colour becomes the part's own colour: white or grey for the BaseUnits.
-- Module and CPU housings are split in two shades of the Siemens blue-grey by face height. Faces below 36.5 mm above the module bottom edge (the 73 mm module covers the 117 mm BaseUnit from 44 mm up) and below 40 mm on the CPU get the darker shade, for the grid of openings there.
-- Housing colours (`plc_light` #8795a6, `plc_anthracite` #59626d) are fitted on pixels: the blank CPU front is sRGB (171, 178, 188) in photo 2 and (138, 157, 178) in photo 1, the render gives (155, 169, 185) and (152, 166, 181). The board beside it agrees within 12 steps in both, so the exposure is comparable. In the whole photo the PLC looks darker than it is, next to the white plugs.
-- A vent grid is drawn on the lower front of the Siemens CPU. It follows the lean of that front, measured on the model: 7.6 mm back at the bottom and 5.7 mm at 40 mm.
-- Drawn on top of the vendor models: the module prints, DIAG/PWR/channel LEDs, type-colour patches, CPU prints and labels, RJ45 plugs and the red/blue L+/M levers.
-- Drawn without a vendor model: the wires, DIN rail and end clamps, carrier, connection-board windows, 24 V plug and cable, handle and patch cables.
-- The whole PLC is about 140k triangles.
+- The models keep their full detail. Only faces that cannot be seen are removed: the inside, and the sides that touch
+  the next module. A module then has about 800 triangles.
+- Siemens ships a server module inside the CPU file. It is left out there, and only there.
+- The BaseUnits are drawn to the measures of the Siemens file. The file has 18 000 visible triangles for each unit.
+- The Siemens files have no print and no ventilation openings. Both are drawn, from photos 1 and 2.
+- The foot of the real CPU leans in by 6.5 mm at its back (photo 2). The Siemens file is changed to that.
 
 ## Dimensions and sources
 
 | Item | Value | Source |
 |---|---|---|
-| CPU 1512SP F-1 PN with BusAdapter | 100 x 117 x 75 mm. Front: 22 mm left column, 20 mm BusAdapter with 2 RJ45 at its lower end, right section with flap, mode switch and card slot | `siemens_datasheet_6ES7512-1SK01-0AB0_CPU1512SP_F-1_PN_EN.pdf`; CPU 1510SP-1 PN manual Fig. 2-2 and Fig. A-1 (`measurements/files/siemens_et200sp_cpu1510sp_1_pn_manual_en.pdf`) |
-| BaseUnit BU15-P16+A0 | 15 x 117 x 35 mm. Module covers it from 44 mm above its bottom. Terminal field 2 x 9 push-in terminals: entries at x 5.0 and 9.5 mm, rows from 41.3 mm down at 4.48 mm (measured on the Siemens model); bottom row L+/M with red and blue levers. Terminal face 31.8 mm from the rail face | `siemens_datasheet_6ES7193-6BP00-0DA0_...pdf` p2; `siemens_ET200SP_BaseUnits_6ES7193-6BP_manual_JA_2012.pdf` p48 Fig. A-2 |
-| I/O module | 15 x 73 x 58 mm | `siemens_ET200SP_DI_16x24VDC_ST_6ES7131-6BH01-0BA0_manual_EN.pdf` |
-| Server module | 7 x 117 x 36 mm | `siemens_ET200SP_server_module_6ES7193-6PA00-0AA0_manual_EN.pdf` |
-| Slot order | DQ16 ST, DQ16 ST, DQ8 HF, DQ8 HF, 3x DQ4 HS, DI16 ST, DI8 HF, DI8 HF, DI8 HS, DI8 HS, AI 2xU ST, server | `ft_BA_BAUGRUPPEN_SIEMENS_S7_1500_LERNFABRIK_4_0_24V_EN.pdf` p1 (list and photo); TIA device view in github.com/fischertechnik/plc_training_factory_24v |
-| BaseUnit colours | light on slots 2-9 and 14, dark on 10-13 | BA_BAUGRUPPEN p1 (5 x BU ...0DA0 light, 4 x BU ...0BA0 dark); TIA device view |
-| Wires | 18 per 16-channel module, 10 per 8-channel module, 6 per 4- or 2-channel module (152 in all). Channels fill the terminal rows from the top, L+/M is the lowest row. Colour goes by row: brown, red, orange, yellow, green, blue, violet, white, white. Each column hangs as a fan. The bundles narrow to 0.85, 0.68 and 0.75 of their width at the three slots; the CPU supply pair has its own | photo 2; that channels fill from the top is read off the colours there |
-| Connection board in the carrier | 5 boxed 34-pin headers HBW, SSC, MPO, VGR, SLD; 6 fuses with green LEDs; LED1/LED2 and SW1/SW2; 6-pin 24 V input | `ft_lernfabrik40_24V_occupancy_plans_EN.pdf` p20; `ft_lernfabrik40_24V_introduction_EN.pdf` p9 |
-| Board windows | fuse LEDs from (-535, 289) to (-478, 291) at z 86, a row along x (photo measurement, +-10 mm). The box around them spans x -655..-469, y 191..304, top z = 84.5. The LED1/LED2 window is at x -578..-558 and the 24 V plug in the box's back face at x -600; both are placed relative to the fuse row from photo 2 (estimate) |
-| Lean of the station | 77 degrees back from upright (13 degree slope) | photo measurement: 77 +-8 degrees (`measurements/from_photos.md`, second pass) |
-| Module row position | top front edge at x -495, z 194; CPU end at y +183, CPU/IO seam at +85, server-module end at -119. The bottom front edge comes out at x -566, z 178 (measured -578, 176) | photo measurement: x +-8, z +-10, y +-12 mm; photo 2 scale checked on the 13 module seams (197.8 mm against 195 mm) |
-| Carrier | slope from 30 mm below the station (room for the hanging wires, photo 2) to the inner edge of the upper plate of base.py (x -484; measured -490 +-15). The outer face comes out at x -621, 13 mm high (hidden in the photos; measured only as -590 or further out). y from -135 to 191 (measured about -135 .. +200 +-20) | photo measurement; outer face derived |
-| Ribbon outlets | inner side of the carrier, y 105 to 81 (6 mm apart, 78 mm in front of the CPU end), z = 99 | estimate, photos 1 and 2 |
-| Carry handle | loop 150 x 46 mm at y = 1 (182 mm in front of the CPU end), leaning out over the frame | estimate, photos 1 and 2 |
+| CPU, I/O module, BaseUnit, server module | 100 x 117 x 75, 15 x 73 x 58, 15 x 117 x 35, 7 x 117 x 36 mm | Siemens data sheets and manuals; `verify/sizes.py` checks them |
+| Depth of the station | fronts 67 in front of the rail, backs 7 behind the rail front, for all parts | CPU manual Fig. A-1, BaseUnit manual Fig. A-2, server module manual Fig. A-1 |
+| Place of the station | seam CPU to first module at y 85 (+-1), upper end at x -480 (+-1), fronts at z 198.5 (+-1.5) | photos 1 and 2 |
+| Mounting rail | TH 35-15, as long as the lid | knobloch/sps-01 (depth is 0.43 of the width); photo 2 (front end) |
+| Lid of the carrier | flat, top at z 116.5 (+-1.5), x -623 to -449, y -128 to 191 (+-2), 10 mm thick | corner and screw in photos 1 and 2: z 118.0 and 117.3; fronts minus 67 minus 15 is 116.5; video |
+| Walls | 3 mm inside the lid | photo 2 |
+| Strip in the cut-out of the lid | y -74 to 139, 1.2 mm below the lid, level with the wall | photo 2, knobloch/sps-01 |
+| Wire slots | 5.5 mm wide; y 126 to 138, 40 to 79, -23 to 25, -94 to -43; each with a notch to the cut-out | photo 2 (+-2); shape from official_560841_modelview |
+| Handle | bow of 133 x 50 mm with a groove outside, x -663.5 to -650, y -42 to 91, top at z 125 (+-2) | photos 1 and 2 |
+| Cover of the connection board | x -613.5 to -449.5, y 191 to 325, top at z 85 (+-1.5) | photos 1 and 2 (corner, gap 0.4) |
+| Fuses, LEDs, switches | six fuses from x -472 at 9.45 mm, y 279; LEDs at y 288 | photos 1 and 2 (+-1); layout from occupancy plans p20 |
+| Headers of the grey cables | long side along Y, y 193.5 to 244.3; SLD at x -547.5, then SSC and so on every 18.3 mm to +X, HBW last | SLD in photo 2 (+-2), pitch from occupancy plans p20 |
+| Slot order, light and dark BaseUnits | see `MODULES` | BA_BAUGRUPPEN p1, TIA device view, photo 2 |
+| Wires | 1.7 mm; 18, 10 or 6 for each module; the colour goes by the row, in the order of the resistor code; the lowest row is white | photo 2 |
+| Patch cables | three: BusAdapter P1 and P2, CPU port P3; in two loops to a tie at (-593, 225, 147) | matched between photos 1 and 2 |
 
 ## What is simplified or uncertain
 
-- The row position and lean come from the photo measurement (errors in the table). The carrier's outer edge and height are derived from them, not seen.
-- The rows used and their colours follow the pattern of photo 2, not a wiring plan.
-- The connection board is drawn only where it shows through the cut-outs. Window sizes are read off photo 2.
-- The vendor models are decimated, so small features are rough up close. The openings of the lower fronts are drawn as black patches.
-- The article numbers of the DQ8 and DI8 HF modules come from the trainer package, not from a parts list.
-
-## Open points
-
-- Check the lean and the carrier height again once `measurements/from_photos.md` has measured values.
-- `cables.py` should start its grey ribbons at `RIBBON_OUTLETS`.
-- Patch cable 1 ends in the Pi's Ethernet plug, read from `electronics.GATEWAY_AT` at build time. Cable 2 ends at `ROUTER_HANDOVER` (-462, 250, 92), where the router cable of `electronics.py` should start. `electronics.py` should drop its own Pi-to-PLC LAN cable.
-- The patch cables loop out over the board box to the Pi and router cable ends of `electronics.py`. Their exact path is read off photo 2.
+- In photo 2 the lower ends of the BaseUnits and the server module lie about 4 mm higher than in the model. The cause
+  is not known; the Siemens depths are kept.
+- Only the header of SLD is seen. The other four are placed with the drawing.
+- Which patch cable goes to which device is not known. One goes to the Raspberry Pi and one to the router. The third
+  goes past the router and is lost there; the model ends it on the plate of the warehouse.
+- The 24 V cable ends beside the case.
+- The openings in the housings are dark patches, not holes.
+- The single wires follow the pattern of photo 2, not a wiring plan.
+- The windows of the cover are hidden in part by the cables: their edges towards the carrier are from another unit.

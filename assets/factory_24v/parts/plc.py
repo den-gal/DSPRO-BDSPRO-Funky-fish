@@ -1,173 +1,97 @@
-"""PLC: the Siemens ET 200SP station that controls the factory, lying on its black carrier."""
+"""PLC: the Siemens ET 200SP station that controls the factory, on its black carrier, and the cover beside it.
+
+The station lies flat on its back: CPU at the back end of the row, module fronts up, terminals to -X. The wires hang
+from the terminals into slots of the carrier, which holds the PLC connection board. The board reaches out behind the
+carrier under a low cover; there are its fuses, the 24 V input and the headers of the five grey cables.
+"""
 
 import math
 import random
-from pathlib import Path
+from typing import Sequence
 
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 import kit
-from kit import FROM_PHOTOS, MM
-from parts.base import PLC_LOWER_TOP, PLC_PLATE_TOP, PLC_UPPER, UNDERSIDE_Z
+import layout
+from kit import FROM_DATA_SHEET, FROM_PHOTOS, MM, Point
 
-# ET 200SP sizes, Siemens: CPU 1512SP F-1 PN 100 x 117 x 75 with BusAdapter
-# (CPU manual, Fig. A-1), BaseUnit 15 x 117 x 35 (data sheet 6ES7193-6BP00),
-# I/O module 15 x 73 x 58, server module 7 x 117 x 36. BaseUnit manual p48
-# (Fig. A-2): the module covers the BaseUnit from 44 mm above its bottom
-# edge; below it lies the push-in terminal field, 2 columns x 9 rows at
-# about 4.4 mm pitch, its face 32 mm off the mounting surface; module fronts
-# are 67 mm off the rail face, 75 mm off the mounting surface.
-CPU_WIDTH = 100.0
-MODULE_WIDTH = 15.0
-SERVER_MODULE_WIDTH = 7.0
+# --- Station -----------------------------------------------------------------------------------------------------
+
+# Frame of the station: X along the rail from the outer end of the CPU, Z up the modules from the terminal end, -Y out
+# of the fronts; the module fronts are at Y = 0. Siemens, mm: CPU 1512SP F-1 PN 100 x 117 x 75 (data sheet
+# 6ES7512-1SK01-0AB0 p8), BaseUnit 15 x 117 x 35 (6ES7193-6BP00-0DA0 p1-2), I/O module 15 x 73 x 58 (DI 16 manual
+# p16), server module 7 x 117 x 36 (its manual p18).
+CPU_WIDTH, MODULE_WIDTH, SERVER_MODULE_WIDTH = 100.0, 15.0, 7.0
 HEIGHT = 117.0
-DEPTH = 75.0
-RAIL_FACE = 67.5
+# Everything is mounted on one plane: 67 from the rail front to the module fronts and 7 behind the rail front (CPU
+# manual Fig. A-1, BaseUnit manual Fig. A-2, server module manual Fig. A-1).
+RAIL_FACE, BACK = 67.0, 74.0
+# TH 35-15: the open end of the rail in knobloch/sps-01 is 0.43 times as deep as wide.
+RAIL_WIDTH, RAIL_DEPTH, RAIL_SHEET = 35.0, 15.0, 1.5
+RAIL_MIDDLE = 59.0
+# The module covers the BaseUnit from here up (Fig. A-2, scaled; photo 2 gives 44.6 +-1.5).
 MODULE_BOTTOM = 44.0
-# The Siemens BaseUnit model puts the terminal face 31.8 mm off the rail face.
-TERMINAL_FACE = RAIL_FACE - 31.8
-TERMINAL_PITCH = 4.4
-# Slot order after the CPU: fischertechnik module list (BA_BAUGRUPPEN p1,
-# photo) and the TIA device view of github.com/fischertechnik/plc_training_factory_24v.
-# (type, channels, class, colour code patch, light BaseUnit, wires drawn).
-# Light BaseUnits (BU15-P16+A0+2D, new load group) on slots 2-9 and 14, dark
-# (+2B) on 10-13: BA_BAUGRUPPEN lists 5 light and 4 dark, the trainer package
-# brings the rest. Wire counts: 16 channels plus L+/M, 8 plus L+/M, 4 or 2
-# channels about 6 (photo 2).
+# Measured on the Siemens BaseUnit: terminal face 31.8 off the back; entries at x 5.0 and 9.5, nine rows from 41.3
+# down at 4.48 mm; levers beside them.
+TERMINAL_FACE = BACK - 31.8
+ENTRY_X, ENTRY_TOP, ENTRY_PITCH = (5.0, 9.5), 41.3, 4.48
+LEVER_X = (1.8, 12.9)
+STATION = Matrix.Translation((layout.PLC_UPPER_END_X - HEIGHT, layout.PLC_SEAM_Y + CPU_WIDTH, layout.PLC_FRONT_Z)) @ Matrix(
+    ((0.0, 0.0, 1.0, 0.0), (-1.0, 0.0, 0.0, 0.0), (0.0, -1.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+)
+TO_STATION = STATION.inverted()
+
+# Slot order after the CPU: fischertechnik module list (BA_BAUGRUPPEN p1) and the TIA device view of
+# github.com/fischertechnik/plc_training_factory_24v; the colour patches of photo 2 agree.
+# (type, channels, class, patch, light BaseUnit, wires, article printed on it). Light BaseUnits (+2D, new load group)
+# on slots 2-9 and 14, dark (+2B) on 10-13 (photo 2). Wires: channels and L+/M (photo 2).
 MODULES = (
-    ("DQ", "16x24VDC/0.5A", "ST", "print_black", True, 18),
-    ("DQ", "16x24VDC/0.5A", "ST", "print_black", True, 18),
-    ("DQ", "8x24VDC/0.5A", "HF", "print_black", True, 10),
-    ("DQ", "8x24VDC/0.5A", "HF", "print_black", True, 10),
-    ("DQ", "4x24VDC/2A", "HS", "print_black", True, 6),
-    ("DQ", "4x24VDC/2A", "HS", "print_black", True, 6),
-    ("DQ", "4x24VDC/2A", "HS", "print_black", True, 6),
-    ("DI", "16x24VDC", "ST", "print_white", True, 18),
-    ("DI", "8x24VDC", "HF", "print_white", False, 10),
-    ("DI", "8x24VDC", "HF", "print_white", False, 10),
-    ("DI", "8x24VDC", "HS", "print_white", False, 10),
-    ("DI", "8x24VDC", "HS", "print_white", False, 10),
-    ("AI", "2xU", "ST", "plc_code_blue", True, 6),
+    ("DQ", "16x24VDC/0.5A", "ST", "print_black", True, 18, "6ES7132-6BH01-0BA0"),
+    ("DQ", "16x24VDC/0.5A", "ST", "print_black", True, 18, "6ES7132-6BH01-0BA0"),
+    ("DQ", "8x24VDC/0.5A", "HF", "print_black", True, 10, "6ES7132-6BF01-0CA0"),
+    ("DQ", "8x24VDC/0.5A", "HF", "print_black", True, 10, "6ES7132-6BF01-0CA0"),
+    ("DQ", "4x24VDC/2A", "HS", "print_black", True, 6, "6ES7132-6BD20-0DA0"),
+    ("DQ", "4x24VDC/2A", "HS", "print_black", True, 6, "6ES7132-6BD20-0DA0"),
+    ("DQ", "4x24VDC/2A", "HS", "print_black", True, 6, "6ES7132-6BD20-0DA0"),
+    ("DI", "16x24VDC", "ST", "print_white", True, 18, "6ES7131-6BH01-0BA0"),
+    ("DI", "8x24VDC", "HF", "print_white", False, 10, "6ES7131-6BF00-0CA0"),
+    ("DI", "8x24VDC", "HF", "print_white", False, 10, "6ES7131-6BF00-0CA0"),
+    ("DI", "8x24VDC", "HS", "print_white", False, 10, "6ES7131-6BF00-0DA0"),
+    ("DI", "8x24VDC", "HS", "print_white", False, 10, "6ES7131-6BF00-0DA0"),
+    ("AI", "2xU", "ST", "plc_code_blue", True, 6, "6ES7134-6FB00-0BA1"),
 )
-MODULE_COUNT = len(MODULES)
-STATION_LENGTH = CPU_WIDTH + MODULE_COUNT * MODULE_WIDTH + SERVER_MODULE_WIDTH
-# Photo 2: the wires of neighbouring modules go down through three slots of
-# the carrier; the CPU supply pair through a fourth. Slot centres along the rail.
-BUNDLES = (((0, 1, 2), 122.0), ((3, 4, 5, 6, 7), 182.0), ((8, 9, 10, 11, 12), 255.0))
-
-# The station lies on the sloped top of a black box (the carrier) that holds
-# the PLC connection board. Position and pose from the photo measurement
-# (measurements/from_photos.md, second pass): the top front edge of the module
-# row at x -495, z 194, its bottom front edge (the lower edge of the modules,
-# 44 mm up the BaseUnit) at x -578, z 176, each +-8 mm in x and +-10 mm in z;
-# lean about 77 +-8 degrees from upright. 77 puts the bottom edge 12 mm off
-# the measured one, inside the error.
-LEAN_BACK_DEG = 77.0
-FRONT_TOP_EDGE = (-495.0, 194.0)
-# Row ends measured on the 13 module seams of photo 2 (scale checked to 1.4 %):
-# CPU end y +183 +-12, CPU/IO seam +85, server-module end -119 +-12.
-CPU_END_Y = 183.0
-# The slope runs from 30 mm below the station (room for the hanging wires,
-# photo 2) to the inner edge of the upper plate of base.py (measured -490 +-15).
-CARRIER_LOW = -30.0
-WEDGE_INNER_X = PLC_UPPER[1][0]
-# Carrier y range follows the row: about -135 .. +200 +-20 (photo measurement).
-CARRIER_Y = (CPU_END_Y - 302.0 - 16.0, CPU_END_Y + 8.0)
-
-_LEAN = math.radians(LEAN_BACK_DEG)
-_SLOPE_UP = Vector((math.sin(_LEAN), 0.0, math.cos(_LEAN)))
-_INTO_PLATE = Vector((math.cos(_LEAN), 0.0, -math.sin(_LEAN)))
-_ORIGIN = Vector((FRONT_TOP_EDGE[0], CPU_END_Y, FRONT_TOP_EDGE[1])) - HEIGHT * _SLOPE_UP
-# The carrier top is the plane Y = DEPTH of the station frame.
-_SURFACE = _ORIGIN + DEPTH * _INTO_PLATE
-CARRIER_HIGH = (WEDGE_INNER_X - _SURFACE.x) / _SLOPE_UP.x
-WEDGE_OUTER_X = _SURFACE.x + CARRIER_LOW * _SLOPE_UP.x
-WEDGE_OUTER_TOP = _SURFACE.z + CARRIER_LOW * _SLOPE_UP.z
-WEDGE_INNER_TOP = _SURFACE.z + CARRIER_HIGH * _SLOPE_UP.z
-CARRIER_OUTER_HEIGHT = WEDGE_OUTER_TOP - PLC_PLATE_TOP
-# Station frame -> factory frame, in mm. In the station frame X runs along the
-# rail from the outer end of the CPU, -Y is the front, Z is up the modules
-# from the bottom edge of the BaseUnits; the carrier top is at Y = DEPTH.
-STATION = (
-    Matrix.Translation(_ORIGIN) @ Matrix.Rotation(-math.pi / 2, 4, "Z") @ Matrix.Rotation(-_LEAN, 4, "X")
-)
-# Lower front edge of the CPU, at its outer end (factory x, y).
-FOOT = (round(_ORIGIN.x, 1), CPU_END_Y)
-
-# The PLC connection board inside the carrier has five boxed 34-pin headers,
-# HBW, SSC, MPO, VGR, SLD from the CPU end on (occupancy plans p20). The grey
-# ribbons leave the carrier on its inner side under the vented module tops
-# (photo 1, Studica product sheet); a few mm apart as in photo 2. Points are
-# where a ribbon leaves the carrier, factory frame, mm; ribbons run to +x.
-RIBBON_OUTLETS: dict[str, tuple[float, float, float]] = {
-    name: (WEDGE_INNER_X + 1.0, CPU_END_Y - 78.0 - 6.0 * index, PLC_PLATE_TOP + 24.0)
-    for index, name in enumerate(("HBW", "SSC", "MPO", "VGR", "SLD"))
-}
-# Where the two patch cables of the BusAdapter end. The first goes into the
-# Raspberry Pi's Ethernet plug (electronics.py draws the Pi; read at build
-# time); the second is handed over to the router cable of electronics.py
-# behind the carrier, clear of the board box.
-ROUTER_HANDOVER = (-462.0, 250.0, 92.0)
-
+STATION_LENGTH = CPU_WIDTH + len(MODULES) * MODULE_WIDTH + SERVER_MODULE_WIDTH
 
 # Siemens CAx models: STEP from
 # https://www.automation.siemens.com/bilddb/interfaces/searchbymlfb.aspx?source=CAX&mlfb=<article number>,
-# converted to GLB by step_to_glb.py. Siemens names the files by drawing
-# number; the article numbers are in the STEP headers. A part whose file is
-# missing is drawn instead. Where Siemens had no file for our exact article
-# a part with the same housing stands in (noted per entry).
+# converted by step_to_glb.py. Siemens names the files by drawing number; the article numbers are in the STEP headers.
+# Where Siemens had no file for our article, a part with the same housing stands in.
 VENDOR_DIR = kit.REPO_ROOT / "factory_models" / "sources" / "base" / "siemens"
-VENDOR_FALLBACK_DIR = Path("/dev/shm/factory_24v_work/vendor_cad/glb")
+VENDOR_CPU = "6ES7512-1DK01-0AB0"  # CPU 1512SP-1 PN for our F-1 PN
+VENDOR_BUS_ADAPTER = "6AG2193-6AR00-4AA0"  # SIPLUS variant of the BA 2xRJ45
+VENDOR_SERVER = "6AG1193-6PA00-7AA0"  # SIPLUS variant
 VENDOR_FILES = {
-    "6ES7512-1DK01-0AB0": "G_ST70_XX_93813V",  # CPU 1512SP-1 PN, same housing as our F-1 PN
-    "6AG2193-6AR00-4AA0": "G_ST70_XX_10266V",  # BusAdapter BA 2xRJ45 (SIPLUS variant, same housing)
-    "6ES7132-6BH01-0BA0": "G_ST70_XX_02124V",  # DQ 16x24VDC/0.5A ST
-    "6ES7132-6BF01-0CA0": "G_ST70_XX_05619V",  # DQ 8x24VDC/0.5A HF
-    "6ES7132-6BD20-0DA0": "G_ST70_XX_93607V",  # DQ 4x24VDC/2A HS
-    "6ES7131-6BH01-0BA0": "G_ST70_XX_02119V",  # DI 16x24VDC ST
-    "6ES7131-6BF00-0CA0": "G_ST70_XX_98309V",  # DI 8x24VDC ST, stands in for the DI8 HF
-    "6ES7131-6BF00-0DA0": "G_ST70_XX_93606V",  # DI 8x24VDC HS
-    "6ES7134-6FB00-0BA1": "G_ST70_XX_91819V",  # AI 2xU ST
-    "6ES7193-6BP00-0DA0": "G_ST70_XX_97956V",  # BaseUnit BU15-P16+A0+2D, light
-    "6ES7193-6BP00-0BA0": "G_ST70_XX_97954V",  # BaseUnit BU15-P16+A0+2B, dark
-    "6AG1193-6PA00-7AA0": "G_ST70_XX_10246V",  # server module (SIPLUS variant, same housing)
+    VENDOR_CPU: "G_ST70_XX_93813V",
+    VENDOR_BUS_ADAPTER: "G_ST70_XX_10266V",
+    VENDOR_SERVER: "G_ST70_XX_10246V",
+    "6ES7132-6BH01-0BA0": "G_ST70_XX_02124V",
+    "6ES7132-6BF01-0CA0": "G_ST70_XX_05619V",
+    "6ES7132-6BD20-0DA0": "G_ST70_XX_93607V",
+    "6ES7131-6BH01-0BA0": "G_ST70_XX_02119V",
+    "6ES7131-6BF00-0CA0": "G_ST70_XX_98309V",  # DI 8x24VDC ST for the HF
+    "6ES7131-6BF00-0DA0": "G_ST70_XX_93606V",
+    "6ES7134-6FB00-0BA1": "G_ST70_XX_91819V",
 }
-VENDOR_CPU = "6ES7512-1DK01-0AB0"
-VENDOR_BUS_ADAPTER = "6AG2193-6AR00-4AA0"
-VENDOR_MODULES = (
-    "6ES7132-6BH01-0BA0",
-    "6ES7132-6BH01-0BA0",
-    "6ES7132-6BF01-0CA0",
-    "6ES7132-6BF01-0CA0",
-    "6ES7132-6BD20-0DA0",
-    "6ES7132-6BD20-0DA0",
-    "6ES7132-6BD20-0DA0",
-    "6ES7131-6BH01-0BA0",
-    "6ES7131-6BF00-0CA0",
-    "6ES7131-6BF00-0CA0",
-    "6ES7131-6BF00-0DA0",
-    "6ES7131-6BF00-0DA0",
-    "6ES7134-6FB00-0BA1",
-)
-VENDOR_BASE_UNIT = {True: "6ES7193-6BP00-0DA0", False: "6ES7193-6BP00-0BA0"}
-VENDOR_SERVER = "6AG1193-6PA00-7AA0"
-# The files keep the STEP frame (checked on the files): X across the slot from
-# its left edge, Y up from the bottom edge, Z out of the mounting side towards
-# the front. So station X = x + slot left, station Z = y + height of the
-# part's bottom, station Y = (station Y of the part's back) - z.
-# Triangles each part may keep: the whole PLC must stay under 150k.
-VENDOR_TRIANGLES = {"module": 1300, "base_unit": 1300, "cpu": 7000, "bus_adapter": 1200, "server": 1000}
-# Meshes left out: the printed text (we draw the prints that matter as
-# patches; the text alone is 40k triangles a module) and, in the CPU file, a
-# server module and its print that Siemens ships with it.
-VENDOR_SKIP = ("labeling", "A5E36679882A", "A5E30911135A", "A5E30911136A")
-# Siemens colours of the STEP files (linear RGB) -> palette. The housing
-# colour goes to the part's own colour, so a light BaseUnit reads white as
-# in photo 2 and the module fronts get the blue-grey of the photo.
+# The printed text has 20 to 40 thousand triangles for every part; the prints that can be read are drawn here.
+VENDOR_PRINTS = ("labeling", "A5E36679882A", "A5E30911136A")
+# Siemens ships a server module inside the CPU file. The same drawing number is the server module in its own file.
+SERVER_IN_CPU_FILE = "A5E30911135A"
+# Siemens colours (linear RGB) to palette.
 VENDOR_COLOURS = (
-    ((0.10, 0.13, 0.16), None),
+    ((0.10, 0.13, 0.16), "plc_blue_grey"),
     ((0.0, 0.01, 0.01), "plc_hole"),
     ((0.05, 0.05, 0.05), "connector"),
     ((0.58, 0.59, 0.58), "plc_flap"),
@@ -178,11 +102,60 @@ VENDOR_COLOURS = (
     ((1.0, 0.32, 0.0), "wire_orange"),
     ((0.0, 0.8, 0.61), "siemens_petrol"),
 )
-_vendor_meshes: dict[tuple[str, str, str], bpy.types.Mesh | None] = {}
 
-WIRE_RADIUS = 0.8
-WIRE_STEP = 5.0
-TEXT_ON_FRONT = (90.0, 0.0, 0.0)
+# --- Carrier -----------------------------------------------------------------------------------------------------
+
+LID_TOP, LID_THICKNESS = layout.CARRIER_LID_TOP, 10.0
+LID_BOTTOM = LID_TOP - LID_THICKNESS
+# Photo 2: the lid stands 3 mm over the walls all round. Along the outer edge it is cut out; the wall reaches up into
+# the cut-out and ends in a strip a little below the lid (knobloch/sps-01).
+OVERHANG, STRIP_DROP = 3.0, 1.2
+CUT_BACK_X, CUT_Y = -611.5, (-74.0, 139.0)
+# Wire slots, photo 2 cut with the lid: ends along Y and the notch through which the wires were laid in. +-2.
+SLOT_X = (-607.0, -601.5)
+SLOTS = (((126.0, 138.3), 127.8), ((39.7, 79.2), 59.8), ((-23.5, 25.3), 1.3), ((-94.5, -43.4), -68.6))
+SLOT_NOTCH = 4.0
+# Photos 1 and 2 and the video, cut with the lid. +-2.
+LID_SCREWS = ((-603.0, 175.5), (-605.5, 33.0), (-605.5, -111.5), (-459.5, 179.7), (-459.8, 34.0), (-460.0, -112.0))
+# On the outer wall, y from photo 2; the height is where their ray meets the wall.
+WALL_SCREWS = ((150.0, 95.0), (-87.0, 92.0))
+
+# Carry handle: a bow with a groove along its outside. Rims in photos 1 and 2: top at z 125, x -663.5 and -651. +-2.
+HANDLE_X, HANDLE_Y, HANDLE_TOP = (-663.5, -650.0), (-42.0, 91.0), 125.0
+HANDLE_CORNER, HANDLE_BAR = 27.0, 10.5
+
+# --- Cover of the connection board -------------------------------------------------------------------------------
+
+COVER_TOP = layout.COVER_TOP
+# Top of the board: its LEDs are at z 81 (photos 1 and 2); photo 2 looks 8 mm down to it.
+BOARD_TOP = 77.0
+# The window over the fuses and the one over LED1/LED2 (photo 2, +-2; ends towards the carrier from the official
+# picture of another unit).
+FUSE_WINDOW, SIGNAL_WINDOW = ((-522.0, 259.0), (-464.0, 291.0)), ((-550.0, 257.5), (-525.5, 289.5))
+FUSES = tuple((-472.0 - 9.45 * index, 279.3) for index in range(6))
+FUSE_LED_Y = 287.7
+FUSE_NAMES = ("PLC", "HBW", "SSC", "MPO", "VGR", "SLD")
+SIGNAL_LEDS = ((-532.0, 286.5), (-537.5, 286.5))
+SIGNAL_SWITCHES = ((-545.5, 279.0), (-545.5, 266.0))
+COVER_SCREWS = ((-531.5, 316.0), (-609.0, 255.0), (-458.0, 261.5))
+# 24 V input: a 2 x 3 plug that lies flat in a cut-out at the back edge of the cover (photo 2).
+POWER_X, POWER_NOTCH_Y = (-576.0, -557.5), 288.0
+
+# --- Wires and cables --------------------------------------------------------------------------------------------
+
+# 5.1 px wide where a module is 45 px (photo 2): 1.7 mm.
+WIRE_RADIUS = 0.85
+# Photo 2: the colour goes by the row of the terminal, top to bottom, in the order of the resistor code; the lowest
+# row, L+ and M, is white. A module with fewer channels starts at the top as well.
+ROW_COLOURS = ("plc_wire_brown", "plc_wire_red", "wire_orange", "wire_yellow", "wire_green", "plc_wire_blue", "wire_violet", "ribbon_grey", "wire_white")
+# Which modules go down through which slot (photo 2).
+BUNDLES = (((0, 1, 2), 1), ((3, 4, 5, 6, 7), 2), ((8, 9, 10, 11, 12), 3))
+PATCH_RADIUS = 2.9
+# The three patch cables of the CPU are held together by a tie: photos 1 and 2, gap 1.7.
+TIE = (-593.0, 225.0, 147.0)
+
+
+# --- Shapes ------------------------------------------------------------------------------------------------------
 
 
 def _merge(name: str, parent: bpy.types.Object, parts: list[bpy.types.Object]) -> bpy.types.Object:
@@ -197,9 +170,8 @@ def _merge(name: str, parent: bpy.types.Object, parts: list[bpy.types.Object]) -
             if material not in colours:
                 colours.append(material)
             remap.append(colours.index(material))
-        indices = [0] * len(mesh.polygons)
-        mesh.polygons.foreach_get("material_index", indices)
-        mesh.polygons.foreach_set("material_index", [remap[index] for index in indices])
+        for polygon in mesh.polygons:
+            polygon.material_index = remap[polygon.material_index]
         combined.from_mesh(mesh)
         bpy.data.objects.remove(part)
         bpy.data.meshes.remove(mesh)
@@ -214,456 +186,575 @@ def _merge(name: str, parent: bpy.types.Object, parts: list[bpy.types.Object]) -
     return obj
 
 
-def _vendor_file(article: str) -> Path | None:
-    drawing = VENDOR_FILES.get(article)
-    for folder in (VENDOR_DIR, VENDOR_FALLBACK_DIR):
-        for stem in (article, drawing):
-            if stem and (folder / f"{stem}.glb").is_file():
-                return folder / f"{stem}.glb"
-    return None
+def _boxes(name: str, parent: bpy.types.Object, corners: Sequence[tuple[Point, Point]], colour: str) -> bpy.types.Object:
+    built = bmesh.new()
+    for low, high in corners:
+        made = bmesh.ops.create_cube(built, size=1.0)["verts"]
+        bmesh.ops.scale(built, vec=Vector(high) - Vector(low), verts=made)
+        bmesh.ops.translate(built, vec=(Vector(low) + Vector(high)) / 2, verts=made)
+    return kit.add(name, parent, kit.from_bmesh(name, built), colour)
 
 
-def _palette_for(material: bpy.types.Material | None, housing: str) -> str:
-    if material is None or not material.use_nodes:
-        return housing
+def _rectangle(low: Sequence[float], high: Sequence[float]) -> list[tuple[float, float]]:
+    return [(low[0], low[1]), (high[0], low[1]), (high[0], high[1]), (low[0], high[1])]
+
+
+def _plate(name: str, parent: bpy.types.Object, outline: Sequence[Sequence[float]], holes: Sequence[Sequence[Sequence[float]]], z_low: float, z_high: float) -> bpy.types.Object:
+    """A black plate in XY with holes cut through it."""
+    built = bmesh.new()
+    edges = []
+    for loop in (outline, *holes):
+        corners = [built.verts.new((x, y, z_low)) for x, y in loop]
+        edges += [built.edges.new(pair) for pair in zip(corners, corners[1:] + corners[:1])]
+    filled = bmesh.ops.triangle_fill(built, edges=edges, use_beauty=True, use_dissolve=False)
+    faces = [item for item in filled["geom"] if isinstance(item, bmesh.types.BMFace)]
+    pulled = bmesh.ops.extrude_face_region(built, geom=faces, use_keep_orig=True)
+    bmesh.ops.translate(built, vec=(0.0, 0.0, z_high - z_low), verts=[item for item in pulled["geom"] if isinstance(item, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(built, faces=built.faces[:])
+    return kit.add(name, parent, kit.from_bmesh(name, built), "black_plate")
+
+
+def _sweep(name: str, parent: bpy.types.Object, rings: Sequence[Sequence[Point]], colour: str) -> bpy.types.Object:
+    """A closed cross-section carried along a path: every ring is the section at one place."""
+    built = bmesh.new()
+    loops = [[built.verts.new(point) for point in ring] for ring in rings]
+    for before, after in zip(loops, loops[1:]):
+        for index in range(len(before)):
+            following = (index + 1) % len(before)
+            built.faces.new((before[index], before[following], after[following], after[index]))
+    built.faces.new(loops[0])
+    built.faces.new(loops[-1])
+    bmesh.ops.recalc_face_normals(built, faces=built.faces[:])
+    return kit.add(name, parent, kit.from_bmesh(name, built, smooth=True), colour)
+
+
+def _screw(name: str, parent: bpy.types.Object, at: Point, outward: Point = (0.0, 0.0, 1.0), radius: float = 3.6) -> list[bpy.types.Object]:
+    """A countersunk screw, level with the plate, with its cross as a dark spot."""
+    at, outward = Vector(at), Vector(outward)
+    return [
+        kit.cylinder(f"{name}_rim", parent, at - 0.3 * outward, at + 0.05 * outward, radius + 0.8, "plc_hole", segments=16),
+        kit.cylinder(name, parent, at - 0.3 * outward, at + 0.3 * outward, radius, "steel", segments=16),
+        kit.cylinder(f"{name}_cross", parent, at, at + 0.35 * outward, 0.4 * radius, "ft_dark_grey", segments=6),
+    ]
+
+
+def _print(parent: bpy.types.Object, body: str, at: Point, size: float, turn_deg: Point = (90.0, 0.0, 0.0), align: str = "LEFT", colour: str = "print_white") -> bpy.types.Object:
+    """Flat lettering with few triangles; unlike kit.text it has no edge, which nobody sees at 1 to 3 mm."""
+    curve = bpy.data.curves.new(body, "FONT")
+    curve.body, curve.align_x, curve.align_y = body, align, "CENTER"
+    curve.size, curve.resolution_u = size / 0.72 * MM, 1
+    drawn = bpy.data.objects.new(body, curve)
+    bpy.context.scene.collection.objects.link(drawn)
+    mesh = bpy.data.meshes.new_from_object(drawn.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(drawn)
+    bpy.data.curves.remove(curve)
+    mesh.materials.clear()
+    obj = kit.add(body, parent, mesh, colour)
+    obj.location = Vector(at) * MM
+    obj.rotation_euler = tuple(math.radians(angle) for angle in turn_deg)
+    return obj
+
+
+def _tiles(name: str, parent: bpy.types.Object, spots: Sequence[tuple[float, float, float, float]], y: float, colour: str) -> bpy.types.Object:
+    """Flat prints (x0, z0, x1, z1) on a front of the station, which looks to -Y."""
+    built = bmesh.new()
+    for x0, z0, x1, z1 in spots:
+        built.faces.new([built.verts.new(point) for point in ((x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1))])
+    return kit.add(name, parent, kit.from_bmesh(name, built), colour)
+
+
+def _code(parent: bpy.types.Object, x: float, z: float, width: float, height: float, seed: int) -> list[bpy.types.Object]:
+    """The printed 2D code: a white frame with a scatter of light squares in it."""
+    rng, y, rim, cells = random.Random(seed), -0.12, 0.35, 13
+    frame = [(x, z, x + width, z + rim), (x, z + height - rim, x + width, z + height), (x, z, x + rim, z + height), (x + width - rim, z, x + width, z + height)]
+    step_x, step_z = (width - 3 * rim) / cells, (height - 3 * rim) / cells
+    dots = [
+        (x + 1.5 * rim + step_x * column, z + 1.5 * rim + step_z * row, x + 1.5 * rim + step_x * (column + 1), z + 1.5 * rim + step_z * (row + 1))
+        for column in range(cells)
+        for row in range(cells)
+        if rng.random() < 0.55
+    ]
+    return [_tiles("code", parent, frame + dots, y, "ribbon_grey")]
+
+
+# --- Siemens housings --------------------------------------------------------------------------------------------
+
+
+def _palette_for(material: bpy.types.Material) -> str:
     colour = Vector(material.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:3])
-    _, name = min(VENDOR_COLOURS, key=lambda entry: (Vector(entry[0]) - colour).length)
-    return name or housing
+    return min(VENDOR_COLOURS, key=lambda entry: (Vector(entry[0]) - colour).length)[1]
 
 
-def _vendor_mesh(article: str, kind: str, housing: str) -> bpy.types.Mesh | None:
-    """The Siemens part in its STEP frame, mm -> m, palette colours, decimated; one mesh shared by every slot of that article."""
-    key = (article, kind, housing)
+def _seen(built: bmesh.types.BMesh, beside: Sequence[float]) -> None:
+    """Take away the faces that no eye in front of the station can reach: the inside, and the sides that touch the
+    same housing standing at the given distances along the rail. It leaves a fifth of a module, in full detail."""
+    corners, faces = [], []
+    built.verts.index_update()
+    for offset in (0.0, *beside):
+        first = len(corners)
+        corners += [vert.co + Vector((offset * MM, 0.0, 0.0)) for vert in built.verts]
+        faces += [[first + vert.index for vert in face.verts] for face in built.faces]
+    tree = BVHTree.FromPolygons(corners, faces)
+    views = [
+        Vector((math.cos(turn) * math.cos(rise), math.sin(turn) * math.cos(rise), math.sin(rise)))
+        for rise in (0.12, 0.45, 0.8, 1.2)
+        for turn in (step * math.pi / 8 for step in range(16))
+    ]
+
+    def reached(face: bmesh.types.BMFace) -> bool:
+        middle = face.calc_center_median()
+        for point in (middle, *(middle.lerp(vert.co, 0.8) for vert in face.verts)):
+            for view in views:
+                side = face.normal if face.normal.dot(view) > 0 else -face.normal
+                if tree.ray_cast(point + 2e-5 * (side + view), view)[0] is None:
+                    return True
+        return False
+
+    bmesh.ops.delete(built, geom=[face for face in built.faces if not reached(face)], context="FACES")
+    bmesh.ops.remove_doubles(built, verts=built.verts[:], dist=1e-5)
+    bmesh.ops.dissolve_limit(built, angle_limit=math.radians(0.5), verts=built.verts[:], edges=built.edges[:], delimit={"MATERIAL"})
+
+
+# The foot of the real CPU leans in towards its back, from 48 behind the fronts on: photo 2 shows its lower edge 18 px
+# above that of the Siemens file, 6.5 mm. The file is upright there.
+FOOT_START, FOOT_LEAN = 48.0, 6.5
+
+
+def _foot(y: float) -> float:
+    """How far the lower end of the CPU is set in at this distance behind the fronts."""
+    return FOOT_LEAN * max(0.0, y - FOOT_START) / (BACK - FOOT_START)
+
+
+_vendor_meshes: dict[tuple[str, tuple[float, ...]], bpy.types.Mesh] = {}
+
+
+def _vendor_mesh(article: str, beside: tuple[float, ...]) -> bpy.types.Mesh:
+    """A Siemens part in its STEP frame (X across the slot from its left edge, Y up, Z out of the back towards the
+    front), in palette colours and without what cannot be seen. One mesh is shared by all slots of an article."""
+    key = (article, beside)
     if key in _vendor_meshes:
         return _vendor_meshes[key]
-    path = _vendor_file(article)
-    if path is None:
-        _vendor_meshes[key] = None
-        return None
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(path))
+    bpy.ops.import_scene.gltf(filepath=str(VENDOR_DIR / f"{VENDOR_FILES[article]}.glb"))
     imported = [obj for obj in bpy.data.objects if obj not in before]
-    combined = bmesh.new()
-    colours: list[str] = []
+    left_out = (*VENDOR_PRINTS, SERVER_IN_CPU_FILE) if article == VENDOR_CPU else VENDOR_PRINTS
+    built, colours = bmesh.new(), []
     for obj in imported:
-        if obj.type != "MESH" or any(word.lower() in obj.name.lower() for word in VENDOR_SKIP):
+        if obj.type != "MESH" or any(word.lower() in obj.name.lower() for word in left_out):
             continue
-        mesh = obj.data.copy()
+        mesh = obj.data
         mesh.transform(obj.matrix_world)
-        remap = []
-        for material in mesh.materials or [None]:
-            name = _palette_for(material, housing)
-            if name not in colours:
-                colours.append(name)
-            remap.append(colours.index(name))
-        indices = [0] * len(mesh.polygons)
-        mesh.polygons.foreach_get("material_index", indices)
-        mesh.polygons.foreach_set("material_index", [remap[min(index, len(remap) - 1)] for index in indices])
-        combined.from_mesh(mesh)
-        bpy.data.meshes.remove(mesh)
+        names = [_palette_for(material) for material in mesh.materials]
+        colours += [name for name in dict.fromkeys(names) if name not in colours]
+        for polygon in mesh.polygons:
+            polygon.material_index = colours.index(names[polygon.material_index])
+        built.from_mesh(mesh)
     for obj in imported:
         bpy.data.objects.remove(obj)
+    if article == VENDOR_CPU:
+        for vert in built.verts:
+            vert.co.y = max(vert.co.y, _foot(BACK - vert.co.z / MM) * MM)
+    # Hooks and contacts that reach into the slot on the left.
+    bmesh.ops.bisect_plane(built, geom=[*built.verts, *built.edges, *built.faces], plane_co=(0.0, 0.0, 0.0), plane_no=(1.0, 0.0, 0.0), clear_inner=True)
+    _seen(built, beside)
     mesh = bpy.data.meshes.new(f"siemens_{article}")
-    combined.to_mesh(mesh)
-    combined.free()
-    _two_tone(mesh, colours, kind, housing)
+    built.to_mesh(mesh)
+    built.free()
+    if not mesh.polygons:
+        raise RuntimeError(f"plc: nothing is left of the Siemens model {article}")
+    # Flat faces only: the large ones have many corners, and smooth shading draws shadows across them.
     for name in colours:
         mesh.materials.append(kit.material(name))
-    triangles = sum(len(polygon.vertices) - 2 for polygon in mesh.polygons)
-    if triangles > VENDOR_TRIANGLES[kind]:
-        holder = bpy.data.objects.new("decimate", mesh)
-        bpy.context.scene.collection.objects.link(holder)
-        modifier = holder.modifiers.new("decimate", "DECIMATE")
-        modifier.ratio = VENDOR_TRIANGLES[kind] / triangles
-        reduced = bpy.data.meshes.new_from_object(holder.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        bpy.data.objects.remove(holder)
-        bpy.data.meshes.remove(mesh)
-        mesh = reduced
-        mesh.name = f"siemens_{article}"
-    kit.shade(mesh, 30.0)
     _vendor_meshes[key] = mesh
     return mesh
 
 
-# Photo 2: the smooth upper part of the module and CPU fronts reads as light blue-grey, the grid below it
-# darker (the module from about half its height, 36 mm above its bottom edge, the CPU below its card-slot
-# block, 40 mm). The Siemens housings are one colour, so faces below these heights (STEP y, mm) get the
-# darker shade.
-DARK_BELOW = {"module": 36.5, "cpu": 40.0}
-
-
-def _two_tone(mesh: bpy.types.Mesh, colours: list[str], kind: str, housing: str) -> None:
-    if kind not in DARK_BELOW or housing not in colours:
-        return
-    if "plc_anthracite" not in colours:
-        colours.append("plc_anthracite")
-    light, dark = colours.index(housing), colours.index("plc_anthracite")
-    limit = DARK_BELOW[kind] * MM
-    for polygon in mesh.polygons:
-        if polygon.material_index == light and polygon.center.y < limit:
-            polygon.material_index = dark
-
-
-def _vendor_part(name: str, station: bpy.types.Object, article: str, kind: str, housing: str, left: float, back_y: float, bottom_z: float) -> bpy.types.Object | None:
-    """Place the Siemens part with its slot's left edge at X = left, its mounting side at Y = back_y and its bottom at Z = bottom_z; None without a file."""
-    mesh = _vendor_mesh(article, kind, housing)
-    if mesh is None:
-        return None
-    obj = bpy.data.objects.new(name, mesh)
+def _vendor_part(name: str, station: bpy.types.Object, article: str, left: float, back: float, bottom: float, beside: tuple[float, ...] = ()) -> None:
+    obj = bpy.data.objects.new(name, _vendor_mesh(article, beside))
     bpy.context.scene.collection.objects.link(obj)
     obj.parent = station
-    # STEP (x, y, z) -> station (x, -z, y): a turn of +90 degrees about X.
+    # STEP (x, y, z) to station (x, -z, y).
     obj.rotation_euler = (math.pi / 2, 0.0, 0.0)
-    obj.location = Vector((left, back_y, bottom_z)) * MM
-    obj["source"] = f"Siemens CAx model {article} ({_vendor_file(article).name}), decimated to about {VENDOR_TRIANGLES[kind]} triangles"
-    return obj
+    obj.location = Vector((left, back, bottom)) * MM
+    obj["source"] = f"Siemens CAx model {article} ({VENDOR_FILES[article]}), hidden faces removed"
 
 
-def _front_text(parent: bpy.types.Object, body: str, at: tuple[float, float, float], size: float, align: str = "LEFT") -> bpy.types.Object:
-    return kit.text(body, parent, body, at, size, "print_white", TEXT_ON_FRONT, align=align)
+# --- Station -----------------------------------------------------------------------------------------------------
+
+# Rows of openings in the lower end of a module, distance from the front (photo 2, by eye): the Siemens files have a
+# plain wall there. Each row has a wide opening and a narrow one at each side of it.
+MODULE_VENTS = ((4.0, 8.6), (10.6, 16.0), (18.4, 23.4))
+MODULE_VENT_X = ((1.6, 2.7), (5.0, 10.0), (12.0, 13.2))
+# Upper end of a module, 70.8 above its lower end: a grid of three columns (photo 1).
+MODULE_UPPER_VENTS = tuple(3.4 + 4.6 * row for row in range(9))
 
 
-def _screw(name: str, parent: bpy.types.Object, at: Vector, outward: Vector) -> bpy.types.Object:
-    return kit.cylinder(name, parent, at - 0.2 * outward, at + 1.2 * outward, 3.0, "steel", segments=12)
+BUS_ADAPTER_X = 23.5
 
 
 def _cpu(station: bpy.types.Object) -> None:
-    """CPU front after the CPU manual (Fig. 2-2) and photo 2: left column, BusAdapter, right section."""
-    vendor = _vendor_part("cpu_1512sp_f_1_pn_housing", station, VENDOR_CPU, "cpu", "plc_light", 0.0, DEPTH, 0.0)
-    if vendor is not None:
-        # BusAdapter: 22.5 wide, 69 tall, plugged in left of the right section with its top level with the CPU (CPU manual Fig. 2-2).
-        _vendor_part("bus_adapter_ba_2xrj45", station, VENDOR_BUS_ADAPTER, "bus_adapter", "plc_light", 21.0, 60.1, HEIGHT - 69.35)
-    pieces = [
-        kit.box("body", station, (0.5, 8.0, 0.0), (CPU_WIDTH - 0.5, DEPTH - 7.5, HEIGHT), "plc_housing"),
-        # Left column, 22 mm: port P3 at the top, MAC label, 24 V push-in connector at the bottom.
-        kit.box("left_column", station, (0.5, 0.0, 6.0), (22.0, 8.0, HEIGHT), "plc_front"),
-        kit.box("p3_socket", station, (5.0, -0.3, 98.0), (17.0, 0.0, 110.0), "plc_hole"),
-        kit.box("mac_label", station, (3.0, -0.3, 40.0), (19.0, 0.0, 47.0), "plc_label"),
-        kit.box("supply_plug", station, (4.0, -5.0, 10.0), (18.0, 0.0, 22.0), "connector"),
-        kit.box("supply_red", station, (5.0, -5.3, 18.0), (10.0, -5.0, 21.0), "wire_red"),
-        kit.box("supply_blue", station, (12.0, -5.3, 18.0), (17.0, -5.0, 21.0), "wire_blue"),
-        # BusAdapter BA 2xRJ45: 20 mm wide, 73 mm tall, its two sockets at the lower end.
-        kit.box("bus_adapter", station, (22.5, -4.0, 40.0), (42.0, 8.0, HEIGHT - 1.0), "plc_front"),
-        kit.box("bus_adapter_code", station, (25.0, -4.3, 98.0), (39.0, -4.0, 110.0), "plc_flap"),
-        # Right section: light flap above, vented block below (photo 2).
-        kit.box("upper", station, (42.5, 0.0, 62.0), (CPU_WIDTH - 0.5, 8.0, HEIGHT), "plc_front"),
-        kit.box("flap", station, (43.0, -1.5, 63.0), (CPU_WIDTH - 1.5, 0.0, HEIGHT - 1.0), "plc_flap"),
-        kit.box("logo_strip", station, (45.0, -1.8, 111.5), (66.0, -1.5, 115.5), "siemens_petrol"),
-        kit.box("label_strip", station, (68.0, -1.8, 112.0), (96.0, -1.5, 114.5), "siemens_petrol"),
-        kit.box("flap_code", station, (80.0, -1.8, 70.0), (90.0, -1.5, 80.0), "plc_flap"),
-        kit.box("lower_right", station, (42.5, -2.0, 40.0), (CPU_WIDTH - 0.5, 8.0, 62.0), "plc_front"),
-        kit.box("card_slot", station, (90.0, -2.3, 42.0), (93.0, -2.0, 55.0), "plc_hole"),
-        kit.box("vent_block", station, (22.5, -8.0, 6.0), (CPU_WIDTH - 0.5, 8.0, 40.0), "plc_housing"),
-        kit.box("bottom_bar", station, (0.5, -6.0, 0.0), (CPU_WIDTH - 0.5, 8.0, 6.0), "plc_housing"),
-        kit.cylinder("mode_switch", station, (90.0, -2.0, 58.5), (90.0, -4.0, 58.5), 3.5, "plc_dark", segments=16),
-        # Label on the outer end face (photo 2 shows a white sticker there).
-        kit.box("side_label", station, (-0.3, 12.0, 20.0), (0.5, 50.0, 45.0), "plc_label"),
+    _vendor_part("cpu_1512sp_f_1_pn_housing", station, VENDOR_CPU, 0.0, BACK, 0.0)
+    # The BusAdapter is 69.3 mm tall; its top is level with the CPU, its front with the CPU front, and its right side
+    # touches the front block at x 43.5 (CPU manual Fig. 2-2; photo 2).
+    _vendor_part("bus_adapter_ba_2xrj45", station, VENDOR_BUS_ADAPTER, BUS_ADAPTER_X, 59.6, HEIGHT - 69.35)
+
+    # Openings of both ends, which the Siemens files leave out. Lower end, photo 2: under the front block one flat grid
+    # with a rib after the sixth column, beside it a row of slots, and two rows in the leaning foot, most of them open.
+    # Upper end, photo 1: one grid from the front to the rail.
+    columns = [45.0 + 4.05 * column + (1.2 if column > 5 else 0.0) for column in range(13)]
+    holes = [((x, 8.8 + 6.2 * row, -0.12), (x + 2.95, 13.5 + 6.2 * row, 0.4)) for x in columns for row in range(6)]
+    holes += [((20.5 + 3.8 * column, 44.2, -0.12), (23.2 + 3.8 * column, 47.0, 0.4)) for column in range(6)]
+    holes += [((x, 3.6 + 5.4 * row, 111.5), (x + 2.95, 7.6 + 5.4 * row, 114.02)) for x in columns for row in range(9)]
+    pieces = [_boxes("vents", station, holes, "plc_hole")]
+    foot = bmesh.new()
+    for column in (2, 3, *range(6, 17), 22, 23):
+        for y in (52.5, 60.8):
+            x = 2.0 + 3.83 * column
+            foot.faces.new([foot.verts.new((px, py, _foot(py) - 0.15)) for px, py in ((x, y), (x + 2.7, y), (x + 2.7, y + 6.2), (x, y + 6.2))])
+    pieces.append(kit.add("foot_vents", station, kit.from_bmesh("foot_vents", foot), "plc_hole"))
+    # Dark gaps beside the label strip in the recess of the front (photo 2).
+    pieces.append(_tiles("label_gaps", station, [(48.8, 72.0, 50.0, 100.0), (59.9, 72.0, 60.7, 100.0)], 0.75, "plc_hole"))
+
+    # Prints: places from the print of the Siemens file, codes and texts from photo 2.
+    y = -0.12
+    pieces += [
+        _print(station, "CPU 1512SP F-1 PN", (95.5, y, 109.8), 1.5, align="RIGHT"),
+        _print(station, "SIMATIC", (47.0, y, 67.1), 2.9),
+        _print(station, "ET 200SP", (47.0, y, 63.4), 2.9),
+        _print(station, "BA 2xRJ45", (42.5, 0.6, 113.0), 1.4, align="RIGHT"),
+        _print(station, "6ES7 512-1SK01-0AB0", (47.0, y, 47.8), 1.2),
+        *(_print(station, body, (81.0, 7.2, z), 1.2) for body, z in (("RUN", 38.6), ("STOP", 36.0), ("MRES", 33.4))),
+        _tiles("cpu_leds", station, [(x, 105.7, x + 1.1, 106.8) for x in (81.6, 83.9, 86.2)] + [(82.0, 52.2, 83.1, 53.3)], y, "plc_label"),
+        _print(station, "MAC ADDRESS", (2.0, 42.55, 40.0), 1.7),
     ]
-    for led, colour in enumerate(("sensor_green", "led_off", "led_off", "sensor_green")):
-        pieces.append(kit.box(f"led_{led}", station, (88.0 + 2.6 * (led % 3), -1.8, 105.0 - 3.0 * (led // 3)), (89.6 + 2.6 * (led % 3), -1.5, 106.2 - 3.0 * (led // 3)), colour))
-    for socket in range(2):
-        z = 44.0 + 9.0 * socket
-        pieces.append(kit.box(f"rj45_{socket}", station, (24.5, -4.3, z), (40.0, -4.0, z + 8.0), "plc_hole"))
-        pieces.append(kit.box(f"plug_{socket}", station, (25.0, -18.0, z + 0.5), (39.5, -4.0, z + 7.5), "router_white"))
-    for column in range(9):
-        for row in range(5):
-            x, z = 25.5 + 8.2 * column, 9.0 + 6.2 * row
-            pieces.append(kit.box(f"vent_{column}_{row}", station, (x, -8.3, z), (x + 5.2, -8.0, z + 4.2), "plc_hole"))
-    for column in range(14):
-        x = 4.0 + 6.8 * column
-        pieces.append(kit.box(f"slot_{column}", station, (x, -6.3, 1.5), (x + 4.0, -6.0, 4.5), "plc_hole"))
-    pieces.append(kit.text("SIEMENS", station, "SIEMENS", (55.5, -1.9, 113.5), 2.2, "print_white", TEXT_ON_FRONT))
-    pieces.append(_front_text(station, "SIMATIC", (46.0, -1.6, 88.0), 3.0))
-    pieces.append(_front_text(station, "ET 200SP", (46.0, -1.6, 83.0), 3.0))
-    pieces.append(_front_text(station, "CPU 1512SP F-1 PN", (68.0, -1.9, 109.0), 1.3))
-    if vendor is not None:
-        # The Siemens model brings the housing; only prints, LEDs and plugs stay drawn.
-        housing = {"logo_strip", "label_strip", "SIEMENS", "body", "left_column", "bus_adapter", "upper", "flap", "lower_right", "vent_block", "bottom_bar", "mode_switch", "supply_plug"}
-        for piece in [piece for piece in pieces if piece.name.split(".")[0] in housing or piece.name.startswith(("vent_", "slot_", "rj45_", "card_slot", "p3_socket"))]:
-            pieces.remove(piece)
-            mesh = piece.data
-            bpy.data.objects.remove(piece)
-            bpy.data.meshes.remove(mesh)
-        # The Siemens front lies about 2.6 mm further back than the drawn flap.
-        for piece in pieces:
-            piece.location.y += 2.6 * MM
-        # Vent grid of the lower right block, on the Siemens front, which leans from 7.6 mm back at the bottom to 5.7 mm at 40 mm (measured on the model).
-        for column in range(8):
-            for row in range(5):
-                x, z = 44.0 + 6.8 * column, 7.0 + 6.4 * row
-                front = DEPTH - (67.2 + 0.053 * (z + 2.0)) - 0.25
-                pieces.append(kit.box(f"siemens_vent_{column}_{row}", station, (x, front, z), (x + 4.6, front + 3.0, z + 4.4), "plc_hole"))
+    pieces += _code(station, 69.4, 51.7, 11.4, 11.8, seed=1)
+    pieces += _code(station, 27.6, 74.2, 13.0, 13.0, seed=2)
     _merge("cpu_1512sp_f_1_pn", station, pieces)
 
 
 def _terminal(index: int, row: int, column: int) -> Vector:
-    """Wire entry of a push-in terminal; row 0 at the top, row 8 is L+/M."""
+    """Wire entry of a push-in terminal; row 0 at the top, row 8 is L+ and M."""
+    return Vector((CPU_WIDTH + index * MODULE_WIDTH + ENTRY_X[column], TERMINAL_FACE, ENTRY_TOP - ENTRY_PITCH * row))
+
+
+def _base_unit(tag: str, station: bpy.types.Object, index: int, light: bool) -> None:
+    """Drawn to the measures of the Siemens file: that has 18 000 visible triangles, and fewer ruin the terminals."""
     left = CPU_WIDTH + index * MODULE_WIDTH
-    # Entry centres measured on the Siemens BaseUnit model: x 5.0 and 9.5, rows from 41.3 down at 4.48.
-    return Vector((left + 5.0 + 4.5 * column, TERMINAL_FACE + 0.5, 41.3 - 4.48 * row))
+    low, high = left + 0.1, left + MODULE_WIDTH - 0.1
+    face, hole, lever = ("terminal", "terminal_hole", "plc_label") if light else ("plc_anthracite", "plc_hole", "plc_flap")
+    entries = [_terminal(index, row, column) for row in range(9) for column in range(2)]
+    holes = bmesh.new()
+    for entry in entries:
+        ring = [(entry.x + 1.75 * math.cos(math.radians(30.0 * step)), entry.y - 0.05, entry.z + 1.6 * math.sin(math.radians(30.0 * step))) for step in range(12)]
+        holes.faces.new([holes.verts.new(point) for point in ring])
+    levers = [((left + x - 0.75, TERMINAL_FACE - 0.25, entry.z - 1.7), (left + x + 0.75, TERMINAL_FACE, entry.z + 1.7)) for x in LEVER_X for entry in entries[:16:2]]
+    slots = [((left + x - 0.3, TERMINAL_FACE - 0.3, entry.z - 1.0), (left + x + 0.3, TERMINAL_FACE, entry.z + 0.2)) for x in LEVER_X for entry in entries[:16:2]]
+    bottom = entries[16].z
+    pieces = [
+        # Body behind the module, foot below the terminals and the hook over the rail (side view of Fig. A-2).
+        _boxes("body", station, [((low, 58.3, 26.0), (high, 65.2, 113.5)), ((low, 54.6, 0.0), (high, BACK - 9.0, 40.0)), ((low, BACK - 18.0, 100.0), (high, BACK - 8.0, HEIGHT))], "plc_anthracite"),
+        _boxes("foot", station, [((low + 0.8, BACK - 9.0, 0.6), (high - 0.8, BACK, 34.0))], "plc_dark"),
+        # Terminal block with its coding tongue, which reaches the full 35 mm.
+        _boxes("terminals", station, [((low, TERMINAL_FACE, 0.0), (high, 54.6, 44.0)), ((left + 1.6, BACK - 35.0, 43.0), (left + 13.4, 50.0, 45.0))], face),
+        # The lock at the lower end, a dark tongue in a lighter field (photo 2).
+        _boxes("lock", station, [((left + 5.2, 47.5, -0.35), (left + 9.8, 58.0, 0.2))], "plc_dark"),
+        _boxes("lock_opening", station, [((left + 3.6, 60.0, -0.35), (left + 11.4, 64.4, 0.2)), ((left + 6.6, 49.0, -0.5), (left + 8.4, 53.0, 0.2))], "plc_hole"),
+        kit.add("entries", station, kit.from_bmesh("entries", holes), hole),
+        _boxes("levers", station, levers, lever),
+        _boxes("lever_slots", station, slots, "plc_dark"),
+    ]
+    for x, colour in zip(LEVER_X, ("wire_red", "wire_blue")):
+        pieces.append(kit.box("supply_lever", station, (left + x - 0.75, TERMINAL_FACE - 0.25, bottom - 1.7), (left + x + 0.75, TERMINAL_FACE, bottom + 1.7), colour))
+    _merge(f"base_unit_{tag}", station, pieces)
 
 
 def _module(station: bpy.types.Object, index: int) -> None:
-    kind, channels, grade, code, light_base, _ = MODULES[index]
-    left = CPU_WIDTH + index * MODULE_WIDTH
-    # Half a millimetre between modules, as the seams show on the real station.
-    low, high = left + 0.25, left + MODULE_WIDTH - 0.25
+    kind, channels, grade, patch, light, _, article = MODULES[index]
+    left, base = CPU_WIDTH + index * MODULE_WIDTH, MODULE_BOTTOM
     tag = f"{index + 2:02d}_{kind}_{channels.split('/')[0]}_{grade}"
-    pieces = []
-    vendor_base = _vendor_part(f"base_unit_{tag}", station, VENDOR_BASE_UNIT[light_base], "base_unit", "terminal" if light_base else "terminal_grey", left, RAIL_FACE, 0.0)
-    if vendor_base is None:
-        pieces += [
-            kit.box("base_unit", station, (low, TERMINAL_FACE, 0.0), (high, RAIL_FACE, HEIGHT), "plc_housing"),
-            kit.box("terminal_field", station, (low + 0.5, TERMINAL_FACE, 0.5), (high - 0.5, TERMINAL_FACE + 4.0, MODULE_BOTTOM - 0.5), "terminal" if light_base else "terminal_grey"),
-        ]
-    vendor_module = _vendor_part(f"module_{tag}_housing", station, VENDOR_MODULES[index], "module", "plc_light", left, 58.3, MODULE_BOTTOM)
-    if vendor_module is None:
-        pieces += [
-            kit.box("module_body", station, (low, 0.0, MODULE_BOTTOM), (high, TERMINAL_FACE, HEIGHT), "plc_housing"),
-            # Light front above, darker lower part with the LEDs (photo 2).
-            kit.box("front_upper", station, (low, -0.2, 78.0), (high, 0.0, HEIGHT), "plc_front"),
-            kit.box("front_lower", station, (low, -0.2, MODULE_BOTTOM), (high, 0.0, 78.0), "plc_dark"),
-        ]
-    # Front prints after photo 2 and the module front of the DI 16 manual (p12):
-    # type text, DIAG LED, 2D code and wiring print in the light zone; channel
-    # LEDs and the type-colour patch at its lower edge; below, in the dark zone,
-    # the openings of the anthracite lower front.
-    pieces += [
-        kit.box("matrix_code", station, (left + 3.0, -0.5, 99.0), (left + 11.0, -0.2, 106.5), "plc_flap"),
-        kit.box("diag_led", station, (left + 2.0, -0.5, 108.5), (left + 3.5, -0.2, 109.5), "led_off"),
-        kit.box("type_patch", station, (left + 9.0, -0.5, 82.0), (left + 13.0, -0.2, 86.0), code),
-        kit.box("pwr_led", station, (left + 9.5, -0.5, 88.0), (left + 11.0, -0.2, 89.0), "led_off"),
+    _base_unit(tag, station, index, light)
+    # The last module shows its side above the server module.
+    beside = (-MODULE_WIDTH, MODULE_WIDTH) if index + 1 < len(MODULES) else (-MODULE_WIDTH,)
+    _vendor_part(f"module_{tag}_housing", station, article, left, BACK - 15.7, base, beside)
+
+    # Prints where the Siemens file has them (its Y above base); the code label and the wiring print below it are a
+    # paper strip in the recess of the front (photo 2).
+    y = -0.12
+    rng = random.Random(index)
+    wiring = [(left + x, base + 28.0 + 1.55 * row, left + x + 0.7, base + 28.7 + 1.55 * row) for x in (2.6, 11.0) for row in range(10)]
+    wiring += [(left + 4.4, base + z, left + 9.8, base + z + 0.25) for z in (29.0, 33.0, 36.5, 41.0)]
+    wiring += [(left + x, base + 30.0 + 5.0 * rng.random(), left + x + 0.25, base + 41.0) for x in (4.4, 9.6)]
+    pieces = [
+        _print(station, kind, (left + 0.9, y, base + 67.4), 1.6),
+        _print(station, grade, (left + 13.9, y, base + 67.4), 1.6, align="RIGHT"),
+        _print(station, channels, (left + 0.9, y, base + 64.9), 1.4),
+        _print(station, "DIAG", (left + 0.9, y, base + 60.3), 1.2),
+        _print(station, article[4:], (left + 7.5, 0.55, base + 5.1), 1.1, align="CENTER"),
+        _tiles("patch", station, [(left + 9.6, base + 20.5, left + 14.1, base + 25.0)], y, patch),
+        _tiles("versions", station, [(left + 9.6 + 0.6 * row, base + 13.0 - 1.9 * row, left + 13.8, base + 13.6 - 1.9 * row) for row in range(3)], y, "plc_label"),
+        _tiles("wiring_print", station, wiring, 0.9, "plc_flap"),
+        _tiles("lit_leds", station, [(left + 0.9, base + 8.0, left + 2.0, base + 9.1), (left + 0.9, base + 62.0, left + 2.0, base + 63.1)], y - 0.1, "sensor_green"),
+        _boxes("vents", station, [((left + x0, y0, base + 1.6), (left + x1, y1, base + 4.4)) for y0, y1 in MODULE_VENTS for x0, x1 in MODULE_VENT_X], "plc_hole"),
+        _boxes("upper_vents", station, [((left + x, y0, base + 69.5), (left + x + 3.2, y0 + 3.4, base + 71.1)) for y0 in MODULE_UPPER_VENTS for x in (1.4, 5.9, 10.4)], "plc_hole"),
+        _tiles("label_gaps", station, [(left + 1.0, base + 28.0, left + 1.6, base + 56.0), (left + 12.9, base + 28.0, left + 13.3, base + 56.0)], 0.7, "plc_hole"),
     ]
-    for line in range(3):
-        z = 92.0 + 2.2 * line
-        pieces.append(kit.box(f"print_{line}", station, (left + 2.5, -0.4, z), (left + 12.5, -0.2, z + 0.4), "print_white"))
-    lit = random.Random(index)
-    for column in range(2):
-        for row in range(8):
-            x, z = left + 2.0 + 2.6 * column, 81.4 + 1.25 * row
-            colour = "sensor_green" if lit.random() < 0.04 else "led_off"
-            pieces.append(kit.box(f"led_{column}_{row}", station, (x, -0.5, z), (x + 1.5, -0.2, z + 0.8), colour))
-    for column in range(2):
-        for row in range(3):
-            x, z = left + 2.5 + 5.5 * column, MODULE_BOTTOM + 5.0 + 10.0 * row
-            pieces.append(kit.box(f"slat_{column}_{row}", station, (x, -0.4, z), (x + 4.0, -0.1, z + 7.0), "plc_hole"))
-    # Push-in terminals: round entry with its release lever outboard; the bottom row (L+/M) has red and blue levers.
-    for column in range(2):
-        # The Siemens BaseUnit brings its own openings; only the coloured L+/M levers stay drawn on it.
-        for row in range(9) if vendor_base is None else (8,):
-            entry = _terminal(index, row, column)
-            pieces.append(kit.box(f"entry_{column}_{row}", station, (entry.x - 1.2, TERMINAL_FACE - 0.3, entry.z - 1.2), (entry.x + 1.2, TERMINAL_FACE, entry.z + 1.2), "plc_hole"))
-            lever_x = entry.x - 3.8 if column == 0 else entry.x + 3.0
-            lever = ("wire_red", "wire_blue")[column] if row == 8 else "plc_dark"
-            pieces.append(kit.box(f"lever_{column}_{row}", station, (lever_x, TERMINAL_FACE - 0.3, entry.z - 1.6), (lever_x + 1.4, TERMINAL_FACE, entry.z + 1.6), lever))
-    pieces.append(_front_text(station, kind, (left + 1.5, -0.5, 113.5), 1.8))
-    pieces.append(_front_text(station, grade, (left + 13.5, -0.5, 113.5), 1.5, align="RIGHT"))
-    pieces.append(_front_text(station, channels.split("/")[0], (left + 1.5, -0.5, 110.6), 1.2))
+    pieces += _code(station, left + 1.9, base + 45.4, 10.6, 11.4, seed=100 + index)
     _merge(f"module_{tag}", station, pieces)
 
 
-SLOT_Z = CARRIER_LOW + 9.0
+def _rail(station: bpy.types.Object) -> None:
+    """Mounting rail TH 35-15, as long as the lid (its open end in photo 2 lies over the front edge of the lid)."""
+    half, wall, sheet = RAIL_WIDTH / 2, 13.5, RAIL_SHEET
+    front, back = RAIL_FACE, RAIL_FACE + RAIL_DEPTH
+    side = [(half, front), (half, front + sheet), (wall, front + sheet), (wall, back), (-wall, back), (-wall, front + sheet), (-half, front + sheet), (-half, front)]
+    side += [(-wall + sheet, front), (-wall + sheet, back - sheet), (wall - sheet, back - sheet), (wall - sheet, front)]
+    start, end = (TO_STATION @ Vector((0.0, y, 0.0)) for y in (layout.CARRIER_LID_Y[1] - 4.0, layout.CARRIER_LID_Y[0]))
+    pieces = [_sweep("rail", station, [[(x, y, RAIL_MIDDLE + z) for z, y in side] for x in (start.x, end.x)], "rail_zinc")]
+    pieces += _screw("rail_screw", station, (end.x - 7.0, back - sheet, RAIL_MIDDLE), (0.0, -1.0, 0.0), radius=4.5)
+    _merge("mounting_rail", station, pieces)
 
 
-# Colour of a wire by the row of its terminal, top to bottom (photo 2: brown at the top, then the order of the
-# resistor code; white from the lowest row, L+/M). The 16-channel modules show the whole run, the others only
-# the first rows and the white pair.
-ROW_COLOURS = ("plc_wire_brown", "plc_wire_red", "wire_orange", "wire_yellow", "wire_green", "wire_blue", "wire_violet", "wire_white", "wire_white")
-# Width of a bundle at its slot against its width at the terminals (photo 2: 43 of 45, 51 of 75 and 56 of 75 mm).
-BUNDLE_NARROWING = (0.85, 0.68, 0.75)
+# --- Wires -------------------------------------------------------------------------------------------------------
 
 
 def _wires(station: bpy.types.Object) -> None:
-    """Single wires straight down from the push-in terminals, parallel per module, into a slot of the carrier (photo 2)."""
+    """Single wires from the push-in terminals over the lower end of the BaseUnits into the slots of the lid. They leave
+    a terminal upright, spread as the terminals are, and come together over the width of the slot; the middle ones end in
+    its notch (photo 2)."""
     rng = random.Random(560840)
-    for bundle, ((modules, slot_x), narrowing) in enumerate(zip(BUNDLES, BUNDLE_NARROWING)):
+    slot_height = (TO_STATION @ Vector((sum(SLOT_X) / 2, 0.0, 0.0))).z
+    lid = layout.PLC_FRONT_Z - LID_TOP
+    for number, (modules, slot) in enumerate(BUNDLES, start=1):
+        (y_low, y_high), notch_y = SLOTS[slot]
+        ends = [(TO_STATION @ Vector((0.0, y, 0.0))).x for y in (y_high - 1.5, y_low + 1.5, notch_y)]
+        first, last = CPU_WIDTH + modules[0] * MODULE_WIDTH, CPU_WIDTH + (modules[-1] + 1) * MODULE_WIDTH
         wires = []
         for index in modules:
             count = MODULES[index][5]
-            # Channels fill the rows from the top, two terminals each; L+ and M are the lowest row.
-            terminals = [*range(count - 2), 16, 17]
-            for terminal in terminals:
-                row, column = terminal // 2, terminal % 2
+            for terminal in (*range(count - 2), 16, 17):
+                row, column = divmod(terminal, 2)
                 start = _terminal(index, row, column)
-                colour = ROW_COLOURS[row]
-                # Wires from higher rows hang further out, so the bundle reads as parallel lines over the terminal field.
-                out = TERMINAL_FACE - 2.5 - 0.55 * (8 - row) - 0.3 * column
-                # Each column hangs as a fan, the top row on the right (photo 2), so no wire hides behind another.
-                x = CPU_WIDTH + (index + 0.27 + 0.48 * column) * MODULE_WIDTH + 0.8 * (4 - row) + rng.uniform(-0.3, 0.3)
-                end_x = slot_x + (x - slot_x) * narrowing + rng.uniform(-0.8, 0.8)
-                points = [
-                    start,
-                    (x, out, start.z - 2.0),
-                    (x, out, 0.0),
-                    (x + 0.5 * (end_x - x), out + 3.0, SLOT_Z + 6.0),
-                    (end_x, out + 22.0, SLOT_Z - 1.0),
-                    (end_x, DEPTH + 2.0, SLOT_Z),
-                ]
-                wires.append(kit.tube(f"wire_{len(wires)}", station, points, WIRE_RADIUS, colour, step=WIRE_STEP))
-        _merge(f"wires_bundle_{bundle + 1}", station, wires)
+                # At the slot a module keeps its order: L+/M on the left, the top row on the right.
+                order = CPU_WIDTH + (index + 0.12 + 0.42 * column + 0.045 * (8 - row)) * MODULE_WIDTH
+                end_x = ends[0] + (order - first) / (last - first) * (ends[1] - ends[0]) + rng.uniform(-0.6, 0.6)
+                end_z = slot_height + rng.uniform(-1.6, 1.6)
+                if abs(end_x - ends[2]) < 2.2:
+                    end_x, end_z = ends[2] + rng.uniform(-1.2, 1.2), slot_height - rng.uniform(2.0, 6.0)
+                # A wire from a higher row lies over those of the lower rows.
+                height = 4.5 + 0.7 * (8 - row) + rng.uniform(-0.8, 0.8)
+                over_z = -1.0 + 0.35 * (8 - row)
+                hang = Vector((end_x, lid - 14.0, end_z + 0.3 * (8 - row) + 0.6))
+                rise = Vector((start.x, start.y - 0.75 * height, start.z - 0.8))
+                crest = Vector((start.x + 0.12 * (end_x - start.x), start.y - height, start.z - 0.18 * (start.z - over_z) - 2.0))
+                edge = Vector((start.x + 0.62 * (end_x - start.x), start.y - 0.35 * height + 2.0, over_z))
+                wires.append(kit.tube("wire", station, [start + Vector((0.0, 1.0, 0.0)), rise, crest, edge, hang, (end_x, lid + 3.0, end_z)], WIRE_RADIUS, ROW_COLOURS[row], sides=5, step=5.5))
+        _merge(f"wires_bundle_{number}", station, wires)
+    # Supply of the CPU: two red and two blue wires from its plug (Siemens part, x 4 to 14) into the small slot.
+    notch = (TO_STATION @ Vector((0.0, SLOTS[0][1], 0.0))).x
     supply = []
-    for offset, colour in ((-3.5, "wire_red"), (3.5, "wire_blue")):
-        x = 11.0 + offset
-        points = [(x, -4.0, 15.0), (x, -10.0, 8.0), (x + 2.0, -6.0, -10.0), (14.0 + offset, DEPTH - 10.0, SLOT_Z - 3.0), (14.0 + offset, DEPTH + 2.0, SLOT_Z)]
-        supply.append(kit.tube(f"supply_{colour}", station, points, WIRE_RADIUS, colour, step=WIRE_STEP))
+    for index, colour in enumerate(("wire_red", "plc_wire_blue", "wire_red", "plc_wire_blue")):
+        x, end = 7.0 + 4.6 * (index % 2), notch + 1.7 * (index - 1.5)
+        points = [(x, 41.0, 18.5), (x + 0.5, 32.0 - index, 21.0), (x + 7.0, 33.0, 15.0), (22.0 + 1.5 * index, 44.0, 2.0), (0.4 * x + 0.6 * end, 60.0, -3.0), (end, lid - 5.0, slot_height + 1.5), (end, lid + 3.0, slot_height - 1.0)]
+        supply.append(kit.tube("supply_wire", station, points, WIRE_RADIUS + 0.1, colour, sides=6, step=5.0))
     _merge("wires_cpu_supply", station, supply)
 
 
-def _carrier_front(station: bpy.types.Object) -> None:
-    """What lies on the slope, in the station frame: DIN rail with end clamps, server module, lip, wire slots, screws."""
-    near = CPU_END_Y - CARRIER_Y[1]
-    far = CPU_END_Y - CARRIER_Y[0]
-    server = (Vector((STATION_LENGTH - SERVER_MODULE_WIDTH + 0.25, RAIL_FACE - 36.0, 0.0)), Vector((STATION_LENGTH, RAIL_FACE, HEIGHT)))
-    vendor_server = _vendor_part("server_module", station, VENDOR_SERVER, "server", "plc_dark", STATION_LENGTH - SERVER_MODULE_WIDTH, RAIL_FACE, 0.0)
-    pieces = [
-        kit.box("din_rail", station, (-14.0, RAIL_FACE, 40.5), (STATION_LENGTH + 14.0, DEPTH, 75.5), "steel"),
-        # Lip along the lower edge, higher at both ends (photo 2).
-        kit.box("lip", station, (near + 18.0, DEPTH - 6.0, CARRIER_LOW), (far - 18.0, DEPTH, CARRIER_LOW + 4.0), "black_plate"),
-        kit.box("lip_cpu_end", station, (near, DEPTH - 6.0, CARRIER_LOW), (near + 18.0, DEPTH, CARRIER_LOW + 8.0), "black_plate"),
-        kit.box("lip_far_end", station, (far - 18.0, DEPTH - 6.0, CARRIER_LOW), (far, DEPTH, CARRIER_LOW + 8.0), "black_plate"),
-    ]
-    if vendor_server is None:
-        pieces.append(kit.box("server_module", station, tuple(server[0]), tuple(server[1]), "plc_housing"))
-        pieces.append(kit.box("server_cover", station, (server[0].x, server[0].y - 0.3, 44.0), (STATION_LENGTH - 0.25, server[0].y, HEIGHT - 1.0), "plc_front"))
-    # Rail end clamps (grey, with a screw), at both ends of the station (Studica product sheet).
-    for x0 in (-11.0, STATION_LENGTH + 1.0):
-        pieces.append(kit.box("end_clamp", station, (x0, DEPTH - 24.0, 36.0), (x0 + 9.0, RAIL_FACE, 80.0), "terminal_grey"))
-        pieces.append(kit.cylinder("end_clamp_screw", station, (x0 + 4.5, DEPTH - 24.0, 66.0), (x0 + 4.5, DEPTH - 25.5, 66.0), 2.2, "steel", segments=12))
-    for slot_x, width in ((14.0, 12.0), *((x, 48.0) for _, x in BUNDLES)):
-        pieces.append(kit.box(f"slot_{slot_x:.0f}", station, (slot_x - width / 2, DEPTH - 0.3, SLOT_Z - 3.0), (slot_x + width / 2, DEPTH, SLOT_Z + 3.0), "plc_hole"))
-    outward = Vector((0.0, -1.0, 0.0))
-    for x, z in ((near + 9.0, CARRIER_HIGH - 6.0), (far - 9.0, CARRIER_HIGH - 6.0), (near + 9.0, 20.0), (far - 9.0, 20.0)):
-        pieces.append(_screw("screw", station, Vector((x, DEPTH, z)), outward))
-    for x in (60.0, 150.0, 220.0, 290.0):
-        pieces.append(_screw("lip_screw", station, Vector((x, DEPTH - 6.0, CARRIER_LOW + 2.0)), outward))
-    _merge("carrier_front", station, pieces)
+# --- Carrier -----------------------------------------------------------------------------------------------------
+
+
+def _lid_outline() -> list[tuple[float, float]]:
+    """Outline of the lid, counter-clockwise. The wire slots open through their notches into the cut-out of the outer
+    edge, so they are part of the outline."""
+    (x0, x1), (y0, y1) = layout.CARRIER_LID_X, layout.CARRIER_LID_Y
+    outer, inner = SLOT_X
+    outline = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, CUT_Y[1]), (CUT_BACK_X, CUT_Y[1])]
+    for (low, high), notch in SLOTS:
+        # The first notch lies at the end of its slot, the others in the middle of theirs.
+        sides = min(notch + SLOT_NOTCH / 2, high), max(notch - SLOT_NOTCH / 2, low)
+        around = [(CUT_BACK_X, sides[0]), (outer, sides[0]), (outer, high), (inner, high), (inner, low), (outer, low), (outer, sides[1]), (CUT_BACK_X, sides[1])]
+        # A notch at the very end of its slot leaves no corner there.
+        outline += [point for place, point in enumerate(around) if point not in around[:place]]
+    return [*outline, (CUT_BACK_X, CUT_Y[0]), (x0, CUT_Y[0])]
 
 
 def _carrier(plc: bpy.types.Object) -> None:
-    """The black carrier box under the station, drawn in the factory frame from its side profile."""
-    side = kit.group("carrier", plc, FROM_PHOTOS + "; holds the PLC connection board (occupancy plans p20)")
-    # Turned so that the profile is drawn in x, z and pulled along -y.
-    side.rotation_euler = (math.pi / 2, 0.0, 0.0)
-    outline = [
-        (WEDGE_OUTER_X, PLC_PLATE_TOP),
-        (WEDGE_INNER_X, PLC_PLATE_TOP),
-        (WEDGE_INNER_X, WEDGE_INNER_TOP),
-        (WEDGE_OUTER_X, WEDGE_OUTER_TOP),
+    carrier = kit.group("carrier", plc, FROM_PHOTOS + "; holds the PLC connection board (occupancy plans p20)")
+    (x0, x1), (y0, y1) = layout.CARRIER_LID_X, layout.CARRIER_LID_Y
+    floor = layout.CONTROL_PLATE_TOP
+    outer = x0 + OVERHANG
+    kit.box("walls", carrier, (outer, y0 + OVERHANG, floor), (x1 - OVERHANG, y1 - OVERHANG, LID_BOTTOM), "black_plate")
+    _plate("lid", carrier, _lid_outline(), (), LID_BOTTOM, LID_TOP)
+    kit.box("strip", carrier, (outer, CUT_Y[0] + 0.4, LID_BOTTOM), (CUT_BACK_X - 0.4, CUT_Y[1] - 0.4, LID_TOP - STRIP_DROP), "black_plate", bevel=0.4)
+    screws = [piece for x, y in LID_SCREWS for piece in _screw("lid_screw", carrier, (x, y, LID_TOP))]
+    screws += [piece for y, z in WALL_SCREWS for piece in _screw("wall_screw", carrier, (outer, y, z), (-1.0, 0.0, 0.0))]
+    _merge("carrier_screws", carrier, screws)
+
+
+def _handle(plc: bpy.types.Object) -> None:
+    (x0, x1), (y0, y1), foot = HANDLE_X, HANDLE_Y, layout.CONTROL_PLATE_TOP
+    # Section as (x, distance inwards from the outside of the bow): two rims and the groove between them.
+    rim, groove = 2.6, 6.0
+    section = [(x0, 0.6), (x0 + 0.6, 0.0), (x0 + rim, 0.0), (x0 + rim, groove), (x1 - rim, groove), (x1 - rim, 0.0), (x1 - 0.6, 0.0), (x1, 0.6), (x1, HANDLE_BAR - 3.0), (x1 - 3.0, HANDLE_BAR), (x0 + 3.0, HANDLE_BAR), (x0, HANDLE_BAR - 3.0)]
+    # Path as (middle of the bend or foot, direction outwards).
+    path = [((y0, foot), 180.0)]
+    for middle_y, start in ((y0 + HANDLE_CORNER, 180.0), (y1 - HANDLE_CORNER, 90.0)):
+        path += [((middle_y, HANDLE_TOP - HANDLE_CORNER), start - 11.25 * step) for step in range(9)]
+    path.append(((y1, foot), 0.0))
+    rings = []
+    for (y, z), angle in path:
+        out_y, out_z = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        radius = 0.0 if z == foot else HANDLE_CORNER
+        rings.append([(x, y + (radius - inwards) * out_y, z + (radius - inwards) * out_z) for x, inwards in section])
+    pieces = [_sweep("bow", plc, rings, "ft_black")]
+    middle = (x0 + x1) / 2
+    for y in (y0 + 3.4, y1 - 3.4):
+        pieces.append(kit.box("handle_foot", plc, (x0, y - 3.4, foot), (x1, y + 3.4, foot + 5.0), "ft_black"))
+        pieces += _screw("handle_screw", plc, (middle, y, foot + 5.0), radius=2.8)
+    _merge("handle", plc, pieces)
+
+
+# --- Cover of the connection board -------------------------------------------------------------------------------
+
+
+def _connection_board(plc: bpy.types.Object) -> None:
+    cover = kit.group("connection_board", plc, FROM_PHOTOS + "; board layout from occupancy plans p20")
+    (x0, x1), (y0, y1) = layout.COVER_X, layout.COVER_Y
+    floor = layout.CONTROL_PLATE_TOP
+    header_y0, header_y1 = layout.RIBBON_SLOT_Y
+    outline = [(x0, y0), (x1, y0), (x1, y1), (POWER_X[1], y1), (POWER_X[1], POWER_NOTCH_Y), (POWER_X[0], POWER_NOTCH_Y), (POWER_X[0], y1), (x0, y1)]
+    openings = [_rectangle((x - 5.2, header_y0 - 0.8), (x + 5.2, header_y1 + 0.8)) for x, _, _ in layout.RIBBON_SLOT.values()]
+    _plate("cover", cover, outline, [_rectangle(*FUSE_WINDOW), _rectangle(*SIGNAL_WINDOW), *openings], floor, COVER_TOP)
+
+    seen = ((x0 + 25.0, header_y0 - 1.0), (x1 - 8.0, 312.0))
+    pieces = [kit.box("board", cover, (*seen[0], floor), (*seen[1], BOARD_TOP), "circuit_board")]
+    pieces += [piece for x, y in COVER_SCREWS for piece in _screw("cover_screw", cover, (x, y, COVER_TOP), radius=3.0)]
+    # Six fuses that look like push buttons, each with its LED and its name.
+    fuses, buttons = [], []
+    for name, (x, y) in zip(FUSE_NAMES, FUSES):
+        fuses.append(((x - 3.0, y - 3.0, BOARD_TOP), (x + 3.0, y + 3.0, BOARD_TOP + 3.4)))
+        buttons.append(kit.cylinder("fuse_button", cover, (x, y, BOARD_TOP + 3.4), (x, y, BOARD_TOP + 5.2), 1.7, "terminal", segments=12))
+        pieces.append(_print(cover, f"{name}-Fuse", (x - 0.5, y - 5.0, BOARD_TOP + 0.05), 1.7, (0.0, 0.0, -90.0)))
+    pieces += buttons
+    pieces.append(_boxes("fuse_leds", cover, [((x - 1.6, FUSE_LED_Y - 0.9, BOARD_TOP), (x + 1.6, FUSE_LED_Y + 0.9, BOARD_TOP + 2.0)) for x, _ in FUSES], "led_green"))
+    pieces.append(_boxes("signal_leds", cover, [((x - 1.0, y - 0.8, BOARD_TOP), (x + 1.0, y + 0.8, BOARD_TOP + 1.2)) for x, y in SIGNAL_LEDS], "terminal"))
+    for body, (x, y) in zip(("LED1", "LED2"), SIGNAL_LEDS):
+        pieces.append(_print(cover, body, (x, y - 4.0, BOARD_TOP + 0.05), 1.9, (0.0, 0.0, -90.0)))
+    for x, y in SIGNAL_SWITCHES:
+        fuses.append(((x - 3.0, y - 3.0, BOARD_TOP), (x + 3.0, y + 3.0, BOARD_TOP + 3.4)))
+        pieces.append(kit.cylinder("switch_button", cover, (x, y, BOARD_TOP + 3.4), (x, y, BOARD_TOP + 5.0), 1.7, "terminal", segments=12))
+    pieces.append(_boxes("switches", cover, fuses, "chip"))
+    rng = random.Random(20)
+    solder = [((x - rng.uniform(3.6, 4.4), y + rng.uniform(4.0, 5.5), BOARD_TOP), (x - 3.0, y + 6.2, BOARD_TOP + 0.5)) for x, y in FUSES]
+    solder += [((x - 1.0, y + rng.choice((-3.9, 3.1)), BOARD_TOP), (x + 1.0, y + 3.9, BOARD_TOP + 0.4)) for x, y in FUSES[:3]]
+    pieces.append(_boxes("solder", cover, solder, "solder_pad"))
+    _merge("board_and_fuses", cover, pieces)
+
+    # A box header with its plug for each grey cable; the cable itself is drawn by cables.py from layout.RIBBON_SLOT.
+    # The plug has a strap over the cable, which comes round it from the outer side (knobloch/sps-01).
+    boxes_, rolls = [], []
+    for x, y, top in layout.RIBBON_SLOT.values():
+        boxes_ += [
+            ((x - 4.6, header_y0, BOARD_TOP), (x - 3.4, header_y1, BOARD_TOP + 9.6)),
+            ((x + 3.4, header_y0, BOARD_TOP), (x + 4.6, header_y1, BOARD_TOP + 9.6)),
+            ((x - 4.6, header_y0, BOARD_TOP), (x + 4.6, header_y0 + 1.5, BOARD_TOP + 9.6)),
+            ((x - 4.6, header_y1 - 1.5, BOARD_TOP), (x + 4.6, header_y1, BOARD_TOP + 9.6)),
+            # 47.75 x 7.5 mm (TE 1658622-8, a ribbon socket of this kind).
+            ((x - 3.0, y - 23.5, BOARD_TOP + 2.0), (x + 3.0, y + 23.5, top - 3.4)),
+            ((x + 0.4, y - 23.5, top - 3.4), (x + 3.0, y + 23.5, top - 0.6)),
+        ]
+        rolls.append(kit.ribbon("cable_roll", cover, [(x - 2.4, y, top - 6.5), (x - 3.8, y, top - 4.6), (x - 3.2, y, top - 1.8), (x - 0.6, y, top - 0.9), (x + 0.2, y, top - 1.2)], 43.2, "ribbon_flat", normals=[(-1.0, 0.0, 0.0), (-1.0, 0.0, 0.2), (-0.7, 0.0, 0.7), (0.0, 0.0, 1.0), (0.0, 0.0, 1.0)], thickness=0.9, step=1.5))
+    _merge("ribbon_headers", cover, [_boxes("headers", cover, boxes_, "connector"), *rolls])
+    _power(cover)
+
+
+def _power(cover: bpy.types.Object) -> None:
+    """24 V input: the pins of the board header, the milky plug lying in the cut-out, its boot, and the cable that
+    goes over the frame of the case (photos 1 and 2)."""
+    x0, x1 = POWER_X[0] + 0.8, POWER_X[1] - 0.8
+    middle, low = (x0 + x1) / 2, layout.CONTROL_PLATE_TOP + 0.8
+    pins = [((middle + 5.0 * side - 0.6, 289.0, low + 1.5 + 5.0 * level), (middle + 5.0 * side + 0.6, 296.0, low + 2.6 + 5.0 * level)) for side in (-1, 0, 1) for level in range(2)]
+    pieces = [
+        _boxes("power_pins", cover, pins, "brass"),
+        kit.box("power_plug", cover, (x0, 294.0, low), (x1, 319.0, low + 11.0), "wire_white", bevel=0.8),
+        kit.box("power_latch", cover, (middle - 3.0, 298.0, low + 11.0), (middle + 3.0, 313.0, low + 12.4), "wire_white"),
+        kit.box("power_boot", cover, (x0 - 1.5, 317.0, low - 0.3), (x1 + 1.5, 345.0, low + 12.5), "connector", bevel=2.0),
     ]
-    kit.prism("carrier_box", side, outline, -CARRIER_Y[1], -CARRIER_Y[0], "black_plate")
-    pieces = []
-    for y in (CARRIER_Y[0] + 25.0, (CARRIER_Y[0] + CARRIER_Y[1]) / 2, CARRIER_Y[1] - 25.0):
-        pieces.append(_screw("screw", plc, Vector((WEDGE_OUTER_X, y, PLC_PLATE_TOP + CARRIER_OUTER_HEIGHT / 2)), Vector((-1.0, 0.0, 0.0))))
-    # Boxed 34-pin headers of the connection board where the ribbons leave on the inner side.
-    for name, (x, y, z) in RIBBON_OUTLETS.items():
-        pieces.append(kit.box(f"header_{name}", plc, (x - 1.0, y - 2.6, z - 18.0), (x + 5.0, y + 2.6, z + 18.0), "connector"))
-    _board_windows(pieces, plc)
-    # Carry handle at the outer edge (photos 1 and 2): a loop leaning out over the frame, on two feet.
-    # Handle centre moved with the row (it sat about 180 mm in front of the CPU end in photo 2).
-    handle_y, half_width, reach, lean = CPU_END_Y - 182.0, 75.0, 46.0, math.radians(40.0)
-    out = Vector((-math.cos(lean), 0.0, math.sin(lean)))
-    root = Vector((WEDGE_OUTER_X - 16.0, handle_y, PLC_PLATE_TOP + 6.0))
-    corner = 12.0
-    loop = [root + along * out + Vector((0.0, y, 0.0)) for along, y in ((0.0, -half_width), (reach, -half_width), (reach, half_width), (0.0, half_width))]
-    path = [loop[0], loop[1] - corner * out, loop[1] + Vector((0.0, corner, 0.0)), loop[2] - Vector((0.0, corner, 0.0)), loop[2] - corner * out, loop[3]]
-    pieces.append(kit.tube("handle_grip", plc, path, 5.0, "rubber", sides=10))
-    for y in (-half_width, half_width):
-        foot = root + Vector((0.0, y, 0.0))
-        pieces.append(kit.box("handle_foot", plc, (foot.x - 8.0, foot.y - 8.0, PLC_PLATE_TOP), (foot.x + 8.0, foot.y + 8.0, foot.z + 4.0), "rubber"))
-    _merge("handle_and_screws", plc, pieces)
+    # Photo 1 shows the ferrite over the back frame, 75 mm to the outside; the cable goes on to the power supply.
+    ferrite = (Vector((-655.0, 411.0, 77.0)), Vector((-625.0, 415.0, 79.0)))
+    path = [(middle, 343.0, low + 6.0), (middle - 1.0, 362.0, low + 9.0), (-575.0, 390.0, 86.0), (-600.0, 410.0, 83.0), ferrite[1], ferrite[0], (-690.0, 398.0, 70.0), (-730.0, 380.0, 48.0), (-775.0, 366.0, 40.0)]
+    pieces.append(kit.tube("power_cable", cover, path, 2.4, "wire_black"))
+    pieces.append(kit.cylinder("power_ferrite", cover, *ferrite, 7.5, "connector", segments=16))
+    _merge("power_input", cover, pieces)
 
 
-# The PLC connection board shows through three cut-outs in a lower part of the
-# carrier beside the CPU end (photo 2; occupancy plans p20, introduction p9):
-# the fuse edge with 6 green LEDs beside their fuses, LED1/LED2 with SW1/SW2,
-# and the 6-pin 24 V input. Sizes are read off photo 2 (estimate).
-# Measured: the six fuse LEDs from (-535, 289) to (-478, 291) at z 86, a row
-# along x about 107 mm behind the CPU end (photo measurement, +-10 mm). The
-# box around it, the LED1/LED2 window (toward the outer edge, photo 2) and
-# the 24 V plug in the outer face are placed relative to that row (estimate).
-FUSE_ROW = ((-535.0, 290.0), (-478.0, 290.0))
-BOARD_BOX_TOP = 84.5
-BOARD_BOX = ((-655.0, CARRIER_Y[1]), (-469.0, 304.0))
-LED_WINDOW = ((-541.0, 281.0), (-473.0, 299.0))
-SIGNAL_WINDOW = ((-578.0, 281.0), (-558.0, 299.0))
+# --- Network cables ----------------------------------------------------------------------------------------------
 
 
-def _board_windows(pieces: list[bpy.types.Object], plc: bpy.types.Object) -> None:
-    (x0, y0), (x1, y1) = BOARD_BOX
-    pieces.append(kit.box("board_box", plc, (x0, y0, PLC_LOWER_TOP), (x1, y1, BOARD_BOX_TOP), "black_plate", bevel=1.0))
-    top = BOARD_BOX_TOP
-    for (wx0, wy0), (wx1, wy1) in (LED_WINDOW, SIGNAL_WINDOW):
-        # The board seen 3 mm down in the cut-out.
-        pieces.append(kit.box("window_board", plc, (wx0, wy0, top - 3.0), (wx1, wy1, top + 0.05), "circuit_board"))
-        pieces.append(kit.box("window_rim", plc, (wx0 - 1.0, wy0 - 1.0, top), (wx1 + 1.0, wy0, top + 0.3), "connector"))
-    (wx0, wy0), _ = LED_WINDOW
-    (fx0, fy), (fx1, _) = FUSE_ROW
-    for fuse in range(6):
-        x = fx0 + (fx1 - fx0) * fuse / 5.0
-        pieces.append(kit.box(f"fuse_led_{fuse}", plc, (x - 1.5, fy - 1.2, top + 0.05), (x + 1.5, fy + 1.2, top + 1.6), "led_green"))
-        pieces.append(kit.box(f"fuse_{fuse}", plc, (x - 2.5, wy0 + 1.5, top + 0.05), (x + 2.5, wy0 + 6.5, top + 2.0), "terminal"))
-    (sx0, sy0), _ = SIGNAL_WINDOW
-    for signal in range(2):
-        x = sx0 + 3.0 + 7.0 * signal
-        pieces.append(kit.box(f"signal_led_{signal}", plc, (x, sy0 + 3.0, top + 0.05), (x + 3.0, sy0 + 5.5, top + 1.6), "led_green"))
-        pieces.append(kit.box(f"signal_switch_{signal}", plc, (x - 0.5, sy0 + 9.0, top + 0.05), (x + 4.0, sy0 + 14.0, top + 2.5), "connector"))
-    # 24 V input: a white 2 x 3 latching plug in the back face of the box, level with the LED1/LED2 window
-    # (photo 2), its black cable running back and out over the frame and off the model.
-    plug_x, plug_z = -600.0, PLC_LOWER_TOP + 8.0
-    pieces.append(kit.box("power_socket", plc, (plug_x - 9.0, y1 - 0.5, plug_z - 5.0), (plug_x + 9.0, y1 + 0.5, plug_z + 5.0), "plc_hole"))
-    pieces.append(kit.box("power_plug", plc, (plug_x - 7.5, y1, plug_z - 4.5), (plug_x + 7.5, y1 + 12.0, plug_z + 4.5), "router_white", bevel=0.8))
-    path = [
-        (plug_x, y1 + 11.0, plug_z),
-        (plug_x - 20.0, y1 + 28.0, plug_z),
-        (-682.0, y1 + 36.0, plug_z),
-        (-700.0, y1 + 38.0, PLC_LOWER_TOP - 2.0),
-        (-710.0, y1 + 40.0, UNDERSIDE_Z + 8.0),
-        (-740.0, y1 + 50.0, UNDERSIDE_Z + 2.6),
-        (-860.0, y1 + 90.0, UNDERSIDE_Z + 2.6),
-    ]
-    pieces.append(kit.tube("power_cable", plc, path, 2.5, "wire_black"))
+def _patch_plug(parent: bpy.types.Object, tip: Point, inwards: Point, flat: Point) -> list[bpy.types.Object]:
+    """RJ45 plug with a ribbed boot; tip is in the socket, inwards the way it was pushed in, flat across the plug."""
+    into, across = Vector(inwards).normalized(), Vector(flat).normalized()
+    other = into.cross(across)
 
+    def block(name: str, start: float, end: float, half_width: float, half_height: float) -> bpy.types.Object:
+        corners = [Vector(tip) - at * into + side * half_width * across + up * half_height * other for at in (start, end) for side in (-1, 1) for up in (-1, 1)]
+        low = [min(corner[axis] for corner in corners) for axis in range(3)]
+        return kit.box(name, parent, low, [max(corner[axis] for corner in corners) for axis in range(3)], "router_white", bevel=0.8)
 
-def _pi_lan_plug() -> Vector:
-    """Back end of the Ethernet plug of the Raspberry Pi case in electronics.py (ports face -x, Ethernet at local y -18, plug 14 mm long)."""
-    from parts import electronics
-
-    (x, y, z), (length, _, _) = electronics.GATEWAY_AT, electronics.GATEWAY_SIZE
-    return Vector((x - length / 2 - 14.0, y - 18.0, z + 9.0))
+    ribs = [block("boot_rib", 17.0 + 3.4 * rib, 19.0 + 3.4 * rib, 5.4 - 0.5 * rib, 4.8 - 0.35 * rib) for rib in range(4)]
+    return [block("plug", 0.0, 16.0, 5.9, 4.2), kit.cylinder("boot", parent, Vector(tip) - 15.0 * into, Vector(tip) - 32.0 * into, 4.6, "router_white", segments=12, end_radius=PATCH_RADIUS + 0.3), *ribs]
 
 
 def _patch_cables(plc: bpy.types.Object) -> None:
-    """The two white patch cables of the BusAdapter: out of the plugs in a loose loop over the CPU end and the board box, then to the Pi plug and to the router handover (photo 2)."""
-    cables = []
-    for socket, end in enumerate((_pi_lan_plug(), Vector(ROUTER_HANDOVER))):
-        z = 48.0 + 9.0 * socket
-        plug = STATION @ Vector((32.0, -17.0, z))
-        out = STATION @ Vector((30.0 - 4.0 * socket, -38.0 - 6.0 * socket, z - 14.0))
-        loop_start = STATION @ Vector((-30.0 - 8.0 * socket, -40.0, 20.0))
-        over_box = Vector((-560.0 + 20.0 * socket, CPU_END_Y + 60.0 + 12.0 * socket, BOARD_BOX_TOP + 30.0))
-        points = [plug, out, loop_start, over_box, (end.x - 30.0, end.y, end.z + 18.0), end]
-        cables.append(kit.tube(f"patch_cable_{socket + 1}", plc, points, 2.6, "wire_white", step=6.0))
-    _merge("patch_cables", plc, cables)
+    """Three white cables: from both ports of the BusAdapter and from port P3 of the CPU, in two loops to a tie, then one
+    to the Raspberry Pi and two through the clip on the warehouse to the router. All points that carry no other note
+    are matched between photos 1 and 2 along the epipolar lines (gap below 0.1 except at the tie)."""
+
+    def port(x: float, y: float, z: float) -> Vector:
+        return STATION @ Vector((x, y, z))
+
+    # Sockets of the Siemens files: the BusAdapter opens towards the terminals, P3 to the front.
+    port_x = BUS_ADAPTER_X + 8.5
+    upper, lower, p3 = port(port_x, 16.0, 49.5), port(port_x, 35.2, 49.5), port(10.0, 39.0, 101.5)
+    down, front = Vector((1.0, 0.0, 0.0)), Vector((0.0, 0.0, -1.0))
+    pieces = []
+    for tip, into in ((upper, down), (lower, down), (p3, front)):
+        pieces += _patch_plug(plc, tip, into, (0.0, 1.0, 0.0))
+
+    tie = Vector(TIE)
+    # Behind the CPU, to the clip on the encoder motor of the warehouse.
+    along = [(-560.0, 228.0, 138.0), (-520.0, 229.0, 130.0), (-483.0, 227.0, 127.0), (-440.0, 224.0, 119.0), (-400.0, 208.0, 124.0), (-365.0, 196.0, 129.0)]
+    router = [Vector(point) + Vector((0.0, 2.0, 1.0)) for point in along] + [(-325.0, 195.0, 135.0), Vector(layout.ROUTER_LAN_CABLE) + Vector((-16.0, 1.0, 0.0)), layout.ROUTER_LAN_CABLE]
+    # Photo 2 loses the third cable behind the router, where it bends down; its end is not known.
+    spare = [Vector(point) + Vector((0.0, -4.5, -1.5)) for point in along] + [(-325.0, 186.0, 131.0), (-292.0, 188.0, 124.0), (-281.0, 202.0, 104.0), (-284.0, 214.0, 80.0), (-296.0, 226.0, layout.STATION_PLATE_TOP + PATCH_RADIUS)]
+    pi = [(-560.0, 233.0, 122.0), (-505.0, 243.0, 98.0), (-460.0, 250.0, 88.0), (-430.0, 256.0, 82.0), (-421.0, 276.0, 83.0), (-425.0, 292.0, 85.0), layout.PI_LAN_CABLE]
+    loops = (
+        (upper, [upper - 31.0 * down, (-598.0, 158.0, 180.0), (-617.0, 170.0, 185.0), (-624.0, 194.0, 180.0), (-611.0, 214.0, 166.0), tie + Vector((-1.5, 0.0, 3.0))], router),
+        (lower, [lower - 31.0 * down, (-600.0, 160.0, 160.0), (-622.0, 180.0, 158.0), (-620.0, 206.0, 153.0), tie + Vector((-2.0, 2.0, -3.0))], pi),
+        (p3, [p3 - 31.0 * front, (-506.0, 175.0, 201.0), (-525.0, 175.0, 212.0), (-553.0, 176.0, 226.0), (-574.0, 188.0, 221.0), (-592.0, 197.0, 213.0), (-605.0, 206.0, 198.0), (-608.0, 217.0, 173.0), tie + Vector((3.0, 2.0, 0.0))], spare),
+    )
+    for _, loop, onwards in loops:
+        pieces.append(kit.tube("patch_cable", plc, [*loop, *onwards], PATCH_RADIUS, "wire_white", step=6.0))
+    pieces.append(kit.cylinder("cable_tie", plc, tie - Vector((1.0, 0.3, -1.6)), tie + Vector((1.0, 0.3, -1.6)), 7.2, "connector", segments=12))
+    _merge("patch_cables", plc, pieces)
 
 
 def build(factory: bpy.types.Object) -> None:
-    plc = kit.group(
-        "PLC",
-        factory,
-        FROM_PHOTOS + "; ET 200SP sizes from the Siemens data sheets and manuals, slot order from the fischertechnik module list",
-    )
-    plc["modules"] = "CPU 1512SP F-1 PN with BusAdapter 2xRJ45, " + ", ".join(
-        f"{kind} {channels} {grade}" for kind, channels, grade, *_ in MODULES
-    ) + ", server module"
-    station = kit.group("ET200SP", plc, FROM_PHOTOS + "; sizes from the Siemens data sheets")
+    plc = kit.group("PLC", factory, FROM_DATA_SHEET + "; slot order from the fischertechnik module list")
+    plc["modules"] = "CPU 1512SP F-1 PN with BusAdapter 2xRJ45, " + ", ".join(f"{kind} {channels} {grade}" for kind, channels, grade, *_ in MODULES) + ", server module"
+    station = kit.group("ET200SP", plc, FROM_DATA_SHEET)
     station.matrix_basis = Matrix.Translation(STATION.translation * MM) @ STATION.to_3x3().to_4x4()
     _cpu(station)
-    for index in range(MODULE_COUNT):
+    for index in range(len(MODULES)):
         _module(station, index)
+    _vendor_part("server_module", station, VENDOR_SERVER, STATION_LENGTH - SERVER_MODULE_WIDTH, BACK, 0.0)
+    _rail(station)
     _wires(station)
-    _carrier_front(station)
     _carrier(plc)
+    _handle(plc)
+    _connection_board(plc)
     _patch_cables(plc)
     bpy.context.view_layer.update()
-    triangles = sum(sum(len(p.vertices) - 2 for p in obj.data.polygons) for obj in plc.children_recursive if obj.type == "MESH")
-    print(f"PLC triangles: {triangles}")
+
+
+# cables.py still reads this name.
+RIBBON_OUTLETS = layout.RIBBON_SLOT

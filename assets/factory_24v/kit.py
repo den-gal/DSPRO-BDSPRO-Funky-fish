@@ -31,27 +31,28 @@ STATION_PLATE_TOP = 71.0
 
 Point = Sequence[float]
 
-# name: (sRGB hex, metallic, roughness, emission strength). The hex values
-# are read off the photos of our factory, not off a colour standard.
+# name: (sRGB hex, metallic, roughness, emission strength). A hex value is the
+# colour of the material, not of a pixel: it is fitted on photos 1, 2 and 3
+# together with the light of studio.py (docs/factory_model/look.md).
 PALETTE: dict[str, tuple[str, float, float, float]] = {
-    "ft_red": ("#c3141b", 0.0, 0.28, 0.0),
-    "ft_black": ("#17171a", 0.0, 0.38, 0.0),
+    "ft_red": ("#9c2320", 0.0, 0.28, 0.0),
+    "ft_black": ("#0a0a0c", 0.0, 0.34, 0.0),
     "ft_grey": ("#9a9c9e", 0.0, 0.4, 0.0),
-    "ft_yellow": ("#e8c21a", 0.0, 0.35, 0.0),
+    "ft_yellow": ("#bb8c2a", 0.0, 0.35, 0.0),
     "ft_green": ("#2f9a3d", 0.0, 0.35, 0.0),
     "ft_blue": ("#1456b8", 0.0, 0.3, 0.0),
-    "ft_white": ("#e9e8e2", 0.0, 0.35, 0.0),
+    "ft_white": ("#cecdc7", 0.0, 0.35, 0.0),
     "aluminium": ("#b9bbbe", 1.0, 0.32, 0.0),
     "steel": ("#8d8f92", 1.0, 0.25, 0.0),
     "brass": ("#b08d3c", 1.0, 0.3, 0.0),
     "tray": ("#b9bab8", 0.0, 0.55, 0.0),
     "rubber": ("#101011", 0.0, 0.85, 0.0),
-    "black_plate": ("#151517", 0.0, 0.45, 0.0),
+    "black_plate": ("#0b0b0c", 0.0, 0.35, 0.0),
     "plc_housing": ("#55606b", 0.0, 0.5, 0.0),
     "plc_front": ("#8f9aa3", 0.0, 0.5, 0.0),
     "plc_label": ("#d5d9dc", 0.0, 0.6, 0.0),
     "terminal": ("#d9d6cb", 0.0, 0.6, 0.0),
-    "plc_flap": ("#a9b0b8", 0.0, 0.45, 0.0),
+    "plc_flap": ("#818d98", 0.0, 0.45, 0.0),
     "plc_dark": ("#3a3f46", 0.0, 0.55, 0.0),
     "plc_hole": ("#0f1012", 0.0, 0.8, 0.0),
     "terminal_grey": ("#8e9294", 0.0, 0.6, 0.0),
@@ -59,28 +60,37 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "plc_code_blue": ("#3f7fe6", 0.0, 0.4, 0.0),
     # Siemens blue-grey. Upper fronts between photo 1 (138, 157, 178) and photo 2 (171, 178, 188), read against
     # the board and renders from the same cameras; the grid below them is the same plastic in its own shade.
-    "plc_light": ("#8795a6", 0.0, 0.5, 0.0),
-    "plc_anthracite": ("#59626d", 0.0, 0.55, 0.0),
+    "plc_light": ("#8b99a9", 0.0, 0.5, 0.0),
+    "plc_anthracite": ("#505a64", 0.0, 0.55, 0.0),
+    # Between the lit fronts of photos 1 and 2 (138, 157, 178 and 171, 178, 188), the studio picture of the same PLC
+    # (105, 125, 145) and the colour in the Siemens files (89, 101, 112).
+    "plc_blue_grey": ("#74838f", 0.0, 0.5, 0.0),
+    # Blue single wires of the PLC in photo 2, lighter than the blue of the flat cables.
+    "plc_wire_blue": ("#2a72c2", 0.0, 0.5, 0.0),
+    # The wire entries of the light BaseUnits are shaded grey in photo 2, not black.
+    "terminal_hole": ("#75746e", 0.0, 0.8, 0.0),
+    # Zinc-plated mounting rail: beige grey at its open end in photo 2.
+    "rail_zinc": ("#aaa598", 0.7, 0.35, 0.0),
     # Single wires of the PLC in photo 2: a light orange brown and a brick red.
     "plc_wire_brown": ("#b06a35", 0.0, 0.5, 0.0),
     "plc_wire_red": ("#b5391f", 0.0, 0.5, 0.0),
-    "wire_orange": ("#e2701c", 0.0, 0.5, 0.0),
-    "wire_white": ("#e6e4dc", 0.0, 0.5, 0.0),
+    "wire_orange": ("#b5601e", 0.0, 0.5, 0.0),
+    "wire_white": ("#cfd0cb", 0.0, 0.5, 0.0),
     "wire_red": ("#c21f1f", 0.0, 0.5, 0.0),
     "wire_blue": ("#1d50b0", 0.0, 0.5, 0.0),
     "wire_green": ("#1f8a3a", 0.0, 0.5, 0.0),
-    "wire_yellow": ("#e3c21c", 0.0, 0.5, 0.0),
-    "wire_brown": ("#6b3d1f", 0.0, 0.5, 0.0),
+    "wire_yellow": ("#cf9f30", 0.0, 0.5, 0.0),
+    "wire_brown": ("#854d2e", 0.0, 0.5, 0.0),
     "wire_violet": ("#6d3a9c", 0.0, 0.5, 0.0),
     "wire_grey": ("#8a8c8f", 0.0, 0.5, 0.0),
     "wire_black": ("#161618", 0.0, 0.5, 0.0),
     "ribbon_grey": ("#b4b6b8", 0.0, 0.55, 0.0),
     # Flat cable as cables.py draws it: PVC with a slight gloss, lighter than the tray in photo 1 and in the
     # official top-down photo; the dark line between two pairs of conductors; the red conductor 1.
-    "ribbon_flat": ("#c3c5c6", 0.0, 0.36, 0.0),
+    "ribbon_flat": ("#b6bcb8", 0.0, 0.36, 0.0),
     "ribbon_groove": ("#8b8e91", 0.0, 0.45, 0.0),
     "ribbon_mark": ("#b5303a", 0.0, 0.4, 0.0),
-    "hose_blue": ("#1f5fd0", 0.0, 0.3, 0.0),
+    "hose_blue": ("#244b92", 0.0, 0.3, 0.0),
     "circuit_board": ("#1c6b34", 0.0, 0.4, 0.0),
     "solder": ("#c9cbcc", 1.0, 0.4, 0.0),
     "chip": ("#1b1b1e", 0.0, 0.5, 0.0),
@@ -89,40 +99,49 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "led_red": ("#ff2a1f", 0.0, 0.3, 6.0),
     "led_yellow": ("#ffc21f", 0.0, 0.3, 6.0),
     "led_blue": ("#2f7dff", 0.0, 0.3, 6.0),
+    # Caps of dark lamps on the camera station: clear amber and clear red plastic (photo 2).
+    "lamp_amber": ("#c47a0c", 0.0, 0.15, 0.0),
+    "lamp_red": ("#8c141c", 0.0, 0.15, 0.0),
     "led_off": ("#5d6a5f", 0.0, 0.4, 0.0),
     "screen_blue": ("#3f7fe0", 0.0, 0.2, 1.5),
     "screen_off": ("#0d1016", 0.0, 0.1, 0.0),
-    "compressor": ("#12439c", 0.0, 0.4, 0.0),
-    "router_white": ("#e6e7e5", 0.0, 0.4, 0.0),
+    "compressor": ("#0b61c3", 0.0, 0.4, 0.0),
+    "router_white": ("#dcdfd9", 0.0, 0.4, 0.0),
     "print_black": ("#101012", 0.0, 0.6, 0.0),
-    "print_white": ("#f2f2ee", 0.0, 0.6, 0.0),
-    "logo_red": ("#b3181f", 0.0, 0.5, 0.0),
-    "logo_blue": ("#124a90", 0.0, 0.5, 0.0),
-    "screen_light_blue": ("#3f7de4", 0.0, 0.2, 0.5),
+    "print_white": ("#d2d0ca", 0.0, 0.6, 0.0),
+    "logo_red": ("#841c1e", 0.0, 0.5, 0.0),
+    "logo_blue": ("#0e3b6c", 0.0, 0.5, 0.0),
+    "screen_light_blue": ("#2f68c4", 0.0, 0.2, 0.35),
     "screen_ink": ("#c9dcfb", 0.0, 0.3, 0.6),
     "glass_black": ("#060608", 0.0, 0.06, 0.0),
-    "tray_laminate": ("#9a9c98", 0.0, 0.42, 0.0),
+    "tray_laminate": ("#9a9b92", 0.0, 0.42, 0.0),
     # Clear film on the board: in photos 1 and 2 only its gloss tells it from the laminate.
-    "sticker_film": ("#9fa19d", 0.0, 0.25, 0.0),
+    "sticker_film": ("#9c9d94", 0.0, 0.38, 0.0),
     # Hard foam of the case: dark grey, lighter than the black plates in photos 1, 2 and 5.
-    "case_foam": ("#434446", 0.0, 0.95, 0.0),
+    "case_foam": ("#373839", 0.0, 0.95, 0.0),
     # Adapter boards: dark blue-green between the pads in photos 1 and 2, not the lawn green of "circuit_board".
-    "adapter_pcb": ("#1d5540", 0.0, 0.35, 0.0),
+    "adapter_pcb": ("#316b55", 0.0, 0.35, 0.0),
     # Tinned pads and vias: a bright pale gold in photo 1; not metallic, a mirror would turn them dark.
-    "solder_pad": ("#d8d6b4", 0.0, 0.35, 0.0),
+    "solder_pad": ("#b4baa2", 0.0, 0.35, 0.0),
     # Glossy front of the travel router (photo 1): it mirrors the dark rack, so it reads darker than its white shell.
-    "router_face": ("#b4b1ae", 0.0, 0.08, 0.0),
-    "puck_white": ("#ecebe6", 0.0, 0.18, 0.0),
-    "puck_red": ("#b51e1e", 0.0, 0.18, 0.0),
-    "puck_blue": ("#1d5fc8", 0.0, 0.18, 0.0),
-    "ft_dark_grey": ("#55585c", 0.0, 0.45, 0.0),
+    "router_face": ("#aea6a2", 0.0, 0.08, 0.0),
+    # The same front in photos 1 and 3, away from reflections: warm dark grey, (100, 88, 86) and (112, 106, 102).
+    "router_front": ("#6a625f", 0.0, 0.12, 0.0),
+    "puck_white": ("#e8e9e6", 0.0, 0.18, 0.0),
+    "puck_red": ("#b5463b", 0.0, 0.18, 0.0),
+    "puck_blue": ("#2075d2", 0.0, 0.18, 0.0),
+    "ft_dark_grey": ("#232426", 0.0, 0.45, 0.0),
     "led_white": ("#f2f5ff", 0.0, 0.3, 5.0),
     "sensor_green": ("#5a9a3a", 0.0, 0.45, 0.0),
     "clear_plastic": ("#e4e6e8", 0.0, 0.12, 0.0),
+    # The two cords of the warehouse conveyor: dark red brown rubber (photo 2, web still 9xes 2:55).
+    "belt_cord": ("#3b1713", 0.0, 0.55, 0.0),
     # Anodised profiles read as light satin silver in every photo, brighter than bare "aluminium" in a dim room.
-    "aluminium_profile": ("#d0d2d4", 0.6, 0.38, 0.0),
+    "aluminium_profile": ("#b6b5b1", 0.6, 0.38, 0.0),
+    # Cores in the motor leads of the gripper: a mid grey between the frames of the camera and the web picture.
+    "ferrite": ("#5f6568", 0.0, 0.5, 0.0),
     # Plated steel frame of the 24 V solenoid valves: bright satin silver in photo 05, not a dark mirror.
-    "valve_frame": ("#c6c8ca", 0.6, 0.32, 0.0),
+    "valve_frame": ("#d6d8da", 0.6, 0.32, 0.0),
 }
 
 RAINBOW = (

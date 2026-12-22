@@ -15,44 +15,123 @@ BOARD_X, BOARD_Y = (-675.0, 465.0), (-367.0, 373.0)
 CASE_UNDERSIDE = 37.0
 STATION_PLATE_TOP = 71.0
 
+# --- Plate under PLC, carrier and cover --------------------------------------------------------------------------
+
+# One black plate from the back to the front edge. Its front right cap in photos 1 and 2: z 73, gap 0.9; the front
+# edge of photo 1 is vertical with the top at 75. +-2. Outline: photo 1 at the front, video at the back, +-3.
+CONTROL_PLATE_TOP = 75.0
+CONTROL_PLATE_X, CONTROL_PLATE_Y = (-656.0, -399.0), (-261.0, 353.0)
+
 # --- PLC and carrier ---------------------------------------------------------------------------------------------
 
-# The lid of the carrier is flat: its outer screws (photo 2) and its inner screws (photo 1) face each other only at
-# this height, and the module fronts are 75 mm (Siemens) above it. +-2.
-CARRIER_LID_TOP = 122.0
-CARRIER_LID_X, CARRIER_LID_Y = (-624.0, -445.0), (-127.0, 189.0)  # +-3
-# The ET 200SP lies on its back: CPU at the back end, terminals to -X. The seam between CPU and first module is
-# at y 85 (+-1), the edge of the module fronts towards the warehouse at x -490 (+-1).
+# The lid of the carrier is flat. Its front corner and the screw there in photos 1 and 2: z 118.0 and 117.3, gaps
+# 1.4 and 0.5. The Siemens depth of 67 in front of a 15 mm rail (knobloch/sps-01) under the module fronts at 198.5
+# gives the same 116.5, and only near this height do the walls of photo 2 stand upright. +-1.5.
+CARRIER_LID_TOP = 116.5
+CARRIER_LID_X, CARRIER_LID_Y = (-623.0, -449.0), (-128.0, 191.0)  # +-2
+# The ET 200SP lies on its back: CPU at the back end, terminals to -X. Seam between CPU and first module, photo 2,
+# +-1; upper end of CPU and BaseUnits: edge of the modules at x -485 (photo 2, +-1), 3.8 mm below that end (Siemens
+# BaseUnit manual, Fig. A-2).
 PLC_SEAM_Y = 85.0
-PLC_FRONT_INNER_X = -490.0
+PLC_UPPER_END_X = -480.0
+# Module fronts: colour patches and the hole in the CPU corner in photos 1 and 2, z 196.5 .. 198.5. +-1.5.
+PLC_FRONT_Z = 198.5
+
+# --- Cover of the PLC connection board, behind the carrier -------------------------------------------------------
+
+# Its back right corner in photos 1 and 2: z 85.3, gap 0.4. +-1.5.
+COVER_TOP = 85.0
+COVER_X, COVER_Y = (-613.5, -449.5), (191.0, 325.0)  # +-3
+# Five 34-pin headers with their plugs, one behind the other, long side along Y. The SLD header is seen in photo 2;
+# the pitch is that of the drawing (occupancy plans p20), scaled by the fuses beside it (9.45 mm, photo 2). +-2.
+RIBBON_SLOT_Y = (193.5, 244.3)
+_SLD_SLOT_X, _SLOT_PITCH = -547.5, 18.3
+# Middle of the top of each plug: there the grey cable comes out and lies over to +X, the later ones over the
+# earlier ones. The height is that of a plug in its header on the board at 77 (estimate). +-3.
+RIBBON_SLOT = {
+    station: (_SLD_SLOT_X + _SLOT_PITCH * (4 - index), sum(RIBBON_SLOT_Y) / 2, 94.0)
+    for index, station in enumerate(("HBW", "SSC", "MPO", "VGR", "SLD"))
+}
 
 # --- Adapter boards ----------------------------------------------------------------------------------------------
 
-# Centre and turn about Z of each board; in the frame of a board X runs along the long edge and the PLC header ST1
-# lies near the -Y edge.
+# Drawing on occupancy plans p2 at 0.19 mm per pixel (34-pin header 50.8 mm long).
+ADAPTER_BOARD_SIZE = (128.0, 87.0)
+ADAPTER_PCB = 1.6
+# Centre and turn about Z of each board; in the frame of a board X runs along the long edge from terminal 1, and
+# the PLC header ST1 lies near the -Y edge. The top of the boards is measured with the corners named here.
 BOARD_TURN = {"HBW": 180.0, "SSC": 180.0, "MPO": 180.0, "VGR": 180.0, "SLD": -90.0}
 BOARD_AT = {
-    "HBW": (-181.0, 270.0),
-    "SSC": (-26.0, 311.0),
-    "MPO": (185.0, 310.0),
-    # Frames of the pan-tilt camera: x -30 .. 94, back edge y 68. +-6.
-    "VGR": (32.0, 24.5),
-    # Frames of the pan-tilt camera and photo 3: x 183 .. 277, y -75 .. 48. +-6.
-    "SLD": (230.0, -13.5),
+    # Photo 2 only: -X edge and both ends of the terminal strip. +-3 along X, +-2 along Y.
+    "HBW": (-190.0, 266.5),
+    # Back corner at -X: photos 1 and 2, gap 0.1. +-1.5.
+    "SSC": (-28.0, 310.5),
+    # Back corner at +X: photos 1 and 3, gap 1.2. +-2.
+    "MPO": (173.0, 296.0),
+    # Back corner at -X: photos 1 and 3, gap 0.9; the frame at pan -20, tilt -59 fits on all four edges. +-2.
+    "VGR": (32.0, 13.0),
+    # Both front corners: photos 1 and 3, gaps 0.8 and 2.3; two frames fit on all four edges. +-1.5.
+    "SLD": (236.5, -18.0),
 }
+BOARD_PCB_TOP = {"HBW": 75.0, "SSC": 75.5, "MPO": 77.5, "VGR": 75.0, "SLD": 75.0}
+
+# Box headers stand 9 mm above the board (as on the drawing of a standard header; +-1).
+HEADER_HEIGHT = 9.0
+# In the frame of a board, from the same drawing: ST1 for the grey cable, and the row of the model headers.
+ST1_ALONG, ST1_ACROSS = 3.5, -17.9
+MODEL_HEADER_ACROSS = 37.0
+# Pins of the model headers per board, first to last (occupancy plans p3).
+MODEL_HEADER_PINS = {"HBW": (20, 14), "SSC": (10, 14, 10), "MPO": (20, 20), "VGR": (16, 10), "SLD": (20, 14)}
+# The three places for model headers: the first is filled up to its right end, the others from their left end
+# (photos of four boards, studica 536634 p7, 13, 21, 28; checked on the plugs of the SLD board, photo 3). +-1.5.
+_FIRST_HEADER_END, _SECOND_HEADER_START, _THIRD_HEADER_START = 3.3, 7.3, 41.9
 
 
-def on_board(station: str, along: float, across: float) -> tuple[float, float]:
-    """A point given in the frame of an adapter board, in the frame of the factory."""
+def header_length(pins: int) -> float:
+    """Outside length of a box header: two rows at 2.54 mm and 3.8 mm of shroud at each end."""
+    return pins / 2 * 2.54 + 7.6
+
+
+def on_board(station: str, along: float, across: float, above: float = 0.0) -> tuple[float, float, float]:
+    """A point given in the frame of an adapter board, above its surface, in the frame of the factory."""
     turn, (x, y) = math.radians(BOARD_TURN[station]), BOARD_AT[station]
     return (
         x + along * math.cos(turn) - across * math.sin(turn),
         y + along * math.sin(turn) + across * math.cos(turn),
+        BOARD_PCB_TOP[station] + above,
     )
 
 
+def model_header_along(station: str) -> tuple[float, ...]:
+    """Middle of each model header of a board, along the long edge in the frame of the board."""
+    lengths = [header_length(pins) for pins in MODEL_HEADER_PINS[station]]
+    middles = (_FIRST_HEADER_END - lengths[0] / 2, _SECOND_HEADER_START + lengths[1] / 2)
+    return middles if len(lengths) == 2 else (*middles, _THIRD_HEADER_START + lengths[2] / 2)
+
+
+# Top centre of every header, where a cable plugs in. The long side of a header runs along the board.
+ST1_HEADER = {station: on_board(station, ST1_ALONG, ST1_ACROSS, HEADER_HEIGHT) for station in BOARD_AT}
+MODEL_HEADERS = {
+    station: tuple(on_board(station, along, MODEL_HEADER_ACROSS, HEADER_HEIGHT) for along in model_header_along(station))
+    for station in BOARD_AT
+}
+
 # --- Controllers beside the stations -----------------------------------------------------------------------------
 
-TXT_AT = (-44.0, -310.0)
-PI_AT = (-355.0, 315.0)
-ROUTER_AT = (-205.5, 203.0)
+# Centre and underside of each housing.
+# Two corners of the face in photos 1 and 3, gaps 0.1 and 0.5: x -93.5 .. -4.7, y -341 .. -255, top at 88.3. +-1.
+TXT_AT = (-49.0, -298.0, STATION_PLATE_TOP)
+# Upper corners in photos 1 and 2 (z 112 and 114, gaps 2.5 and 2.3), far end in photo 2. +-3. It stands on the plate
+# of the warehouse with its ports to -X.
+PI_AT = (-337.0, 317.0, STATION_PLATE_TOP)
+# LEDs in photos 1 and 3 (gaps 0.5 and 0.2), placed on the front of the TP-Link drawing; -X side in photo 2. +-2.
+ROUTER_AT = (-199.0, 189.0, 116.0)
+
+# --- Network cables ----------------------------------------------------------------------------------------------
+
+# Where a patch cable leaves the boot of its plug, and the way it leaves. plc.py draws the cables, electronics.py the
+# plugs at these ends.
+# Ethernet port of the Pi: HighPi Pro drawing (41.6 .. 58.2 from the left edge, 6.5 .. 20.5 up), plug and boot 32 mm.
+PI_LAN_CABLE = (PI_AT[0] - 106.5 / 2 - 32.0, PI_AT[1] + 67.0 / 2 - 49.9, PI_AT[2] + 1.45 + 13.5)
+# Port of the router, on its -X side: photo 2 cut with that side (y 190, z 137). +-3.
+ROUTER_LAN_CABLE = (ROUTER_AT[0] - 67.0 / 2 - 32.0, 190.0, 137.0)
