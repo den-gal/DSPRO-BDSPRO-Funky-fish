@@ -90,13 +90,13 @@ TEE_HALF, TEE_LEG, TEE_RADIUS = 8.0, 8.0, 2.0
 # --- Sorting line -------------------------------------------------------------------------------------------------
 
 SLD_COMPRESSOR = Port((428.8, -22.3, 90.1), MINUS_Y)
-# Two T-pieces of the CAD with the bar along X; a CAD elbow on the -X end of each turns up.
+# Two T-pieces of the CAD with the bar along X; the elbows on their -X ends point to each other (stations/sld.py).
 SLD_T1_RIGHT = Port((422.2, -28.5, 104.1), PLUS_X, lead=5.0)
 SLD_T1_TOP = Port((414.2, -28.5, 112.1), UP)
-SLD_T1_ELBOW = Port((401.2, -28.5, 112.6), UP)
+SLD_T1_ELBOW = Port((401.2, -37.0, 104.1), MINUS_Y, lead=5.0)
 SLD_T2_RIGHT = Port((407.2, -88.5, 104.1), PLUS_X, lead=5.0)
 SLD_T2_TOP = Port((399.2, -88.5, 112.1), UP)
-SLD_T2_ELBOW = Port((386.3, -88.5, 112.6), UP)
+SLD_T2_ELBOW = Port((386.3, -80.0, 104.1), PLUS_Y, lead=5.0)
 SLD_VALVE_WHITE_TOP, SLD_VALVE_WHITE_SIDE = Port((412.7, -47.0, 111.0), UP), Port((438.1, -46.9, 89.3), PLUS_X)
 SLD_VALVE_RED_TOP, SLD_VALVE_RED_SIDE = Port((427.7, -92.0, 111.0), UP), Port((453.1, -91.9, 89.3), PLUS_X)
 SLD_VALVE_BLUE_TOP, SLD_VALVE_BLUE_SIDE = Port((397.7, -107.0, 111.0), UP), Port((423.1, -106.9, 89.3), PLUS_X)
@@ -104,36 +104,57 @@ SLD_VALVE_BLUE_TOP, SLD_VALVE_BLUE_SIDE = Port((397.7, -107.0, 111.0), UP), Port
 SLD_EJECTOR_WHITE = Port((432.7, -137.5, 123.1), MINUS_X, lead=5.0)
 SLD_EJECTOR_RED = Port((432.7, -197.5, 123.1), MINUS_X, lead=5.0)
 SLD_EJECTOR_BLUE = Port((432.7, -257.5, 123.1), MINUS_X, lead=5.0)
-SLD_WHITE_OUT, SLD_RED_OUT, SLD_BLUE_OUT = (Elbow(side, MINUS_Y) for side in (SLD_VALVE_WHITE_SIDE, SLD_VALVE_RED_SIDE, SLD_VALVE_BLUE_SIDE))
+# The elbow of the red one points down: with it to the front, photo 1 would show the hose below the sign.
+SLD_WHITE_OUT, SLD_BLUE_OUT = (Elbow(side, MINUS_Y) for side in (SLD_VALVE_WHITE_SIDE, SLD_VALVE_BLUE_SIDE))
+SLD_RED_OUT = Elbow(SLD_VALVE_RED_SIDE, DOWN)
 
 SLD_ROUTES = (
     Route("sld_compressor_t1", SLD_COMPRESSOR, SLD_T1_RIGHT, ((431.0, -41.0, 97.0), (434.0, -37.0, 105.0))),
-    # Photo 1 and the web still XkQF 4:41: the supply hoses stand in small loops above the valves; ours are lower
-    # than those of the still.
-    Route("sld_t1_valve_white", SLD_T1_TOP, SLD_VALVE_WHITE_TOP, ((415.5, -29.0, 130.0), (414.0, -38.0, 141.0), (412.5, -47.0, 130.0))),
-    Route("sld_t1_t2", SLD_T1_ELBOW, SLD_T2_RIGHT, ((400.0, -32.0, 129.0), (398.0, -53.0, 143.0), (405.0, -77.0, 134.0), (418.0, -88.0, 115.0))),
-    Route("sld_t2_valve_red", SLD_T2_TOP, SLD_VALVE_RED_TOP, ((400.0, -89.0, 130.0), (413.0, -92.0, 141.0), (427.0, -92.5, 131.0))),
-    Route("sld_t2_valve_blue", SLD_T2_ELBOW, SLD_VALVE_BLUE_TOP, ((385.5, -90.0, 130.0), (390.0, -99.0, 141.0), (398.0, -107.5, 131.0))),
-    # Triangulated at the ejectors in photos 1 and 3; between them the hoses run through the clips of the CAD
-    # (x 413.7 at y -163.5; x 398.7 at y -163.5 and -223.5).
+    # The supply hoses stand in small arcs over the valves, tops at z 126 to 130: photos 1 and 3 triangulated where both show
+    # them (+-2), photo 1 cut with the plane through the two nipples where the sign hides them in photo 3 (+-4).
+    Route("sld_t1_valve_white", SLD_T1_TOP, SLD_VALVE_WHITE_TOP, ((413.5, -37.8, 130.0),)),
+    Route("sld_t1_t2", SLD_T1_ELBOW, SLD_T2_ELBOW, ((395.2, -49.0, 104.8), (389.0, -62.5, 104.8))),
+    Route(
+        "sld_t2_valve_red",
+        SLD_T2_RIGHT,
+        SLD_VALVE_RED_TOP,
+        ((421.0, -80.0, 100.0), (428.1, -75.4, 105.0), (433.0, -73.5, 111.0), (434.0, -76.0, 119.0), (431.0, -84.0, 125.5)),
+    ),
+    Route("sld_t2_valve_blue", SLD_T2_TOP, SLD_VALVE_BLUE_TOP, ((398.4, -97.8, 130.0),)),
+    # From the elbows of the valves flat over the plate, the two longer ones through the clips of the CAD (x 413.7 at y
+    # -163.5; x 398.7 at y -163.5 and -223.5), then up behind the cylinder and level to its elbow. On the plate: photo 3
+    # cut with its height, photo 1 agrees; the way up: triangulated (+-2).
     Route(
         "sld_valve_white_ejector",
         SLD_WHITE_OUT.port,
         SLD_EJECTOR_WHITE,
-        ((446.0, -72.0, 78.0), (446.0, -92.0, 75.5), (440.0, -109.0, 79.0), (429.0, -121.0, 94.0), (420.0, -131.0, 113.0)),
+        (
+            (444.5, -76.0, 77.0),
+            (444.0, -93.0, 75.0),
+            (441.0, -107.0, 76.5),
+            (435.5, -112.5, 77.5),
+            (426.0, -118.5, 79.0),
+            (419.0, -121.5, 87.0),
+            (417.6, -124.5, 103.0),
+            (422.5, -131.0, 113.5),
+        ),
     ),
     Route(
         "sld_valve_red_ejector",
         SLD_RED_OUT.port,
         SLD_EJECTOR_RED,
         (
-            (452.0, -118.0, 78.0),
-            (428.0, -140.0, 75.0),
-            (414.0, -158.0, 76.0),
-            (414.0, -169.0, 76.0),
-            (418.0, -180.0, 80.0),
-            (418.0, -192.0, 100.0),
-            (420.0, -196.5, 114.0),
+            (454.0, -95.0, 73.8),
+            (446.0, -99.5, 74.0),
+            (438.5, -106.0, 75.0),
+            (432.5, -116.5, 75.0),
+            (426.5, -127.5, 75.0),
+            (417.0, -147.0, 75.0),
+            (413.7, -163.5, 76.0),
+            (414.0, -173.5, 82.0),
+            (414.5, -183.0, 90.5),
+            (417.0, -192.0, 104.0),
+            (424.5, -197.0, 116.5),
         ),
     ),
     Route(
@@ -141,14 +162,17 @@ SLD_ROUTES = (
         SLD_BLUE_OUT.port,
         SLD_EJECTOR_BLUE,
         (
-            (421.0, -128.0, 77.0),
-            (404.0, -146.0, 75.0),
+            (424.0, -118.0, 80.5),
+            (419.0, -120.5, 76.5),
+            (415.0, -128.0, 75.0),
+            (406.0, -145.0, 75.0),
             (398.7, -163.5, 76.0),
             (398.7, -195.0, 75.0),
             (398.7, -223.5, 76.0),
-            (404.0, -238.0, 76.0),
-            (413.0, -250.0, 90.0),
-            (418.0, -256.0, 112.0),
+            (401.5, -235.0, 82.0),
+            (408.0, -245.5, 92.0),
+            (415.5, -253.0, 105.0),
+            (424.5, -257.0, 116.5),
         ),
     ),
 )
@@ -350,7 +374,7 @@ CLIP_ACROSS, CLIP_ALONG, CLIP_FOOT_TOP = 14.4, 7.5, 5.7
 # arm in three clips, and one loop beside the head, whose top it enters (photos 2 and 3).
 VGR_VACUUM_FLEX = (
     *riding("VGR", over_nipple(VGR_VACUUM_CYLINDER), lead_end(VGR_VACUUM_CYLINDER)),
-    *riding("VGR", (120.0, 45.0, 109.0), (104.0, 41.0, 108.0), (93.0, 24.0, 93.0), (95.0, -4.0, 77.0), (95.0, -30.0, 76.0)),
+    *riding("VGR", (125.0, 40.5, 112.5), (115.0, 44.0, 115.0), (104.0, 41.0, 108.0), (93.0, 24.0, 93.0), (95.0, -4.0, 77.0), (95.0, -30.0, 76.0)),
     *riding(
         "VGR", (98.0, -58.5, 77.0), (104.0, -92.0, 79.0), (111.0, -118.0, 79.0), (112.5, -137.0, 77.0), (105.0, -160.0, 75.0), (90.0, -170.0, 74.0)
     ),
@@ -359,13 +383,16 @@ VGR_VACUUM_FLEX = (
     *riding("vgr_lift", (3.0, -80.0, 217.0), (12.0, -61.0, 231.0), (26.0, -62.0, 247.0), (41.0, -76.0, 262.0)),
     *riding("vgr_lift", *ARM_CLIPS),
     *riding("vgr_lift", (41.0, -278.0, 252.0)),
-    *riding("vgr_extend", (8.0, -322.0, 251.0), (-14.0, -331.0, 268.0), (-20.0, -335.0, 295.0), (-13.0, -330.0, 322.0), (5.0, -322.0, 339.0)),
+    # The way up into the loop stays behind when the arm goes out: the loop gets longer and flatter, not the hose.
+    *riding("vgr_lift", (8.0, -322.0, 251.0), (-14.0, -331.0, 268.0)),
+    *riding("vgr_extend", (-20.0, -335.0, 295.0), (-13.0, -330.0, 322.0), (5.0, -322.0, 339.0)),
     *riding("vgr_extend", (28.0, -315.0, 339.0), (45.0, -314.0, 332.0), (50.0, -313.5, 318.0), (50.0, -313.0, 280.0)),
     *riding("vgr_extend", (49.7, -313.0, 243.0), (49.7, -313.0, 232.0)),
 )
 
 # Both hoses of the crane leave the oven through slots of its black roof (frames 1 to 3) and share the clip on top of
-# the crane cylinder. The hose of the cup comes from the cylinder pair at the foot of the oven, hangs in a clip under
+# the crane cylinder. Between slot and clip there is one point only: with the two that photos 1 to 3 gave as well, the
+# hose must go out and back when the crane is over the oven, 5 percent longer. Without them it lies within 4 mm of them. The hose of the cup comes from the cylinder pair at the foot of the oven, hangs in a clip under
 # the roof (web still DAqP 1:04), and ends in a wide loop on the front of the crane.
 MPO_VACUUM_FLEX = (
     *riding("MPO", over_nipple(MPO_VACUUM_CYLINDER), lead_end(MPO_VACUUM_CYLINDER)),
@@ -375,14 +402,13 @@ MPO_VACUUM_FLEX = (
         (116.0, 190.0, 184.0),
         (127.0, 172.0, 192.0),
         (129.0, 166.0, 206.0),
-        (131.0, 166.0, 218.0),
-        (137.0, 166.0, 231.0),
-        (150.0, 166.0, 247.0),
+        (137.0, 166.0, 233.0),
     ),
-    *riding("mpo_crane_travel", (219.0, 144.0, 275.5), (239.0, 127.0, 272.0), (244.0, 112.0, 272.0), (249.0, 97.0, 269.5), (258.0, 83.0, 259.0)),
-    *riding("mpo_crane_travel", (269.0, 76.0, 245.0), (279.0, 79.0, 229.0), (280.0, 85.0, 219.0), (275.0, 97.0, 214.0), (268.5, 114.0, 214.0)),
-    *riding("mpo_crane_travel", (259.0, 131.0, 218.0)),
-    *riding("mpo_crane_lower", (250.0, 139.0, 216.0), (243.0, 141.0, 206.0), (241.5, 141.0, 192.0)),
+    *riding("mpo_crane_travel", (219.0, 144.0, 275.5)),
+    # The loop goes down with the cup.
+    *riding("mpo_crane_lower", (243.0, 114.5, 272.0), (249.0, 97.0, 269.5), (258.0, 83.0, 259.0)),
+    *riding("mpo_crane_lower", (269.0, 76.0, 245.0), (279.0, 79.0, 229.0), (280.0, 85.0, 219.0), (275.0, 97.0, 214.0), (268.5, 114.0, 214.0)),
+    *riding("mpo_crane_lower", (259.0, 131.0, 218.0), (250.0, 139.0, 216.0), (243.0, 141.0, 206.0), (241.5, 141.0, 192.0)),
 )
 # From its valve through the clip on the front beam of the oven to the other slot; behind the crane one upright loop
 # back to the elbow of the cylinder that lowers the cup.
@@ -390,15 +416,16 @@ MPO_LOWER_FLEX = (
     *riding("MPO", over_nipple(MPO_LOWER_OUT.port), lead_end(MPO_LOWER_OUT.port)),
     *riding(
         "MPO",
-        (147.0, 256.0, 108.0),
+        (151.5, 257.0, 96.0),
+        (151.0, 252.5, 112.0),
         (143.0, 246.0, 128.0),
         (128.0, 212.0, 146.0),
         (114.0, 183.0, 154.0),
         (124.0, 184.0, 170.0),
         (128.5, 182.0, 190.0),
     ),
-    *riding("MPO", (128.7, 181.5, 206.0), (131.0, 181.0, 217.0), (137.0, 179.5, 230.0), (150.0, 177.0, 247.0)),
-    *riding("mpo_crane_travel", (219.0, 148.0, 277.0), (240.5, 129.5, 273.0), (250.0, 115.0, 272.0), (259.0, 107.0, 276.0), (257.0, 101.0, 288.0)),
+    *riding("MPO", (128.7, 181.5, 206.0), (137.0, 180.0, 233.0)),
+    *riding("mpo_crane_travel", (219.0, 148.0, 277.0), (250.0, 115.0, 272.0), (259.0, 107.0, 276.0), (257.0, 101.0, 288.0)),
     *riding("mpo_crane_travel", (250.0, 99.0, 301.0), (244.0, 108.0, 310.0), (241.0, 122.0, 310.0), (239.5, 134.0, 304.0), (240.0, 142.0, 293.0)),
     *riding("mpo_crane_travel", (241.0, 146.0, 280.0), (241.4, 147.0, 263.5)),
 )

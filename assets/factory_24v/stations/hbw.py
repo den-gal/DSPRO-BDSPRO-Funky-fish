@@ -47,6 +47,11 @@ ARM_END, ARM_END_SHIFT = "baustein_7_5_96", Vector((0.0, 9.0, 0.0))
 
 # This axle does not stick out of its bearing to the front (P1, P3); in the CAD it does by 7.5 mm.
 WHEEL_AXLE, WHEEL_AXLE_SHIFT = "stang90_3", Vector((0.0, 8.0, 0.0))
+# A red plate 30 x 45 (38248) closes the middle of the back, under the roof: frames 37 and 38 cut with the face of the
+# posts give x -209 .. -178, z 160 .. 205 (+-2); another unit has it too (web, github-virtual-factory). The CAD shows
+# a socket there, which the plate does not leave room for, and a sensor, which must stand behind the plate.
+BACK_PLATE = ((-208.8, -125.8, 160.6), (-178.8, -123.8, 205.6))
+BACK_SOCKET, BACK_SENSOR, BACK_SENSOR_SHIFT = "38216_Lampenstein_11", "HBWConveyorOpticalColorSensor", Vector((0.0, -3.0, 0.0))
 
 # --- Environment sensor ----------------------------------------------------------------------------------------
 
@@ -102,7 +107,7 @@ def _paint(part: Part, code: str) -> str | None:
 
 
 def _node_of(part: Part) -> str | None:
-    if part.article.startswith(WORKPIECES) or (part.article.startswith(ROOF_PLATE) and part.low.z > ROOF_ABOVE_Z):
+    if part.article == BACK_SOCKET or part.article.startswith(WORKPIECES) or (part.article.startswith(ROOF_PLATE) and part.low.z > ROOF_ABOVE_Z):
         return None
     return part.node
 
@@ -116,6 +121,8 @@ def _shift(part: Part) -> Vector | None:
         return ARM_END_SHIFT
     if part.article == WHEEL_AXLE:
         return WHEEL_AXLE_SHIFT
+    if part.node == BACK_SENSOR:
+        return BACK_SENSOR_SHIFT
     return ARM_SWITCHES.get(part.node)
 
 
@@ -138,8 +145,8 @@ def _aisle_strut(cad: Cad) -> list[Part]:
 def build(factory: bpy.types.Object, cad: Cad) -> None:
     cad.must_match(
         names=(*FRONT_STRUT, *BACK_STRUT, *NOT_OURS),
-        nodes=(*HEAD_NODES, MAST, *ARM_SWITCHES),
-        articles=(ARM_END, WHEEL_AXLE),
+        nodes=(*HEAD_NODES, MAST, BACK_SENSOR, *ARM_SWITCHES),
+        articles=(ARM_END, WHEEL_AXLE, BACK_SOCKET),
         articles_with=(*WORKPIECES, ROOF_PLATE, MAST_RODS, MAST_POST, MOTOR_SOCKETS, *(article for article, _, _ in PAINT)),
     )
     cad.parts = [
@@ -148,7 +155,8 @@ def build(factory: bpy.types.Object, cad: Cad) -> None:
         else part
         for part in cad.parts
     ]
-    cad.station("HBW", factory, without=(SENSOR_POLE,), node_of=_node_of, shift=_shift, paint=_paint)
+    station = cad.station("HBW", factory, without=(SENSOR_POLE,), node_of=_node_of, shift=_shift, paint=_paint)
+    kit.box("HBWConveyorBackPlate", station, *BACK_PLATE, "ft_red", bevel=0.4)["source"] = kit.FROM_PHOTOS
 
     pole = cad.station(SENSOR_POLE, factory, shift=lambda part: SENSOR_SHIFT, paint=_paint)
     env = kit.group("ENV", factory, FROM_CAD, tuple(pole.matrix_world.translation / MM))

@@ -37,7 +37,8 @@ From the air line plans of fischertechnik (Studica booklet 536634, p. 17, 24, 32
 | hose of the ejector | small arch at the pusher, down through the hole in the turntable | photos 1 and 3, frame 12 (+-3 mm); under the turntable web still DAqP 1:04 |
 | door hose | along the front edge of the oven plate, y 137, z 77 | frame 6 and photo 1 (+-4 mm), clips of the CAD |
 | hoses inside the oven | loops up to z 150 above the T-pieces | web still sM57 0:45 of another unit, +-15 mm |
-| SLD outputs | on the plate through the clips of the CAD, up to the elbows | photos 1 and 3 (+-3 mm) near the ejectors, web still XkQF 4:41 between |
+| SLD supply | arcs over the valves, tops at z 126 to 130; straight hose between the T-pieces at z 105 | photos 1 and 3 (+-2 mm); behind the sign photo 1 only (+-4 mm) |
+| SLD outputs | flat on the plate (z 75) through the clips of the CAD, up behind the cylinder, level to the elbow | photos 1 and 3 (+-2 mm); shape between them from the press picture of 2020 |
 
 ## Moving hoses
 
@@ -61,12 +62,16 @@ The hose of the gripper goes through the axis of the turntable, so a turn of the
 
 | hose | length at rest, mm | in the named poses |
 |---|---|---|
-| `hose_vgr_vacuum` | 1140 | 100 to 107 %; `sld_blue` 109 %, `mpo` 111 % |
-| `hose_mpo_vacuum` | 577 | 109 % over the oven, 94 % half way; 115 % over the oven with the cup down |
-| `hose_mpo_lower` | 485 | 111 % over the oven, 94 % half way |
+| `hose_vgr_vacuum` | 1143 | 101 to 106 %; `sld_blue` 108 %, `mpo` 110 % |
+| `hose_mpo_vacuum` | 574 | 105 % over the oven, 92 % half way; 109 % over the oven with the cup down |
+| `hose_mpo_lower` | 489 | 106 % over the oven, 92 % half way |
 | `hose_mpo_ejector` | 297 | 100 % at every turn |
 
-Smallest bend radius 2 to 9 mm (centre line); the 2 mm are at the clip of the crane over the oven.
+Smallest bend radius 3 to 9 mm (centre line); 4 mm at the clip of the crane over the oven.
+
+A control point rides on one node, so a length cannot stay the same in every pose. Two choices keep it within 10 percent:
+the loop at the crane goes down with the cup, and the first part of the loop at the gripper stays with the lift when the arm
+goes out. Between the roof slots of the oven and the crane there is one point per hose; the measured points there are within 4 mm of the curve.
 
 ## What is simplified or uncertain
 
@@ -77,3 +82,5 @@ Smallest bend radius 2 to 9 mm (centre line); the 2 mm are at the clip of the cr
 ## Open points
 
 - The hoses inside the oven of our unit: no picture shows them.
+- Photo 1 shows one more small loop beside the second T-piece of the sorting line (x 387 to 400, y -85 to -70, z about 110). Both its ends are
+  hidden and the air plan has no hose for it, so it is not drawn.

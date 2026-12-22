@@ -77,8 +77,9 @@ Point = Sequence[float]
 SOURCE_PHOTOS = "triangulated in photos 1, 2 and 3 of our factory, +-3 mm; ends that no photo shows are estimates"
 SOURCE_LENS = "lens glass and iris ring drawn on the lens of the CAD; colours from photos 1 and 3"
 
-# Articles of the CAD that our station does not have: the round caps on the two posts (no photo shows them).
-NOT_OURS = ("163201_",)
+# Articles of the CAD that our station does not have: the round caps on the two posts (no photo shows them), and the
+# bearing with its pin and brick on the side of the tilt motor, where ours has the strip of plugs (photo 3).
+NOT_OURS = ("163201_", "37636_rollenlager_13", "verbindungsstuck_15_125", "baustein_5_92")
 
 # --- Seen in the photos, mm in the frame of the factory, with pan and tilt where the photos have them -------------
 
@@ -100,34 +101,49 @@ CABLE_DOWN = (
     (102.0, 200.0, 261.0),
     (90.0, 214.0, 256.0),
 )
-# A grey cylinder on the leads of the tilt motor, tied to the front of the motor, and the loops of the leads.
+# A grey cylinder on the leads of the tilt motor, tied to the front of the motor.
 LEAD_FERRITE = ((52.0, 184.0, 303.0), (69.5, 168.0, 308.5))
-MOTOR_LEADS = {
-    "wire_yellow": (
-        (52.0, 184.0, 303.0),
-        (43.0, 176.0, 296.0),
-        (40.0, 174.5, 284.0),
-        (46.0, 172.0, 272.0),
-        (53.0, 170.0, 266.0),
-        (59.0, 169.0, 271.0),
-        (67.0, 166.0, 287.0),
-        (73.0, 166.0, 300.0),
-        (70.0, 168.0, 309.0),
-    ),
-    "wire_orange": ((52.0, 183.0, 301.0), (45.0, 178.0, 293.0), (43.0, 177.0, 281.0), (49.0, 176.0, 272.0), (57.0, 178.0, 268.0)),
-    "wire_green": ((70.0, 169.0, 309.0), (66.0, 165.0, 299.0), (62.0, 167.0, 288.0), (66.0, 173.0, 279.0)),
-    "wire_red": ((70.0, 168.0, 307.0), (78.0, 168.0, 309.0), (85.0, 172.0, 303.0), (78.0, 171.0, 293.0), (72.0, 172.0, 282.0), (78.0, 177.0, 270.0)),
-}
-# The lead of the end switch of the tilt axis: the red loop below the lens in every frame that looks down.
-SWITCH_LEAD = (
-    (22.0, 222.0, 288.0),
-    (15.0, 232.0, 282.0),
-    (9.5, 229.0, 275.0),
-    (12.0, 212.0, 271.5),
-    (20.0, 199.0, 270.0),
-    (32.0, 195.0, 268.0),
-    (42.0, 193.0, 270.0),
+
+# --- Plugs and leads that turn with pan, mm in the frame of the factory at pan 0 ----------------------------------
+
+# Triangulated in photos 1 and 3 (+-2) and turned back by PHOTO_PAN; the leads are cut from photo 3 with the plane they
+# hang in, 5 mm in front of the motor or beside it (+-3 along the view). What goes where: photo 3 and the press picture
+# of 2020 (official_press_2020_24v_studio).
+# Black strip of two blocks on the side of the motor. Four pairs of plugs sit in it, one in front, one behind.
+STRIP = (((99.8, 203.5, 262.5), (105.6, 217.5, 277.4)), ((99.8, 203.5, 277.6), (105.6, 217.5, 293.5)))
+STRIP_PLUG_X = (100.8, 105.0)
+STRIP_PLUG_FRONT_Y, STRIP_PLUG_BACK_Y = (189.5, 203.5), (217.5, 231.5)
+STRIP_PLUGS = ((290.2, "plug_green"), (280.3, "ft_red"), (275.0, "plug_green"), (265.2, "ft_red"))  # middle, z
+PLUG_HEIGHT = 4.8
+# In the switch of the tilt axis.
+SWITCH_PLUGS = (((16.5, 203.0, 282.8), (31.6, 207.2, 287.4), "ft_red"), ((16.5, 203.0, 277.0), (31.6, 207.2, 281.6), "plug_green"))
+# In the front of the tilt motor: supply left and right, encoder between them.
+MOTOR_PLUGS = (
+    ((62.0, 181.0, 266.3), (72.3, 185.8, 270.8), "plug_green"),
+    ((74.8, 181.5, 267.8), (85.2, 185.8, 272.0), "wire_blue"),
+    ((86.2, 181.0, 265.0), (97.8, 185.8, 269.6), "ft_red"),
 )
+# The motor of the pan axis is the same, this far away in the CAD; there too the photos show the three plugs.
+PAN_MOTOR_FROM_TILT_MOTOR = (-106.0, -0.6, -37.5)
+MOTOR_LEADS = (
+    # From the left end of the grey cylinder to the plugs of the motor, and over the cylinder.
+    ("wire_orange", ((74.0, 184.0, 303.0), (64.5, 180.0, 296.0), (59.6, 179.0, 288.4), (58.4, 179.0, 279.3), (61.5, 180.0, 273.3), (67.0, 181.5, 270.5))),
+    ("wire_yellow", ((74.5, 183.0, 301.5), (71.5, 179.0, 292.0), (73.1, 178.5, 282.3), (77.0, 179.5, 274.5), (80.0, 182.0, 271.5))),
+    ("wire_yellow", ((74.0, 184.5, 304.0), (72.0, 184.5, 309.0), (81.3, 184.0, 313.2), (92.8, 183.5, 316.0), (99.3, 182.5, 313.0), (100.5, 181.5, 308.0), (97.0, 181.7, 305.5))),
+    ("wire_green", ((74.0, 183.0, 304.5), (72.0, 181.5, 308.5), (81.3, 181.0, 312.6), (92.8, 180.5, 315.2), (99.8, 180.0, 310.5), (97.2, 181.0, 307.5))),
+    # From its right end: two in a bundle down to the motor, one of them with a small loop.
+    ("wire_yellow", ((97.0, 181.5, 309.0), (102.5, 178.5, 305.0), (102.7, 177.0, 299.9), (98.5, 177.0, 290.4), (93.7, 176.5, 279.6), (88.8, 176.5, 268.5), (85.0, 175.0, 263.7), (80.4, 174.5, 262.2), (75.7, 176.0, 265.6), (71.6, 178.5, 269.0), (68.0, 181.5, 268.5))),
+    ("wire_orange", ((97.0, 181.7, 307.0), (101.0, 177.5, 300.5), (96.8, 175.8, 291.0), (92.0, 175.5, 280.0), (87.3, 176.5, 270.0), (83.5, 178.0, 269.4), (80.5, 181.8, 269.0))),
+    # And to the plugs of the strip.
+    ("wire_green", ((97.0, 181.7, 306.0), (100.0, 178.0, 303.0), (96.0, 177.5, 298.5), (93.3, 178.0, 292.6), (95.4, 177.5, 288.1), (101.0, 178.5, 289.3), (103.0, 184.5, 291.0), (103.0, 189.7, 290.2))),
+    ("wire_yellow", ((97.0, 181.7, 305.0), (97.0, 179.5, 297.0), (90.5, 180.5, 286.0), (91.0, 180.5, 277.5), (96.4, 179.5, 272.3), (102.5, 182.0, 270.0), (103.0, 185.5, 267.4), (103.0, 189.7, 265.2))),
+    ("wire_black", ((80.0, 182.0, 271.0), (88.0, 180.5, 274.0), (97.0, 181.5, 276.3), (102.2, 185.0, 275.4), (103.0, 189.7, 275.0))),
+    # Over the top of the strip to the plugs behind it; where they end is an estimate.
+    ("wire_red", ((103.0, 189.7, 280.3), (103.0, 186.0, 281.5), (103.0, 180.1, 284.1), (103.0, 176.2, 288.3), (103.0, 179.7, 292.3), (103.0, 189.5, 296.5), (103.4, 203.2, 298.5), (104.5, 217.0, 297.0), (106.6, 228.0, 293.0), (106.0, 236.5, 286.0), (103.0, 231.3, 280.3))),
+    ("wire_yellow", ((97.0, 181.7, 307.5), (103.0, 183.0, 306.8), (103.0, 190.9, 304.2), (103.0, 201.3, 300.2), (102.6, 214.0, 297.5), (102.8, 228.0, 296.5), (103.0, 236.0, 294.0), (103.0, 231.3, 290.2))),
+)
+# The two leads of the end switch of the tilt axis: the red loop below the lens in every frame that looks down.
+SWITCH_LEAD = ((13.0, 203.0, 281.5), (10.8, 196.0, 276.4), (17.5, 185.5, 273.0), (30.0, 178.5, 271.5), (41.0, 177.0, 270.4), (54.0, 180.0, 269.8), (64.0, 182.5, 269.0))
 
 # --- Bricks that the CAD lacks, mm in the frame of the factory at pan 0 -------------------------------------------
 
@@ -136,9 +152,12 @@ SWITCH_LEAD = (
 BRIDGE_LEFT, BRIDGE_RIGHT, BRIDGE_Y, BRIDGE_Z = 16.8, 84.4, 241.0, (304.0, 319.0)
 BRIDGE_BRICKS = (("ft_black", 15.0), ("ft_red", 7.6), ("ft_black", 15.0))
 BRICK = 15.0
-# Plugs 2.5 mm on the side of the lamps away from the warehouse (photo 1): lamps at y 241.5, 219 and 196.5.
-LAMP_PLUGS_X, LAMP_PLUGS_Z = (-21.3, -6.0), (257.0, 262.5)
-LAMPS_Y = (196.5, 219.0, 241.5)
+# The two plugs of a lamp sit in the side of its holder away from the warehouse, the red one behind the green one
+# and 2 mm higher (triangulated in photos 1 and 3, +-2). (x of that side, y of the middle, underside of the holder) of
+# the four lamps; from there y and z of the middle of each plug.
+LAMPS = ((-21.3, 196.5, 255.4), (-21.3, 219.0, 255.4), (-21.3, 241.5, 255.4), (-13.8, 166.5, 217.9))
+LAMP_PLUG = (12.0, 4.2, 4.8)
+LAMP_PLUGS = ((5.0, 6.2, "ft_red"), (-3.8, 4.2, "plug_green"))
 
 # Fischertechnik single wires are about 1.3 mm thick (photo 4, against the 15 mm bricks).
 WIRE_RADIUS = 0.65
@@ -212,31 +231,58 @@ def usb_cable(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.
     _wire("usb_cable_down", group, Vector(), below, "wire_black", USB_RADIUS)
 
 
+def _box(station: bpy.types.Object, group: bpy.types.Object, origin: Vector, name: str, low: Point, high: Point, colour: str) -> None:
+    """A box between two corners in the frame of the factory at pan 0."""
+    # Half a turn about Z swaps low and high.
+    a, b = _factory_to_station(station, low) - origin, _factory_to_station(station, high) - origin
+    kit.box(name, group, (b.x, b.y, a.z), (a.x, a.y, b.z), colour, bevel=0.4)
+
+
 def leads(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Object) -> None:
     group, origin = _frame("m2_wiring", pan, SOURCE_PHOTOS)
     start, end = (_unturned(station, tilt, point, False) - origin for point in LEAD_FERRITE)
-    kit.cylinder("m2_grey_cylinder", group, start, end, LEAD_FERRITE_RADIUS, "steel", segments=20)
+    kit.cylinder("m2_grey_cylinder", group, start, end, LEAD_FERRITE_RADIUS, "ferrite", segments=20)
     middle, along = (start + end) / 2, (end - start).normalized()
     kit.cylinder("m2_cable_tie", group, middle - 0.9 * along, middle + 0.9 * along, LEAD_FERRITE_RADIUS + 0.5, "rubber", segments=20)
-    for colour, points in {**MOTOR_LEADS, "wire_red_switch": SWITCH_LEAD}.items():
-        path = [_unturned(station, tilt, point, False) for point in points]
-        _wire(f"m2_{colour}", group, origin, path, colour.removesuffix("_switch"))
+    switch = []
+    for (low, high, _), below in zip(SWITCH_PLUGS, (0.0, 1.4)):
+        end_of_plug = (low[0], (low[1] + high[1]) / 2, (low[2] + high[2]) / 2)
+        switch.append(("coded_red", (end_of_plug, *((x, y, z - below) for x, y, z in SWITCH_LEAD))))
+    for index, (colour, points) in enumerate((*MOTOR_LEADS, *switch)):
+        _wire(f"m2_lead_{index}", group, origin, [_factory_to_station(station, point) for point in points], colour)
+
+
+def plugs(station: bpy.types.Object, pan: bpy.types.Object) -> None:
+    group, origin = _frame("m2_plugs", pan, SOURCE_PHOTOS)
+    for index, (low, high) in enumerate(STRIP):
+        _box(station, group, origin, f"m2_strip_{index}", low, high, "ft_black")
+    for index, (z, colour) in enumerate(STRIP_PLUGS):
+        for side, (y_low, y_high) in (("front", STRIP_PLUG_FRONT_Y), ("back", STRIP_PLUG_BACK_Y)):
+            low, high = (STRIP_PLUG_X[0], y_low, z - PLUG_HEIGHT / 2), (STRIP_PLUG_X[1], y_high, z + PLUG_HEIGHT / 2)
+            _box(station, group, origin, f"m2_strip_plug_{side}_{index}", low, high, colour)
+    for index, (low, high, colour) in enumerate((*SWITCH_PLUGS, *MOTOR_PLUGS)):
+        _box(station, group, origin, f"m2_plug_{index}", low, high, colour)
+
+    group, origin = _frame("lamp_plugs", station, SOURCE_PHOTOS)
+    away = Vector(PAN_MOTOR_FROM_TILT_MOTOR)
+    for index, (low, high, colour) in enumerate(MOTOR_PLUGS):
+        _box(station, group, origin, f"m1_plug_{index}", Vector(low) + away, Vector(high) + away, colour)
+    _, width, height = LAMP_PLUG
+    for index, (x, y, z) in enumerate(LAMPS):
+        for shift, up, colour in LAMP_PLUGS:
+            low = Vector((x, y + shift - width / 2, z + up - height / 2))
+            high = low + Vector(LAMP_PLUG)
+            _box(station, group, origin, f"lamp_plug_{index}_{colour}", low, high, colour)
 
 
 def bricks(station: bpy.types.Object, pan: bpy.types.Object) -> None:
     group, origin = _frame("bridge", pan, SOURCE_PHOTOS)
-
-    def box(name: str, low: Point, high: Point, colour: str) -> None:
-        # Half a turn about Z swaps low and high.
-        a, b = _factory_to_station(station, low) - origin, _factory_to_station(station, high) - origin
-        kit.box(name, group, (b.x, b.y, a.z), (a.x, a.y, b.z), colour, bevel=0.4)
-
     low_z, high_z = BRIDGE_Z
     for name, x in (("left", BRIDGE_LEFT), ("right", BRIDGE_RIGHT - BRICK)):
-        box(f"bridge_post_{name}", (x, BRIDGE_Y - BRICK, low_z), (x + BRICK, BRIDGE_Y, high_z), "ft_black")
+        _box(station, group, origin, f"bridge_post_{name}", (x, BRIDGE_Y - BRICK, low_z), (x + BRICK, BRIDGE_Y, high_z), "ft_black")
     x = BRIDGE_LEFT + BRICK
     for index, (colour, length) in enumerate(BRIDGE_BRICKS):
-        box(f"bridge_{index}", (x, BRIDGE_Y, low_z), (x + length, BRIDGE_Y + BRICK, high_z), colour)
+        _box(station, group, origin, f"bridge_{index}", (x, BRIDGE_Y, low_z), (x + length, BRIDGE_Y + BRICK, high_z), colour)
         x += length
     for name, corner_x, side in (("left", BRIDGE_LEFT + BRICK, -1.0), ("right", BRIDGE_RIGHT - BRICK, 1.0)):
         arc = [
@@ -244,16 +290,6 @@ def bricks(station: bpy.types.Object, pan: bpy.types.Object) -> None:
         ]
         outline = [_factory_to_station(station, (px, py, low_z)) - origin for px, py in ((corner_x, BRIDGE_Y), *arc)]
         kit.prism(f"bridge_corner_{name}", group, [(point.x, point.y) for point in outline], outline[0].z, outline[0].z + high_z - low_z, "ft_red")
-
-    group, origin = _frame("lamp_plugs", station, SOURCE_PHOTOS)
-    for index, y in enumerate(LAMPS_Y):
-        for shift, colour in ((-3.8, "ft_red"), (3.8, "ft_green")):
-            box(
-                f"lamp_plug_{index}_{colour}",
-                (LAMP_PLUGS_X[0], y + shift - 2.6, LAMP_PLUGS_Z[0]),
-                (LAMP_PLUGS_X[1], y + shift + 2.6, LAMP_PLUGS_Z[1]),
-                colour,
-            )
 
 
 def dress(
@@ -263,6 +299,7 @@ def dress(
     lens(tilt, bpy.data.objects[TILT_PART], front, looks, tilt_axis)
     usb_cable(station, pan, tilt)
     leads(station, pan, tilt)
+    plugs(station, pan)
     bricks(station, pan)
 
 

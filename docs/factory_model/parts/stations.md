@@ -61,6 +61,7 @@ warehouse; ours stands in front of the conveyor (photo 01).
 | shelves | as in the CAD: containers at z 273.6, 220.1, 160.1 | P2: mean of each row within 0.6 |
 | head of the crane mast | 4 lower than in the CAD | P1 with P2: 3.2 to 4.6 |
 | limit switches of the fork | 3.5 and 2.5 lower | P2, +-1.5 |
+| back of the conveyor | red plate 30 x 45, x -208.8 to -178.8, z 160.6 to 205.6, in place of a black socket of the CAD | frames 37 and 38, +-2; the same plate on another unit (web, github-virtual-factory) |
 | belt of the conveyor | two rubber cords, `HBWConveyorCableLeft` and `...Right`, over red wheels and a black drum | P2, web stills |
 | environment sensor | x -238.8 to -193.8, front face y -261, top z 160.6 | P1, cut at the height of the CAD, +-1.2 |
 | front strut | y -126 to -111, 30 further to the front than in the CAD | P1 with P3, +-2.2 |
@@ -113,12 +114,17 @@ corners), not in its home pose:
 | ferrite | 12.4 mm across, 34 mm long, behind the holder on the tilt motor |
 | bridge | black and red bricks behind the two posts, z 304 .. 319; the round bricks that the CAD puts on top of the posts are its corners (web still austro-tec; height from photos 1 and 3) |
 | grey cylinder on the motor leads | 14 mm across, 24 mm long |
+| strip on the side of the tilt motor | two black blocks, z 262.5 .. 293.5; four plugs in front and four behind, green, red, green, red from the top, z 290, 280, 275, 265 |
+| plugs of the motors and the tilt switch | green, blue and red low on the front of both motors; red over green in the switch |
+| leads | eleven that turn with `pan`: from the grey cylinder to motor and strip (`m2_lead_*`) |
+| plugs of the lamps | red behind green, on the side away from the warehouse |
 | red loop under the lens | lead of the end switch of the tilt axis |
-| lamps | green lit, amber and red dark, red front lamp lit |
+| lamps | clear caps with a small bulb inside; green lit, amber and red dark, red front lamp lit |
 
 `pan`, `tilt` and `optical_centre` stand where the CAD puts them; the frames of the real camera confirm them.
 
-Not drawn: the terminal strip with plugs on the side of the tilt motor (photo 3).
+The CAD has a bearing, a pin and a brick where our strip of plugs is; they are left out. Where the leads to the back plugs of the
+strip end is an estimate (press picture of 2020). The leads of the lamps do not turn; they belong to the cables.
 
 ## Gripper robot, sorting line and delivery station
 
@@ -134,6 +140,8 @@ model, except for:
 | VGR: red plate on the front end of the arm | not there | photos 1 to 3 |
 | VGR: terminal strips, plugs, wiring, a block at the front of the arm | drawn by `detail_vgr.py` (`vgr_detail.md`) | camera frames, photos |
 | SLD: light barriers across the belt | lamp on the +X side, sensor on the -X side: both turned by 180 degrees about the middle of the belt | photos 1 and 3 |
+| SLD: lamps of these barriers | light 4 across in a mirror 7 across, on the side of the housing that faces the belt | photos 1 and 3 |
+| SLD: elbows of the two T-pieces | point to each other, front and back; in the CAD both point up | photo 3: the hose between them runs straight at z 105 |
 | SLD: front left foot of the belt | half a black block on top (x 315 .. 330, y -321 .. -314, z 116 .. 131), no red plate behind it | photo 3, +-1 |
 | SLD: guide axle of an ejector | moves with the rod, its end cap too; the cap stops after 28, which is the range of `sld_eject_*` | CAD |
 | DPS: row of blocks below the output bay | ends at x 226 with a red plate; the red foot stands 15 further to -X | photo 3, +-1 |
