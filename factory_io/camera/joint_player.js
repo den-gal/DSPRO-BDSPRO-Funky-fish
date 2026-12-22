@@ -129,11 +129,11 @@ export class Player {
     this.duration = timeline.duration;
     /** @type {string[]} */
     this.problems = [];
-    this.tracks = Object.entries(timeline.tracks).filter(([name]) => {
-      if (joints.has(name)) return true;
-      this.problems.push('no joint ' + name);
-      return false;
-    });
+    for (const name of Object.keys(timeline.tracks)) if (!joints.has(name)) this.problems.push('no joint ' + name);
+    /** One for every joint, so that no joint stays where something else left it. A joint that the timeline does not
+     * name rests; one that follows another has no track. @type {[string, Key[]][]} */
+    this.tracks = [...joints.byName.values()].filter(({ follows }) => !follows)
+      .map(({ name, rest }) => [name, timeline.tracks[name] ?? [[0, rest]]]);
     this.carrier = carrier;
     /** @type {Event[]} */
     this.events = [];
@@ -170,10 +170,8 @@ export class Player {
 
   // Each hand-over keeps the piece where it is at that moment (or puts it at
   // atMm) and remembers it relative to its new holder. Done once, in time
-  // order, so that the state at a time depends on that time only. A joint
-  // without a track rests, wherever it was before.
+  // order, so that the state at a time depends on that time only.
   prepare() {
-    for (const [name, { rest }] of this.joints.byName) this.joints.setJoint(name, rest);
     for (const [node, piece] of this.pieces) this.place(node, piece.parent, piece.matrix);
     const world = new THREE.Matrix4();
     for (const event of this.events) {

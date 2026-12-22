@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { applyPose, findJoints, followFrames, followPose, showPoseNumbers, showState } from '../station_pose.js';
 import { Hoses, Joints, Player } from '../joint_player.js';
-import { element } from './dom.js';
+import { element, numberIn } from './dom.js';
 import { Motion } from './motion.js';
 import { OrderStatus } from './order_status.js';
-import { joinOrders, rackAt, waitingTimeline } from './orders.js';
+import { OrderQueue } from './order_queue.js';
+import { rackAt } from './orders.js';
 import { Parts } from './parts.js';
 import { Rack } from './rack.js';
 import { Stage } from './stage.js';
@@ -16,7 +17,6 @@ import { Widgets } from './widgets.js';
 
 /** @import { JointsFile, OrderBook, Part, Timeline } from './formats.js' */
 /** @import { Homes } from '../joint_player.js' */
-/** @import { Order } from './orders.js' */
 
 // The buttons of "Try a move": the label and the name of a move (moves.js).
 const TRY_MOVES = [
@@ -47,6 +47,8 @@ let motion = null;
 /** @type {Hoses | null} */
 let hoses = null;
 const order = new OrderStatus();
+/** @type {OrderQueue | null} */
+let queue = null;
 /** @type {Rack | null} */
 let rack = null;
 /** @type {Widgets | null} */
@@ -141,7 +143,7 @@ function showTransport() {
   scrub.value = String(motion.time);
   element('clock', HTMLElement).textContent = motion.time.toFixed(1) + ' / ' + motion.duration.toFixed(1) + ' s';
   order.show(motion.time, motion.mode !== 'timeline');
-  rack?.show(rackAt(queue, motion.time));
+  rack?.show(rackAt(queue?.orders ?? [], motion.time));
 }
 
 /** @param {Motion} started */
@@ -203,84 +205,77 @@ async function startMotion() {
   return problems;
 }
 
-/** The orders in the order of the clicks; empty while no order or another timeline is shown. @type {Order[]} */
-let queue = [];
-
 /** The timeline or the orders of the address, and the panel that makes orders; what is missing.
  * @param {JointsFile} file @param {Joints} joints @param {Motion} started @returns {Promise<string[]>} */
 async function startOrders(file, joints, started) {
   /** @type {string[]} */
   const problems = [];
-  /** @type {Homes} */
-  const homes = new Map();
   /** @param {string} name */
   const read = async (name) => {
     const answer = await fetch('/timelines/' + encodeURIComponent(name) + '.json');
     return answer.ok ? answer.json() : null;
   };
-
-  /** @param {Timeline} timeline @param {Order[]} orders */
-  const show = (timeline, orders) => {
-    const player = new Player(timeline, joints, stage.loaded, stage.loaded, homes);
+  /** @type {OrderBook | null} */
+  const book = await read('orders');
+  if (!book) problems.push('timelines/orders.json is missing, so nothing can be ordered');
+  /** @type {Homes} */
+  const homes = new Map();
+  const orders = new OrderQueue(file, book, started, (timeline) => new Player(timeline, joints, stage.loaded, stage.loaded, homes), (timeline, player) => {
     problems.push(...player.problems);
-    queue = orders;
-    started.setPlayer(player);
     order.follow(timeline.recorded?.states ?? []);
     rack?.follow(timeline);
     scrub.max = String(player.duration);
     element('transport', HTMLElement).hidden = player.duration === 0;
     // Starting again would fill the rack.
-    element('loop-toggle', HTMLElement).hidden = orders.length > 0;
+    element('loop-toggle', HTMLElement).hidden = orders.orders.length > 0;
     hoses?.update();
     widgets?.update();
     stage.shadowsChanged();
-  };
-
-  /** @type {OrderBook | null} */
-  const book = await read('orders');
-  /** @param {string} slot */
-  const addOrder = (slot) => {
-    if (!book || !rack || queue.some((other) => other.slot === slot)) return;
-    const { timeline, orders } = joinOrders([...queue, { slot, colour: rack.colourOf(slot) }], file.joints, book);
-    const first = queue.length === 0;
-    // Somebody who paused the queue, or went back in it, goes on from there.
-    const waiting = started.mode !== 'timeline' || started.time >= started.duration;
-    show(timeline, orders);
-    if (first) started.seek(0);
-    if (first || waiting) started.play();
-  };
-  rack = new Rack(stage.loaded, {
-    onOrder: addOrder,
-    onReset: () => { show(waitingTimeline(file), []); started.pause(); started.seek(0); },
+  });
+  queue = orders;
+  rack = book && new Rack(stage.loaded, book, {
+    onOrder: (slot, colour) => {
+      try {
+        orders.add(slot, colour);
+        showNotice('');
+      } catch (error) {
+        showNotice(`${slot} cannot be ordered: ${error instanceof Error ? error.message : error}`);
+      }
+    },
+    onReset: () => { orders.reset(); showNotice(''); },
     onPaint: () => widgets?.redraw(),
   });
-  rack.canOrder = book !== null;
 
+  orders.reset();
   const name = query.get('timeline');
   const wishes = (query.get('orders') ?? '').toUpperCase().split(',').map((slot) => slot.trim()).filter(Boolean);
-  /** @type {Timeline | null} */
-  const timeline = name && !wishes.length ? await read(name) : null;
-  if (name && !wishes.length && !timeline) problems.push('no timeline ' + name);
-  show(timeline ?? waitingTimeline(file), []);
-  for (const slot of wishes) {
-    if (book?.orders[slot] && !queue.some((other) => other.slot === slot)) addOrder(slot);
-    else problems.push('no order ' + slot);
+  if (wishes.length) {
+    for (const slot of wishes) {
+      try { orders.add(slot, rack?.colourOf(slot) ?? ''); } catch (error) { problems.push(String(error)); }
+    }
+  } else if (name) {
+    /** @type {Timeline | null} */
+    const timeline = await read(name);
+    if (timeline) orders.play(timeline); else problems.push('no timeline ' + name);
   }
-  started.seek(Number(query.get('t') ?? 0));
-  started.playing = query.get('play') !== '0' && started.duration > 0;
+  started.seek(numberIn(query, 't') ?? 0);
+  if (query.get('play') === '0') started.pause();
   return problems;
 }
+
+/** @param {string} text what the page could not do; '' if there is nothing to say */
+function showNotice(text) { element('notice', HTMLElement).textContent = text; }
 
 async function start() {
   const absent = await parts.load(onPart);
   if (absent === null) return;
-  const notice = element('notice', HTMLElement);
-  notice.textContent = absent.length ? 'Not shown: ' + absent.join(', ') : '';
+  const missing = absent.length ? ['Not shown: ' + absent.join(', ')] : [];
+  showNotice(missing.join());
   if (!stage.userMoved) stage.lookAtWhole(parts.boxOf([TRAY_PART]), false);
   const station = query.get('station');
   if (station && !parts.boxOf([station]).isEmpty()) stage.lookAtStation(parts.boxOf([station]), false);
   const problems = await startMotion();
-  if (problems.length) notice.textContent = (notice.textContent ? notice.textContent + '. ' : '') + problems.join(', ');
+  showNotice([...missing, ...problems].join('. '));
   if (!absent.length || motion?.player) setTimeout(() => element('loading', HTMLElement).classList.add('done'), 1500);
   // For a headless browser that takes a screenshot: everything that will be drawn is there.
   document.body.dataset.loaded = 'true';
@@ -304,7 +299,7 @@ stage.renderer.setAnimationLoop(() => {
   const seconds = Math.min(clock.getDelta(), 0.1);
   let modelMoved = followCamera(seconds);
   if (motion) {
-    motion.loop = loop.checked && queue.length === 0;
+    motion.loop = loop.checked && !queue?.orders.length;
     modelMoved = motion.step(seconds, Number(speed.value)) || modelMoved;
     if (modelMoved) {
       hoses?.update();

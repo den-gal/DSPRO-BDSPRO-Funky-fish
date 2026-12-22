@@ -283,12 +283,15 @@ def colour_ordered(events: list[Event]) -> str:
     return next(payload["type"].lower() for _, topic, payload in events if topic == "f/o/order")
 
 
-def from_recording(model: Model, joints: dict, dataset: Path, observed_file: Path | None, slot: str = "A1") -> dict:
-    """The timeline of a recorded set. Prints how long each move takes in order() and in the recording."""
+def from_recording(model: Model, joints: dict, dataset: Path, observed_file: Path | None, slot: str | None = None) -> dict:
+    """The timeline of a recorded set. slot: where the container came from, if observed_file does not say it. Prints how long each move takes in order() and in the recording."""
     events = read_events(dataset)
     colour = colour_ordered(events)
-    recorded = recorded_moments(events, slot)
     observed = read_observed(observed_file) if observed_file else {}
+    slot = slot or (json.loads(observed_file.read_text())["slot"] if observed_file else None)
+    if slot is None:
+        raise ValueError(f"{dataset.name}: no file in observed/ names the slot; give it with --slot")
+    recorded = recorded_moments(events, slot)
     known = recorded | {name: seen["t"] for name, seen in observed.items()}
 
     # First the order as it is, to see how long the multi-processing station needs without waiting.
@@ -345,7 +348,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("dataset", type=Path, help="a recorded set with all_topics.jsonl")
     parser.add_argument(
-        "--slot", default="A1", help="the slot the order took its workpiece from (default: %(default)s)"
+        "--slot", help="the slot the order took its workpiece from (default: slot in the file of --observed)"
     )
     parser.add_argument(
         "--observed", type=Path, help="moments read from the frames; default: observed/NAME.json, if there is one"

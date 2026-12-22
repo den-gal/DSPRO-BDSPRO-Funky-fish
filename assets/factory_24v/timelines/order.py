@@ -33,9 +33,6 @@ FORK_LIFT_MM = 6.0
 # Middle of the container at the end of the belt, x in mm: there it touches the stop
 # (HBWConveyorStructure, x -125.8).
 BELT_END_X_MM = -141.0
-# Lift of the gripper while it turns and extends. The puck must clear the rim of the container on
-# the belt (lift 8.7); above lift 3 the arm cuts into the head of the tower (animation.md, known limits).
-VGR_TRAVEL_MM = 5.0
 # Middle of the well of the oven tray, x and z in mm with the feeder in the oven. Measured on
 # MPOOvenTray: the floor is free for x 32.5 .. 61 and z -202 .. -173, the puck needs 26.
 TRAY_WELL_MM = (46.9, -187.7)
@@ -60,8 +57,9 @@ START_S = 0.5
 ON_BELT_S, CHUTE_S = 0.15, 0.9
 # How long the gripper holds the puck over the NFC reader.
 NFC_S = 1.5
-# How long the oven bakes and the saw works. Plausible, not measured.
-BAKE_S, SAW_S = 4.0, 2.0
+# How long the oven bakes and the saw works at full speed. The baking time is plausible, not measured; the turntable
+# stands 4 s at the saw in frames 202 to 209 of datasets/recorded/errors/color_recognition_failure.
+BAKE_S, SAW_S = 4.0, 3.0
 SAW_TURNS_PER_S, SAW_RUN_UP_S = 2.5, 0.5
 
 
@@ -110,7 +108,9 @@ class Run:
         return self.cup_lift("VGRVaccum", "vgr_lift", height, what)
 
     def vgr_up(self, start: float) -> float:
-        return self.timeline.move(start, {"vgr_lift": VGR_TRAVEL_MM})
+        """To the lift at which the arm may turn and extend: the puck clears the rim of a container on the belt."""
+        up = self.timeline.joints["vgr_lift"]["travel"]
+        return self.timeline.move(start, {"vgr_lift": up})
 
     def vgr_turn(self, start: float, goal: dict[str, float]) -> float:
         """Only with the gripper up: turn and extend to goal."""
@@ -279,6 +279,8 @@ def fetch_container(run: Run, rack: Warehouse, start: float) -> tuple[float, flo
     fork_back = {"hbw_fork": 0.0}
     run.look(start, rack.slot_centre)
     timeline.mark("hbw_start", start)
+    # From the first moment: the crane is on its way, and nobody else can have this container.
+    timeline.slot_changes.append([0.0, run.slot, "out"])
     t = move(
         start,
         {"hbw_travel": rack.slot_travel, "hbw_lift": rack.lift_touch + FORK_AIR_MM},
@@ -344,6 +346,7 @@ def return_container(run: Run, rack: Warehouse, puck_up: float, fork_in: float) 
     t = move(t, {"hbw_lift": rack.lift_touch})
     timeline.hand_over(t, run.container, "WORKPIECES", station="HBW")
     timeline.mark("container_back", t)
+    timeline.slot_changes.append([t, run.slot, "empty"])
     t = move(t, {"hbw_lift": rack.lift_touch + FORK_AIR_MM})
     t = move(t, fork_back)
     timeline.mark("hbw_parked", move(t, run.poses["HBW"]["idle"]))
@@ -583,6 +586,7 @@ def deliver(run: Run, start: float, in_bin: Vector) -> None:
     t = move(t, {"vgr_lift": lift})
     timeline.hand_over(t, run.puck, "DPS", station="VGR")
     timeline.mark("puck_delivered", t)
+    timeline.output = [t, run.puck]
     t = run.vgr_up(t)
     timeline.mark("vgr_parked_2", run.vgr_home(t))
     timeline.move_slowly(t, 2.0, run.poses["SSC"]["default"])

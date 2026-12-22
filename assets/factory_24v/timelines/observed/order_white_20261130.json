@@ -1,5 +1,6 @@
 {
  "dataset": "order_white_20261130",
+ "slot": "A1",
  "about": "Moments read from the camera frames (factory_cam.jsonl). t: seconds after the order command (recv_ts of f/o/order), on the ts of the frames. frames: the last frame before the moment and the first one after it, numbered from 1 as factory_io.camera.cam_frame exports them; between: their times.",
  "clock": "recv_ts minus ts of the frames in all_topics.jsonl: 0.04 s in the middle, 0.30 s at most. No correction is made.",
  "moments": {

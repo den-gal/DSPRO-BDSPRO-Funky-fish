@@ -23,6 +23,10 @@ class Timeline:
         self.attach: list[list] = []
         # The station that does each hand-over; retime() moves the event with the clock of that station.
         self.attach_station: list[str] = []
+        # What happens to the slots of the warehouse: [time, slot, state].
+        self.slot_changes: list[list] = []
+        # When a piece stands at the output, and which one: whoever joins orders has to take it away.
+        self.output: list | None = None
         # Named moments of the cycle, for a script that fits the timeline to a recording.
         self.marks: dict[str, float] = {}
         self.end = 0.0
@@ -139,6 +143,10 @@ class Timeline:
         for event, station in zip(self.attach, self.attach_station):
             if station in clocks:
                 event[0] = round(max(clocks[station](event[0]), 0.0), 3)
+        for change in self.slot_changes:
+            change[0] = round(max(clocks["HBW"](change[0]), 0.0), 3)
+        if self.output:
+            self.output[0] = round(max(clocks["VGR"](self.output[0]), 0.0), 3)
         self.end = max(key[0] for track in self.tracks.values() for key in track)
 
     def scene(self) -> dict:
@@ -147,4 +155,6 @@ class Timeline:
             "duration": round(self.end + 2.0, 3),
             "tracks": self.tracks,
             "attach": sorted(self.attach, key=lambda event: event[0]),
+            "slot_changes": self.slot_changes,
+            "output": self.output,
         }

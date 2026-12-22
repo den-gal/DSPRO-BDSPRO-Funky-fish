@@ -6,7 +6,6 @@ import itertools
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 from functools import cache
@@ -71,6 +70,18 @@ def scene_nodes() -> set[str]:
     return names
 
 
+@needs_parts
+def test_the_scripts_still_make_the_generated_files(tmp_path: Path) -> None:
+    """The digest below knows the parts and the joints, but not the scripts."""
+    script = FACTORY / "timelines" / "make_orders.py"
+    subprocess.run([sys.executable, script, "--out", tmp_path], check=True, timeout=120)
+    assert {file.name for file in tmp_path.iterdir()} == {file.name for file in FILES}
+    for file in FILES:
+        # Not one comparison of the texts: pytest would work long on the difference.
+        same = file.read_text() == (tmp_path / file.name).read_text()
+        assert same, f"{file.name} is old; {REGENERATE}"
+
+
 @pytest.mark.parametrize("file", FILES, ids=lambda file: file.stem)
 def test_a_generated_file_is_of_this_build(file: Path) -> None:
     assert json.loads(file.read_text())["made_from"] == glb.digest(), REGENERATE
@@ -133,7 +144,7 @@ def test_a_near_slot_is_faster_than_a_far_one() -> None:
     near, middle, far = (
         ORDERS[slot, "white"]["duration"] for slot in ("A1", "A2", "A3")
     )
-    # The recorded runs: 26 s to the gripper for A1, 46 s for B3 (joints.py, LIMITS).
+    # The recorded runs: 26 s to the gripper for A1, 46 s for B3 (the speeds in joints.json say where they come from).
     assert near + 8 < middle < far - 8
 
 
@@ -171,6 +182,10 @@ def test_an_order_takes_its_container_and_delivers_its_puck(
     low, high = model().box(f"sld_eject_{colour}", {})
     assert low[2] < place_of(playback.world(puck))[2] < high[2]
 
+    back = next(event[0] for event in events if event[2] == "WORKPIECES")
+    assert ORDERS[order]["slot_changes"] == [[0.0, slot, "out"], [back, slot, "empty"]]
+    assert ORDERS[order]["output"] == [events[-1][0], puck]
+
     playback.at(ORDERS[order]["duration"])
     assert playback.held[container][0] == "WORKPIECES"
     assert playback.held[puck][0] == "DPS"
@@ -183,8 +198,9 @@ def test_an_order_takes_its_container_and_delivers_its_puck(
 
 @needs_parts
 @pytest.mark.skipif(
-    shutil.which("node") is None or "THREE_JS_DIR" not in os.environ,
-    reason="needs node and THREE_JS_DIR (dev shell)",
+    # Without node, but with THREE_JS_DIR, it is the dev shell and a mistake.
+    "THREE_JS_DIR" not in os.environ,
+    reason="needs THREE_JS_DIR (dev shell)",
 )
 def test_the_page_plays_a_queue_as_python_does() -> None:
     m = model()
@@ -231,11 +247,12 @@ def test_the_page_plays_a_queue_as_python_does() -> None:
     page = json.loads(result.stdout)
     assert page["problems"] == []
     playback = Playback(m, page["timeline"])
-    # The puck of the first order was taken away when the second one began.
-    assert playback.held["workpiece_B2_red"][0] is not None
     for t, places in zip(times, page["found"]):
         playback.at(t)
         for name, place in places.items():
             here = glb.transform(playback.world(name), (0.1, 0.1, 0.1))
             off = math.dist(place, here) * 1000
             assert off < 0.01, f"{name} at {t:.3f} s is {off:.3f} mm off"
+    # At the end: the puck of the first order was taken away when the second one began.
+    assert playback.held["workpiece_B2_red"][0] == BOOK["shelf"]["holder"]
+    assert playback.held["workpiece_C3_blue"][0] == "DPS"

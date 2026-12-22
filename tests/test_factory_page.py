@@ -15,7 +15,7 @@ IN_DEV_SHELL = "THREE_JS_DIR" in os.environ
 @pytest.mark.skipif(
     shutil.which("node") is None and not IN_DEV_SHELL, reason="needs node (dev shell)"
 )
-@pytest.mark.parametrize("name", ["camera_lens", "motion", "orders", "stations"])
+@pytest.mark.parametrize("name", ["camera_lens", "motion", "order_queue", "orders", "stations"])
 def test_the_scripts_of_the_page(name: str) -> None:
     result = subprocess.run(
         ["node", "--test", f"tests/js/{name}.test.mjs"],

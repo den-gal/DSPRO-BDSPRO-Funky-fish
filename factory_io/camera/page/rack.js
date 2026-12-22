@@ -6,11 +6,11 @@ import * as THREE from 'three';
 import { element } from './dom.js';
 
 /** @import { Slot } from './orders.js' */
-/** @import { Timeline } from './formats.js' */
+/** @import { OrderBook, Timeline } from './formats.js' */
 /** @typedef {{ meshes: THREE.Mesh[], colour: string, first: string, locked: boolean, button: HTMLButtonElement }} Place */
 
-const PUCK_NAME = /^workpiece_([A-C][1-3])_(white|red|blue)$/;
-const SLOT_OF_PIECE = /^(?:container|workpiece)_([A-C][1-3])/;
+/** The slot and the colour in the name of a puck. */
+const PUCK_NAME = /^workpiece_([^_]+)_([^_]+)$/;
 /** @type {Record<string, string>} */
 const PUCK_COLOURS = { white: '#f4f4f1', red: '#c4231f', blue: '#1f57b5' };
 // The rack as somebody sees it who stands at the crane, looking at the open side of the rack.
@@ -21,9 +21,10 @@ const UNTOUCHED = { state: 'full', place: 0, delivered: false };
 export class Rack {
   /**
    * @param {THREE.Object3D} root
-   * @param {{ onOrder: (slot: string) => void, onReset: () => void, onPaint: () => void }} listeners
+   * @param {OrderBook} book says which slots and colours there are
+   * @param {{ onOrder: (slot: string, colour: string) => void, onReset: () => void, onPaint: () => void }} listeners
    */
-  constructor(root, { onOrder, onReset, onPaint }) {
+  constructor(root, book, { onOrder, onReset, onPaint }) {
     this.onPaint = onPaint;
     /** @type {Record<string, THREE.Material | THREE.Material[]>} */
     this.materials = {};
@@ -33,12 +34,12 @@ export class Rack {
     this.picked = null;
     /** @type {Map<string, Slot>} */
     this.slots = new Map();
-    this.canOrder = false;
     this.swap = element('rack-swap', HTMLInputElement);
+    this.original = element('rack-original', HTMLButtonElement);
 
     root.traverse((node) => {
       const [, slot, colour] = PUCK_NAME.exec(node.name) ?? [];
-      if (!slot) return;
+      if (!book.orders[slot]?.[colour]) return;
       /** @type {THREE.Mesh[]} */
       const meshes = [];
       node.traverse((child) => { if (child instanceof THREE.Mesh) meshes.push(child); });
@@ -56,13 +57,13 @@ export class Rack {
       button.addEventListener('click', () => {
         // Without focus, so that the space bar goes on to play and pause.
         button.blur();
-        if (this.swap.checked) this.pick(slot, place); else onOrder(slot);
+        if (this.swap.checked) this.pick(slot, place); else onOrder(slot, place.colour);
       });
       element('rack', HTMLElement).appendChild(button);
     }
     this.swap.addEventListener('change', () => { this.picked = null; this.draw(); });
     element('rack-shuffle', HTMLElement).addEventListener('click', () => this.shuffle());
-    element('rack-original', HTMLElement).addEventListener('click', () => this.paint(([, place]) => place.first));
+    this.original.addEventListener('click', () => this.paintAsItWas());
     element('rack-reset', HTMLElement).addEventListener('click', onReset);
     this.draw();
   }
@@ -72,7 +73,7 @@ export class Rack {
 
   /** Another timeline: the pucks that it moves keep their colour, which decides their bin. @param {Timeline} timeline */
   follow(timeline) {
-    const moved = new Set((timeline.attach ?? []).map(([, node]) => SLOT_OF_PIECE.exec(node)?.[1]));
+    const moved = new Set((timeline.slot_changes ?? []).map(([, slot]) => slot));
     for (const [slot, place] of this.places) place.locked = moved.has(slot);
     this.picked = null;
     this.draw();
@@ -108,12 +109,15 @@ export class Rack {
     this.repaint();
   }
 
-  /** @param {(entry: [string, Place]) => string} colour */
-  paint(colour) {
-    for (const entry of this.places) if (!entry[1].locked) entry[1].colour = colour(entry);
+  /** Only for all of them together: with one puck left out, there would be more of one colour and less of another. */
+  paintAsItWas() {
+    if (this.someLocked) return;
+    for (const place of this.places.values()) place.colour = place.first;
     this.picked = null;
     this.repaint();
   }
+
+  get someLocked() { return [...this.places.values()].some((place) => place.locked); }
 
   repaint() {
     for (const place of this.places.values()) for (const mesh of place.meshes) mesh.material = this.materials[place.colour];
@@ -124,6 +128,8 @@ export class Rack {
   draw() {
     const swapping = this.swap.checked;
     element('rack-actions', HTMLElement).hidden = !swapping;
+    this.original.disabled = this.someLocked;
+    this.original.title = this.someLocked ? 'Not while an order has a puck; Reset ends the orders' : '';
     let delivered = 0;
     let waiting = 0;
     for (const [slot, { button, colour, locked }] of this.places) {
@@ -133,7 +139,7 @@ export class Rack {
       const word = now.state === 'queued' ? 'No. ' + now.place : now.delivered ? 'delivered' : now.state === 'full' ? colour : now.state;
       button.dataset.state = now.state;
       button.classList.toggle('picked', slot === this.picked);
-      button.disabled = swapping ? locked : !this.canOrder || now.state !== 'full';
+      button.disabled = swapping ? locked : now.state !== 'full';
       button.title = swapping
         ? (locked ? 'An order takes this one, so it stays' : 'Swap with another place')
         : now.state === 'full' ? `Order the ${colour} workpiece of ${slot}` : '';
@@ -146,6 +152,6 @@ export class Rack {
     }
     element('rack-count', HTMLElement).textContent = this.slots.size ? `${waiting} waiting, ${delivered} done` : '';
     element('rack-note', HTMLElement).textContent = swapping ? 'Click two places to swap them.'
-      : this.canOrder ? 'Click a slot to order its workpiece. More clicks make a queue. The rack is seen from the crane.' : 'No orders: timelines/orders.json is missing.';
+      : 'Click a slot to order its workpiece. More clicks make a queue. The rack is seen from the crane.';
   }
 }

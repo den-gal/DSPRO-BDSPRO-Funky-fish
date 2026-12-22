@@ -1,5 +1,5 @@
 // Plays a queue of orders with the player of the page, for tests/test_timelines.py to compare with playback.py.
-// Reads {nodes: [{name, parent, matrix, rest, links}], wishes, specs, book, times} from stdin and writes the joined timeline and
+// Reads {nodes: [{name, parent, matrix, rest}], wishes, specs, book, times} from stdin and writes the joined timeline and
 // the world position of a point of every piece and joint (metres) at each time. Needs THREE_JS_DIR.
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';

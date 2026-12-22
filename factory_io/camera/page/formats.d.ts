@@ -14,6 +14,8 @@ export interface JointSpec {
   /** In units per second, and per second squared. */
   speed: number;
   acceleration: number;
+  /** Of vgr_lift: the lift at which the arm may turn and extend. */
+  travel?: number;
   belt_mm_per_deg?: number;
   links?: string;
   /** Turned by another joint, ratio times as far; nobody sets it. */
@@ -33,6 +35,8 @@ export interface JointsFile {
 export type Key = [number, number, number?];
 /** [seconds, node, new holder, the place it goes to in mm, seconds it slides there]. */
 export type HandOver = [number, string, string, [number, number, number]?, number?];
+/** [seconds, slot of the warehouse, what it is from then on: out, empty]. */
+export type SlotChange = [number, string, string];
 /** [seconds, station, code, active, target] or [seconds, "order", state, type]. */
 export type StateChange = [number, string, ...unknown[]];
 
@@ -42,6 +46,9 @@ export interface Timeline {
   duration: number;
   tracks: Record<string, Key[]>;
   attach?: HandOver[];
+  slot_changes?: SlotChange[];
+  /** [seconds, node]: from then on this piece stands at the output, until the next order begins. */
+  output?: [number, string] | null;
   recorded?: { dataset: string; states?: StateChange[] };
 }
 

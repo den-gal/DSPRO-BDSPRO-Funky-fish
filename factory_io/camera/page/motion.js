@@ -43,10 +43,10 @@ export class Motion {
   // --- The timeline ---
 
   /** Another timeline on the same scene, at the time and in the mode the page is in. Making a player moves the
-   * whole scene, so everything is put back. @param {Player} player */
-  setPlayer(player) {
+   * whole scene, so everything is put back. @param {Player} player @param {number} time */
+  setPlayer(player, time = this.time) {
     this.player = player;
-    this.time = Math.min(this.time, this.duration);
+    this.time = Math.min(time, this.duration);
     player.setState(this.time);
     for (const { name } of this.specs) {
       const byTimeline = this.mode === 'timeline' && !(this.cameraIsLive && CAMERA_JOINTS.has(name));
@@ -66,7 +66,7 @@ export class Motion {
 
   /** The timeline at this time, at once, from any mode. @param {number} time */
   seek(time) {
-    if (!this.player) return;
+    if (!this.player || !Number.isFinite(time)) return;
     this.time = Math.min(Math.max(time, 0), this.duration);
     this.mode = 'timeline';
     this.movers.stopAll();
@@ -85,7 +85,7 @@ export class Motion {
     for (const station of this.movers.jointsOf.keys()) {
       const to = this.stationValues(station, values);
       if (Object.entries(to).some(([name, value]) => Math.abs(value - this.drive.value(name)) > SAME)) {
-        this.movers.run({ station, steps: wayTo(station, to) });
+        this.movers.run({ station, steps: wayTo(this.file, station, to) });
       }
     }
   }
@@ -125,6 +125,7 @@ export class Motion {
   run(move, { wait = false, speed = 1 } = {}) {
     const found = typeof move === 'string' ? this.moves[move] : move;
     if (!found) throw new Error('no move ' + move);
+    this.movers.check(found);
     this.takeOver(speed);
     this.movers.run(found, { wait });
   }

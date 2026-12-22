@@ -3,10 +3,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { numberIn } from '../../factory_io/camera/page/dom.js';
 import { Drive } from '../../factory_io/camera/page/drive.js';
 import { Movers, idleMoves, idlePose, movesOf } from '../../factory_io/camera/page/moves.js';
 import { Motion } from '../../factory_io/camera/page/motion.js';
 import { valueAt } from '../../factory_io/camera/page/track.js';
+import { FakeJoints, fakePlayer } from './fakes.mjs';
 
 const FILE = JSON.parse(readFileSync(new URL('../../assets/factory_24v/joints.json', import.meta.url)));
 // What Motion makes of the file: a joint that follows another one is no axis.
@@ -14,23 +16,6 @@ const AXES = { ...FILE, joints: FILE.joints.filter((joint) => !joint.follows) };
 const LIMITS = Object.fromEntries(FILE.joints.map((joint) => [joint.name, joint]));
 const FRAME = 1 / 60;
 
-/** Joints and a timeline without a scene. */
-class FakeJoints {
-  constructor(file) { this.values = new Map(file.joints.map((joint) => [joint.name, joint.rest])); }
-  has(name) { return this.values.has(name); }
-  value(name) { return this.values.get(name); }
-  setJoint(name, value) {
-    if (this.values.get(name) === value) return false;
-    this.values.set(name, value);
-    return true;
-  }
-}
-function fakePlayer(joints, tracks, duration) {
-  return {
-    duration, tracks: Object.entries(tracks), timeline: { tracks, duration },
-    setState(t, skip) { for (const [name, track] of Object.entries(tracks)) if (!skip?.has(name)) joints.setJoint(name, valueAt(track, t)); },
-  };
-}
 /** Steps until done() and checks that no joint ever jumps; returns the seconds. */
 function runUntil(motion, done, limit = 60, look = () => {}) {
   const before = new Map(motion.joints.values);
@@ -201,6 +186,37 @@ test('the real camera keeps pan and tilt in every mode', () => {
   motion.idle();
   motion.followCamera({ pan: -30, tilt: -20 });
   runUntil(motion, () => joints.value('pan') === -30 && !motion.movers.busy);
+});
+
+test('a move with a mistake in any step is refused before anything moves', () => {
+  const joints = new FakeJoints(FILE);
+  const motion = new Motion(FILE, joints, fakePlayer(joints, {}, 10));
+  motion.playing = true;
+  const good = { aim: { vgr_lift: 20 } };
+  for (const [move, message] of [
+    [{ station: 'VGR', steps: [good, { aim: { vgr_lfit: 1 } }] }, /no joint vgr_lfit/],
+    [{ station: 'VGR', steps: [good, { aim: { hbw_lift: 1 } }] }, /VGR has no joint hbw_lift/],
+    [{ station: 'VGR', steps: [good, { aim: { vgr_lift: NaN } }] }, /no number/],
+    [{ station: 'SLD', steps: [{ aim: { sld_belt: 5 } }] }, /turns without end/],
+    [{ station: 'VGR', steps: [good, { spin: { vgr_lift: 5 } }] }, /goes to a value/],
+    [{ station: 'XYZ', steps: [good] }, /no station XYZ/],
+    [{ station: 'VGR', steps: [] }, /without steps/],
+    ['gripper moon', /no move/],
+  ]) assert.throws(() => motion.run(move), message);
+  assert.equal(motion.mode, 'timeline');
+  assert.ok(motion.playing && !motion.movers.busy);
+  for (const move of Object.values(motion.moves)) motion.movers.check(move);
+});
+
+test('a time that is no number is ignored', () => {
+  const joints = new FakeJoints(FILE);
+  const motion = new Motion(FILE, joints, fakePlayer(joints, { vgr_rotate: [[0, 0], [10, 150]] }, 10));
+  motion.seek(5);
+  motion.seek(Number('abc'));
+  motion.step(FRAME);
+  assert.equal(joints.value('vgr_rotate'), 75);
+  const query = new URLSearchParams('t=abc&pan=&tilt=-20&a=Infinity');
+  assert.deepEqual(['t', 'pan', 'tilt', 'a', 'b'].map((name) => numberIn(query, name)), [null, null, -20, null, null]);
 });
 
 test('another timeline takes over at the same time, and by hand nothing moves', () => {

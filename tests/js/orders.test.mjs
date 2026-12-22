@@ -61,7 +61,7 @@ test('the rack at a time, forwards and backwards', () => {
   const at = (time) => ['B2', 'A1', 'C3'].map((slot) => { const { state, place, delivered } = rackAt(orders, time).get(slot); return state + (place || '') + (delivered ? '!' : ''); });
   const moments = [
     [first.start, ['out', 'queued1', 'queued2']],
-    [first.back, ['empty', 'queued1', 'queued2']],
+    [first.changes.at(-1)[0], ['empty', 'queued1', 'queued2']],
     [first.delivered, ['empty!', 'queued1', 'queued2']],
     [second.start, ['empty!', 'out', 'queued1']],
     [orders[2].end, ['empty!', 'empty!', 'empty!']],
@@ -69,6 +69,10 @@ test('the rack at a time, forwards and backwards', () => {
   for (const [time, wanted] of [...moments, ...moments.toReversed()]) assert.deepEqual(at(time), wanted, 'at ' + time);
   assert.equal(rackAt(orders, 0).has('A2'), false);
   assert.equal(rackAt([], 5).size, 0);
+  // Not from the hand-overs, but as the file says it: an order may do something else with a slot.
+  const other = changed((book) => { book.orders.B2.red.slot_changes = [[3, 'B2', 'full'], [4, 'A3', 'empty']]; });
+  const rack = rackAt(join([WISHES[0]], other).orders, 5);
+  assert.equal(rack.get('B2').state + rack.get('A3').state, 'fullempty');
 });
 
 test('the factory waits where the orders begin', () => {

@@ -22,10 +22,12 @@ row A is at the top, column 1 is at the right, next to the conveyor.
 
 - Click a slot. The factory makes the whole order: crane, conveyor, gripper, oven, turntable, saw, belts, the bin of the colour,
   NFC reader and delivery. The empty container goes back to its slot.
+- A click always plays: also while the queue is paused, after its end, and after you went back in it.
 - Click more slots to make a queue. A slot shows its number in the queue, then `out`, `empty` and `delivered`.
 - The rack remembers: a slot can be ordered once. **Reset** ends all orders and fills the rack.
 - Move the time slider back, and the rack fills again.
 - **Swap colours** changes which puck lies where. The order then uses the new colour. A slot that is ordered keeps its colour.
+  **As it was** needs a rack without orders: use Reset first.
 
 The same list of slots and colours always gives the same animation.
 
@@ -53,6 +55,7 @@ A target can come at any time. The joint goes on from its position and its speed
 `play()` brings the joints back to the timeline first. A workpiece stays where the timeline last put it.
 
 A live source only has to call `run()` and `idle()`. `followCamera()` does this already for the camera.
+`run()` checks all steps of a move first. A move with a mistake throws an error, and nothing moves.
 `setPlayer()` changes the timeline while the page runs.
 
 The page has no build step. `factory_io/camera/page/check.sh` checks the types,
@@ -96,7 +99,7 @@ The factory is in the scene once and is moved once. Each view is one more camera
 - A key `[t, value, ramp]` is a move of a motor: on the way to this key the joint speeds up for `ramp` seconds,
   runs at a constant speed, and brakes for `ramp` seconds.
 - Before the first key, a joint has the value of the first key. After the last key, it has the value of the last key.
-  A joint without a track stays in its exported pose (`rest`).
+  A joint without a track is in its exported pose (`rest`).
 - A continuous joint (belt roller, saw) also has angle keys, in degrees.
 - `attach`: hand-overs `[t, node, new holder]` in time order. From time `t`, the node moves with its new holder.
   - The node keeps its place in the world at that moment.
@@ -106,7 +109,10 @@ The factory is in the scene once and is moved once. Each view is one more camera
   - If the holder is a belt joint (a joint with `belt_mm_per_deg`), the node does not turn with the roller.
     It moves along the belt by `belt_mm_per_deg` mm for each degree that the roller turns after `t`.
   - A holder can be a joint node, a part (`SLD`, `DPS`, `WORKPIECES`), or another workpiece node.
+- `slot_changes`: what an order does to the slots of the warehouse, `[t, slot, state]`. The page shows the state.
+- `output`: `[t, node]`, the piece that stands at the output from time `t`. It goes away when the next order begins.
 - `made_from`: a hash of `joints.json` and of all part files. A test fails when a file is older than the parts.
+  Another test makes all files again and compares them.
 
 `assets/factory_24v/timelines/playback.py` has the same rules in Python, for the tools and the tests.
 
@@ -158,7 +164,7 @@ The positions come from the named poses (positions of the PLC). Where these are 
 part files: how far a lift goes down, how far a belt runs. All stations end where they began: the arm of the gripper to
 the front (pose `VGR.idle`), the crane of the oven over the turntable (`MPO.idle`), the crane of the warehouse at its switches (`HBW.idle`).
 
-**Speeds.** `LIMITS` in `joints.py` has the speed and the acceleration of each joint, and the source of each number. The order
+**Speeds.** Each `Joint` in `joints.py` has its speed, its acceleration and the source of these numbers. The order
 and the page both read them from `joints.json`. A move of 100 mm at 18 mm/s needs 5.8 s, so slot A1 is faster than A3. The camera
 frames show about half the speed of the data sheet, which is for a motor without load.
 
@@ -169,12 +175,14 @@ frames show about half the speed of the data sheet, which is for a motor without
 | Gripper turns from the front to the conveyor | 17.7 s | 16.8 s |
 | Gripper from the conveyor to the oven | 14.7 s | 14.0 s |
 | Puck in the oven until the crane is there | 15.8 s | 15.2 s |
-| Whole order, A1, white | 145 s | 159 s |
+| Turntable: from the puck on it until it is back | 11 s | 9 s (`errors/color_recognition_failure`) |
+| Whole order, A1, white | 143 s | 159 s |
 
 The factory waits longer when it takes a puck (1 to 2 s) and at the NFC reader (8 s, in the order 1.5 s).
-The times for baking (4 s) and for the saw (2 s) are not measured.
+The time for baking (4 s) is not measured. The turntable stands 4 s at the saw, as in the frames.
 
-**The queue.** `orders.js` in the page puts orders one after the other. An order must begin where the one before it ended, or the page
+**The queue.** `order_queue.js` in the page says what a click and Reset do. `orders.js` puts the orders one after the other.
+The slots and the colours come from `orders.json`. An order must begin where the one before it ended, or the page
 stops with an error. Belts and the saw go on from the angle they have. When the next order begins, the last puck moves from the output
 to a row on the grey board beside the delivery station, three pucks on each place (`shelf` in `orders.json`).
 `make_orders.py` stops with an error if a place of this row is not free.
@@ -188,7 +196,7 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 ```
 
 - The moves are those of `order.py`. The recording says when they happen.
-- `make_orders.py` runs this script for each file in `observed/`.
+- `make_orders.py` runs this script for each file in `observed/`. The file names the slot that the order took.
 - Each station has its own clock. The clock goes through the moments that the recording shows:
   the station states, the stock, the order state and the NFC reader.
 - `observed/NAME.json` beside the script has moments that a person or a script read off the camera frames, with
@@ -214,7 +222,8 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 - In some poses of the grippers a hose passes 10 to 25 mm through the rotor or the vertical arm,
   and its length changes between 94 and 119 % of the length in the exported pose. A real hose keeps its length.
 - The speeds of the cylinders and the saw are estimates.
-- `check_motion.py` finds a few contacts in an order, all at the oven station. None can be avoided by another movement:
-  - 3: the feeder and the crane press their end switches. This is real.
-  - 1: the saw is 2.5 mm in the puck while it works.
-  - 2: the puck cannot tilt over the lip of the turntable (see above).
+- `check_motion.py` finds these contacts of the machines in an order:
+  - the feeder and the crane of the oven press their end switches. This is real;
+  - the saw is 2.5 mm in the puck while it works;
+  - the puck cannot tilt over the lip of the turntable (see above);
+  - on its way to the saw the puck touches the oven by 1.5 mm, for less than 0.1 s. The cause is not known.

@@ -21,8 +21,6 @@ from glb import JOINTS_FILE, PARTS_DIR, REPO_ROOT, Model, digest
 from order import MM, PUCK_HEIGHT_MM, order, stand
 from timeline import TIMELINES_DIR
 
-SLOTS = [row + column for row in "ABC" for column in "123"]
-COLOURS = ("white", "red", "blue")
 DEMO = ("A1", "white")
 
 # Where the delivered pucks go when the next order begins: a row on the grey board to the right of the delivery
@@ -31,7 +29,12 @@ DEMO = ("A1", "white")
 SHELF_X_MM, SHELF_Z_MM, SHELF_LAYERS = (300.0, 328.0, 356.0), 347.0, 3
 
 
-def shelf(model: Model) -> dict:
+def names_of(poses: dict, prefix: str) -> list[str]:
+    """What comes after prefix in the names of the poses: the slots of slot_..., the colours of eject_..."""
+    return [name.removeprefix(prefix) for name in poses if name.startswith(prefix)]
+
+
+def shelf(model: Model, pucks: int) -> dict:
     """The places for all delivered pucks but the last, which stays at the output. Fails if one is not free."""
     everything = tuple(name for name, parent in model.parent.items() if parent is None)
     places = []
@@ -48,7 +51,7 @@ def shelf(model: Model) -> dict:
         for layer in range(SHELF_LAYERS)
         for x, y, z in places
     ]
-    return {"holder": "BASE", "places_mm": layers[: len(SLOTS) - 1]}
+    return {"holder": "BASE", "places_mm": layers[: pucks - 1]}
 
 
 def orders_text(
@@ -90,21 +93,23 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
 
     orders: dict[str, dict[str, dict]] = {}
-    for slot in SLOTS:
-        timelines = {colour: order(model, joints, slot, colour) for colour in COLOURS}
+    slots = names_of(joints["poses"]["HBW"], "slot_")
+    colours = names_of(joints["poses"]["SLD"], "eject_")
+    for slot in slots:
+        timelines = {colour: order(model, joints, slot, colour) for colour in colours}
         orders[slot] = {
             colour: timeline.scene() for colour, timeline in timelines.items()
         }
         print(
             f"{slot}: {', '.join(f'{colour} {timeline.end:.1f} s' for colour, timeline in timelines.items())}"
         )
-    note = "An order for each slot and colour, made by make_orders.py. Speeds: joints.json. Baking and sawing times are plausible, not measured."
+    note = "An order for each slot and colour, made by make_orders.py. Speeds: joints.json. The baking time is plausible, not measured."
     (args.out / "orders.json").write_text(
-        orders_text(note, made_from, shelf(model), orders)
+        orders_text(note, made_from, shelf(model, len(slots)), orders)
     )
 
     slot, colour = DEMO
-    note = f"The order of slot {slot}, made by make_orders.py. Speeds: joints.json. Baking and sawing times are plausible, not measured."
+    note = f"The order of slot {slot}, made by make_orders.py. Speeds: joints.json. The baking time is plausible, not measured."
     demo = {
         "name": "demo",
         "note": note,

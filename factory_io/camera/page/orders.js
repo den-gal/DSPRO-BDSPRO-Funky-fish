@@ -5,12 +5,12 @@
 
 import { idlePose } from './moves.js';
 
-/** @import { HandOver, JointSpec, JointsFile, Key, OrderBook, Timeline } from './formats.js' */
+/** @import { HandOver, JointSpec, JointsFile, Key, OrderBook, SlotChange, Timeline } from './formats.js' */
 /** @typedef {{ slot: string, colour: string }} Wish */
-/** An order in the queue. back: the empty container is in its slot again. All in seconds of the joined timeline.
- * @typedef {Wish & { start: number, back: number, delivered: number, end: number }} Order */
-/** full: nobody ordered it. queued: its order has not begun. out: the container is not in the slot. empty: it is
- * back without its puck. @typedef {{ state: 'full' | 'queued' | 'out' | 'empty', place: number, delivered: boolean }} Slot */
+/** An order in the queue. changes: what it does to the slots. delivered: its piece stands at the output. All in
+ * seconds of the joined timeline. @typedef {Wish & { start: number, end: number, changes: SlotChange[], delivered: number }} Order */
+/** queued: its order has not begun, and place is its number in the queue; every other state comes from the orders.
+ * @typedef {{ state: string, place: number, delivered: boolean }} Slot */
 
 /** @param {number} seconds */
 const toMillisecond = (seconds) => Math.round(seconds * 1000) / 1000;
@@ -35,17 +35,18 @@ export function joinOrders(wishes, specs, book) {
   /** Where each joint is at the seam. @type {Map<string, number>} */
   const at = new Map(specs.map((spec) => [spec.name, spec.rest]));
   let start = 0;
-  let delivered = '';
+  /** What the order before left at the output. */
+  let atOutput = '';
 
   for (const { slot, colour } of wishes) {
     const order = book.orders[slot]?.[colour];
     if (!order) throw new Error(`no order for ${slot} ${colour}`);
     if (orders.some((other) => other.slot === slot)) throw new Error(`${slot} is ordered twice, but its puck is gone`);
-    if (delivered) {
+    if (atOutput) {
       // Every order sets its puck down at the same spot, so somebody has to take the last one away.
       const place = book.shelf.places_mm[orders.length - 1];
       if (!place) throw new Error(`no place for ${orders.length} delivered pucks`);
-      attach.push([start, delivered, book.shelf.holder, place]);
+      attach.push([start, atOutput, book.shelf.holder, place]);
     }
     for (const { name, kind } of specs) {
       const track = order.tracks[name];
@@ -60,17 +61,16 @@ export function joinOrders(wishes, specs, book) {
       tracks[name] = [...(tracks[name] ?? []), ...track.map(([time, value, ...ramp]) => /** @type {Key} */ ([toMillisecond(start + time), value + turned, ...ramp]))];
       at.set(name, track[track.length - 1][1] + turned);
     }
-    const events = order.attach ?? [];
-    for (const [time, ...event] of events) attach.push([toMillisecond(start + time), ...event]);
-    const last = events[events.length - 1];
-    delivered = last[1];
-    // The first hand-over of an order takes the container out of its slot, and the last one of it puts it back.
-    const back = events.findLast(([, node]) => node === events[0][1]);
-    const end = toMillisecond(start + order.duration);
-    orders.push({ slot, colour, start, back: toMillisecond(start + (back?.[0] ?? 0)), delivered: toMillisecond(start + last[0]), end });
-    start = end;
+    /** @param {number} time */
+    const joined = (time) => toMillisecond(start + time);
+    for (const [time, ...event] of order.attach ?? []) attach.push([joined(time), ...event]);
+    const changes = (order.slot_changes ?? []).map(([time, name, state]) => /** @type {SlotChange} */ ([joined(time), name, state]));
+    const [deliveredAt, piece] = order.output ?? [order.duration, ''];
+    atOutput = piece;
+    orders.push({ slot, colour, start, end: joined(order.duration), changes, delivered: joined(deliveredAt) });
+    start = joined(order.duration);
   }
-  return { timeline: { duration: start, tracks, attach }, orders };
+  return { timeline: { duration: start, tracks, attach, slot_changes: orders.flatMap(({ changes }) => changes) }, orders };
 }
 
 /** The factory while it waits for an order. @param {JointsFile} file @returns {Timeline} */
@@ -79,17 +79,20 @@ export function waitingTimeline(file) {
   return { duration: 0, tracks: Object.fromEntries(idle.map(([name, value]) => [name, [[0, value]]])), attach: [] };
 }
 
-/** The slots of the orders at a time; every other slot is full. place: in the queue, from 1, while it waits.
+/** The slots that the orders change, at a time; every other slot is full.
  * Computed and not stored, so a move of the time slider backwards fills the rack again.
  * @param {Order[]} orders @param {number} time @returns {Map<string, Slot>} */
 export function rackAt(orders, time) {
   /** @type {Map<string, Slot>} */
   const rack = new Map();
   let place = 0;
-  for (const { slot, start, back, delivered } of orders) {
-    const state = time < start ? 'queued' : time < back ? 'out' : 'empty';
-    if (state === 'queued') place += 1;
-    rack.set(slot, { state, place: state === 'queued' ? place : 0, delivered: time >= delivered });
+  for (const { slot, start, changes, delivered } of orders) {
+    if (time < start) {
+      place += 1;
+      rack.set(slot, { state: 'queued', place, delivered: false });
+      continue;
+    }
+    for (const [at, name, state] of changes) if (at <= time) rack.set(name, { state, place: 0, delivered: time >= delivered });
   }
   return rack;
 }

@@ -5,6 +5,7 @@
 // and the stream of frames. The scene, the lights and the layout stay with each page.
 import * as THREE from 'three';
 import { realAngles } from './page/camera_lens.js';
+import { numberIn } from './page/dom.js';
 
 /** What /events sends. @typedef {{ pan_deg: number, tilt_deg: number, pan?: number, tilt?: number, ts?: string, source?: string }} PoseEvent */
 /** @typedef {{ node: THREE.Object3D, rest: THREE.Quaternion }} CameraJoint */
@@ -98,8 +99,9 @@ export function followPose(onPose) {
   }
 
   const query = new URLSearchParams(location.search);
-  if (query.has('pan') || query.has('tilt')) {
-    take({ pan_deg: Number(query.get('pan') ?? 0), tilt_deg: Number(query.get('tilt') ?? 0) });
+  const [pan, tilt] = [numberIn(query, 'pan'), numberIn(query, 'tilt')];
+  if (pan !== null || tilt !== null) {
+    take({ pan_deg: pan ?? 0, tilt_deg: tilt ?? 0 });
     Object.assign(follower.shown, follower.target);
     follower.fixedFromAddress = true;
   }
