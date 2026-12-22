@@ -1363,7 +1363,7 @@
 "Importiert6_37": {"node": "HBWMiniSwitch", "article": "37783_taster_6"},
 "Importiert7_30": {"node": "HBWMiniSwitch", "article": "37783_taster_6"},
 "Schnitt-Linear_austragen1_25": {"node": "HBWOthers", "article": "bauplatte_15_30_3-5"},
-"Schnitt-Linear_austragen1_32": {"node": "HBWOthers", "article": "bauplatte_15_30_3-5_2"},
+"Schnitt-Linear_austragen1_32": {"node": null, "article": "bauplatte_15_30_3-5_2"},
 "Importiert1_1176": {"node": "HBWOthers", "article": "baustein_5_2_z_36"},
 "Importiert1_1231": {"node": "HBWOthers", "article": "baustein_5_2_z_39"},
 "Schnitt-Rotation5_121": {"node": "HBWRail", "article": "32881_baustein_15_120"},
