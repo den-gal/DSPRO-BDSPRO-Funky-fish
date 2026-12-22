@@ -63,7 +63,8 @@ pictures and from 9.7 to 5.0 for the page.
 | `ft_red`, `ft_black`, `tray_laminate`, `ribbon_flat`, `compressor`, `puck_white`, `wire_white`, `case_foam`, `plc_*` | good: many pixels, two or three photos agree |
 | `black_plate`, `aluminium_profile` | fair: mostly reflections, the photos do not agree |
 | `puck_red`, `puck_blue`, `hose_blue`, `ft_yellow`, `router_*`, `adapter_pcb`, `solder_pad`, `logo_*`, `valve_frame`, other `wire_*` | thin: few pixels or one photo |
-| `ft_green`, `ft_blue`, `steel`, `brass`, `circuit_board`, `terminal*`, lamps and all others | not changed: too few safe pixels |
+| `plug_green`, `ft_green` | fair: nine places in photos 1 and 3, small faces, single places differ by up to 1.6 times |
+| `ft_blue`, `steel`, `brass`, `circuit_board`, `terminal*`, lamps and all others | not changed: too few safe pixels |
 
 Roughness was changed only for `ft_black` and `black_plate` (glossier). For the
 others the photos give no clear answer: the strongest highlights of the red are

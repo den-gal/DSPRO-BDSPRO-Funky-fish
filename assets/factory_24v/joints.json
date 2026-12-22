@@ -5,7 +5,6 @@
       "name": "hbw_travel",
       "node": "hbw_travel",
       "station": "HBW",
-      "part_file": "parts/hbw.glb",
       "parent": null,
       "kind": "prismatic",
       "axis_gltf": "-Z",
@@ -14,7 +13,7 @@
         0.0,
         304.1
       ],
-      "rest": 23.1,
+      "rest": 0.0,
       "range_source": "PLC of the 24 V factory",
       "speed": 18.0,
       "acceleration": 90.0,
@@ -25,7 +24,6 @@
       "name": "hbw_lift",
       "node": "hbw_lift",
       "station": "HBW",
-      "part_file": "parts/hbw.glb",
       "parent": "hbw_travel",
       "kind": "prismatic",
       "axis_gltf": "-Y",
@@ -34,7 +32,7 @@
         0.0,
         129.0
       ],
-      "rest": 123.2,
+      "rest": 0.0,
       "range_source": "PLC of the 24 V factory",
       "speed": 18.0,
       "acceleration": 90.0,
@@ -45,27 +43,25 @@
       "name": "hbw_fork",
       "node": "hbw_fork",
       "station": "HBW",
-      "part_file": "parts/hbw.glb",
       "parent": "hbw_lift",
       "kind": "prismatic",
       "axis_gltf": "+X",
       "unit": "mm",
       "range": [
         0.0,
-        76.0
+        38.8
       ],
       "rest": 0.0,
-      "range_source": "CAD geometry",
+      "range_source": "measured in photos of our factory",
       "speed": 18.0,
       "acceleration": 90.0,
       "speed_source": "sorting_line_error: 290 mm in 16 s; B3 in color_recognition_failure needs 19 s more to the belt than A1 in empty_buck_white; data sheet 31",
-      "note": "0 retracted, 76 in the rack or over the belt (spacing of the limit switches)"
+      "note": "0 retracted, 38.8 in the rack or over the belt"
     },
     {
       "name": "hbw_belt",
       "node": "hbw_belt",
       "station": "HBW",
-      "part_file": "parts/hbw.glb",
       "parent": null,
       "kind": "continuous",
       "axis_gltf": "-Z",
@@ -76,14 +72,73 @@
       "speed": 190.0,
       "acceleration": 900.0,
       "speed_source": "white: 1.7 s for the belt of the warehouse, 50 mm/s; the other belts taken as equal",
-      "note": "drive roller of the belt",
-      "belt_mm_per_deg": 0.2618
+      "note": "drive drum of the belt",
+      "belt_mm_per_deg": 0.2531
+    },
+    {
+      "name": "hbw_wheel_end",
+      "node": "hbw_wheel_end",
+      "station": "HBW",
+      "parent": null,
+      "kind": "continuous",
+      "axis_gltf": "-Z",
+      "unit": "deg",
+      "range": null,
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "speed": 266.0,
+      "acceleration": 1260.0,
+      "speed_source": "turned by hbw_belt; white: 1.7 s for the belt of the warehouse, 50 mm/s; the other belts taken as equal",
+      "note": "wheel that the cords turn",
+      "follows": {
+        "joint": "hbw_belt",
+        "ratio": 1.4
+      }
+    },
+    {
+      "name": "hbw_wheel_left",
+      "node": "hbw_wheel_left",
+      "station": "HBW",
+      "parent": null,
+      "kind": "continuous",
+      "axis_gltf": "-Z",
+      "unit": "deg",
+      "range": null,
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "speed": 266.0,
+      "acceleration": 1260.0,
+      "speed_source": "turned by hbw_belt; white: 1.7 s for the belt of the warehouse, 50 mm/s; the other belts taken as equal",
+      "note": "wheel that the cords turn",
+      "follows": {
+        "joint": "hbw_belt",
+        "ratio": 1.4
+      }
+    },
+    {
+      "name": "hbw_wheel_right",
+      "node": "hbw_wheel_right",
+      "station": "HBW",
+      "parent": null,
+      "kind": "continuous",
+      "axis_gltf": "-Z",
+      "unit": "deg",
+      "range": null,
+      "rest": 0.0,
+      "range_source": "CAD geometry",
+      "speed": 266.0,
+      "acceleration": 1260.0,
+      "speed_source": "turned by hbw_belt; white: 1.7 s for the belt of the warehouse, 50 mm/s; the other belts taken as equal",
+      "note": "wheel that the cords turn",
+      "follows": {
+        "joint": "hbw_belt",
+        "ratio": 1.4
+      }
     },
     {
       "name": "vgr_rotate",
       "node": "vgr_rotate",
       "station": "VGR",
-      "part_file": "parts/vgr.glb",
       "parent": null,
       "kind": "revolute",
       "axis_gltf": "+Y",
@@ -103,7 +158,6 @@
       "name": "vgr_lift",
       "node": "vgr_lift",
       "station": "VGR",
-      "part_file": "parts/vgr.glb",
       "parent": "vgr_rotate",
       "kind": "prismatic",
       "axis_gltf": "-Y",
@@ -112,18 +166,18 @@
         0.0,
         120.0
       ],
-      "rest": 47.0,
-      "range_source": "manual; zero fitted to the PLC targets",
+      "rest": 0.0,
+      "range_source": "manual; zero measured in photos and frames",
       "speed": 16.0,
       "acceleration": 90.0,
       "speed_source": "white: 131 mm out in 8.0 s, 105 mm down in 8.1 s, 89 mm up in 5.3 s; data sheet 31",
-      "note": "mm down from the top reference; the CAD draws 47"
+      "note": "mm down from the top reference; the CAD draws 47",
+      "travel": 5.0
     },
     {
       "name": "vgr_extend",
       "node": "vgr_extend",
       "station": "VGR",
-      "part_file": "parts/vgr.glb",
       "parent": "vgr_lift",
       "kind": "prismatic",
       "axis_gltf": "+Z",
@@ -133,7 +187,7 @@
         140.0
       ],
       "rest": 0.0,
-      "range_source": "manual",
+      "range_source": "manual; zero measured in photos and frames",
       "speed": 16.0,
       "acceleration": 90.0,
       "speed_source": "white: 131 mm out in 8.0 s, 105 mm down in 8.1 s, 89 mm up in 5.3 s; data sheet 31",
@@ -143,7 +197,6 @@
       "name": "mpo_oven_door",
       "node": "mpo_oven_door",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": null,
       "kind": "prismatic",
       "axis_gltf": "+Y",
@@ -163,7 +216,6 @@
       "name": "mpo_oven_feeder",
       "node": "mpo_oven_feeder",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": null,
       "kind": "prismatic",
       "axis_gltf": "+Z",
@@ -183,7 +235,6 @@
       "name": "mpo_crane_travel",
       "node": "mpo_crane_travel",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": null,
       "kind": "prismatic",
       "axis_gltf": "+X",
@@ -203,7 +254,6 @@
       "name": "mpo_crane_lower",
       "node": "mpo_crane_lower",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": "mpo_crane_travel",
       "kind": "prismatic",
       "axis_gltf": "-Y",
@@ -223,27 +273,25 @@
       "name": "mpo_turntable",
       "node": "mpo_turntable",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": null,
       "kind": "revolute",
       "axis_gltf": "+Y",
       "unit": "deg",
       "range": [
-        0.0,
-        180.0
+        -270.0,
+        0.0
       ],
       "rest": 0.0,
-      "range_source": "estimate",
-      "speed": 60.0,
-      "acceleration": 180.0,
-      "speed_source": "estimate; fits color_recognition_failure: 8 s for saw, conveyor and back",
-      "note": "0 gripper, 90 conveyor, 180 saw"
+      "range_source": "frames of the pan-tilt camera",
+      "speed": 130.0,
+      "acceleration": 400.0,
+      "speed_source": "color_recognition_failure, frames 212 to 216: 270 deg in 2.3 to 2.8 s",
+      "note": "0 gripper, -180 saw, -270 conveyor"
     },
     {
       "name": "mpo_eject",
       "node": "mpo_eject",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": "mpo_turntable",
       "kind": "prismatic",
       "axis_gltf": "+Z",
@@ -263,24 +311,22 @@
       "name": "mpo_saw",
       "node": "mpo_saw",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": null,
       "kind": "continuous",
       "axis_gltf": "+Y",
       "unit": "deg",
       "range": null,
       "rest": 0.0,
-      "range_source": "CAD geometry",
+      "range_source": "measured in photos of our factory",
       "speed": 900.0,
       "acceleration": 1800.0,
       "speed_source": "estimate",
-      "note": "spindle of the saw"
+      "note": "spindle of the saw; ours stands 17.5 mm from its place in the CAD"
     },
     {
       "name": "mpo_belt",
       "node": "mpo_belt",
       "station": "MPO",
-      "part_file": "parts/mpo.glb",
       "parent": null,
       "kind": "continuous",
       "axis_gltf": "+X",
@@ -299,7 +345,6 @@
       "name": "sld_belt",
       "node": "sld_belt",
       "station": "SLD",
-      "part_file": "parts/sld.glb",
       "parent": null,
       "kind": "continuous",
       "axis_gltf": "+X",
@@ -318,14 +363,13 @@
       "name": "sld_eject_white",
       "node": "sld_eject_white",
       "station": "SLD",
-      "part_file": "parts/sld.glb",
       "parent": null,
       "kind": "prismatic",
       "axis_gltf": "-X",
       "unit": "mm",
       "range": [
         0.0,
-        37.0
+        28.0
       ],
       "rest": 0.0,
       "range_source": "CAD geometry",
@@ -338,14 +382,13 @@
       "name": "sld_eject_red",
       "node": "sld_eject_red",
       "station": "SLD",
-      "part_file": "parts/sld.glb",
       "parent": null,
       "kind": "prismatic",
       "axis_gltf": "-X",
       "unit": "mm",
       "range": [
         0.0,
-        37.0
+        28.0
       ],
       "rest": 0.0,
       "range_source": "CAD geometry",
@@ -358,14 +401,13 @@
       "name": "sld_eject_blue",
       "node": "sld_eject_blue",
       "station": "SLD",
-      "part_file": "parts/sld.glb",
       "parent": null,
       "kind": "prismatic",
       "axis_gltf": "-X",
       "unit": "mm",
       "range": [
         0.0,
-        37.0
+        28.0
       ],
       "rest": 0.0,
       "range_source": "CAD geometry",
@@ -378,7 +420,6 @@
       "name": "pan",
       "node": "pan",
       "station": "SSC",
-      "part_file": "parts/ssc.glb",
       "parent": null,
       "kind": "revolute",
       "axis_gltf": "-Y",
@@ -398,7 +439,6 @@
       "name": "tilt",
       "node": "tilt",
       "station": "SSC",
-      "part_file": "parts/ssc.glb",
       "parent": "pan",
       "kind": "revolute",
       "axis_gltf": "+X",
@@ -425,6 +465,11 @@
       "park": {
         "hbw_travel": 23.1,
         "hbw_lift": 123.2,
+        "hbw_fork": 0.0
+      },
+      "idle": {
+        "hbw_travel": 0.0,
+        "hbw_lift": 0.0,
         "hbw_fork": 0.0
       },
       "slot_A1": {
@@ -532,7 +577,7 @@
       "idle": {
         "vgr_rotate": 0.0,
         "vgr_extend": 0.0,
-        "vgr_lift": 5.0
+        "vgr_lift": 0.0
       }
     },
     "MPO": {
@@ -553,10 +598,10 @@
         "mpo_turntable": 0.0
       },
       "turntable_at_conveyor": {
-        "mpo_turntable": 90.0
+        "mpo_turntable": -270.0
       },
       "turntable_at_saw": {
-        "mpo_turntable": 180.0
+        "mpo_turntable": -180.0
       },
       "eject_out": {
         "mpo_eject": 31.0
@@ -591,6 +636,5 @@
         "tilt": -10.0
       }
     }
-  },
-  "blocked": {}
+  }
 }
