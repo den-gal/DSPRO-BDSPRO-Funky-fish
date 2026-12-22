@@ -1,961 +1,579 @@
-"""CABLES: the electrical cabling of the factory, except the network and USB cables (electronics.py), the PLC
-wiring and patch cables (plc.py), the wires of the camera station (camera_station.py) and the pneumatic hoses
-(pneumatics.py).
+"""CABLES: the electrical cables of the factory that do not belong to the PLC: grey and colour-coded flat cables, single wires with
+their plugs, and the clamps, straps and clips that hold them.
 
-Every cable is a named Route. A flat cable is a list of legs: each leg is a list of control points, and two
-legs meet in a fold (a flat cable cannot bend sideways; it turns by a crease at half the angle, and the second
-leg lies on the first). A control point with two numbers lies on whatever is below it (SURFACES, the adapter
-boards and the cables drawn before it); one with three numbers is held at that height (a plug, a cable that
-bridges a gap). Moving a cable means editing its points, not code.
-
-Grey flat cables: one per adapter board, from the five 34-pin headers of the PLC connection board (occupancy
-plans p20). They run as one stack along the back of the warehouse plate and fan out by folds, as in the
-official top-down photo of the 560840 and the top-down video of our factory. Colour-coded flat cables: from
-the model headers of the boards to the stations. Single wires: from the motors, switches and sensors to the
-end of a colour cable of their station; their routes (WIRES) were planned against the 9 V CAD by a script
-outside the repository and are kept here as plain coordinates.
+This file is the wiring list: where each cable runs. How a cable is drawn is in cabling/. Points are millimetres in the frame of
+the factory. Where the comment says no more, a point was triangulated in photos 1 and 3 or cut from two pictures (+-3).
 """
 
-import math
-import random
-from dataclasses import dataclass, field
-from typing import Sequence
-
-import bmesh
 import bpy
+import curves
+import kit
+import layout
+from cabling import ribbon, wires
+from cabling.ribbon import colours
+from cabling.route import Fold, Via, layer
 from mathutils import Vector
 
-import kit
-from kit import FROM_PHOTOS, STATION_PLATE_TOP, TRAY_TOP
-from parts import base, electronics, plc
+# --- Grey cables: one per adapter board, 34 wires, conductor 1 red ---------------------------------------------------
 
-Point = Sequence[float]
-Leg = tuple[list[Point], list[Point] | None]
-UP = (0.0, 0.0, 1.0)
-
-# Flat cable AWG 28 on a 1.27 mm pitch. 34 wires (occupancy plans p3: ST1 is 34-pin on every board) make
-# 43.2 mm. Real cable is 0.9 mm thick; drawn 1.2 mm so that a stack of five still shows its edges.
-PITCH = 1.27
-GREY_WIDTH = 43.0
-RIBBON_THICKNESS = 1.2
-# The delivery station cable is narrower in photo 1: 26 wires.
-DPS_GREY_WIDTH = 33.0
-# Colour-coded flat cable to the models: ten wires at 1.27 mm (photo 2, official top-down photo).
-RAINBOW_WIDTH = 13.0
-# Dark line between two pairs of conductors of a grey cable (estimate): what makes it read as ribbed.
-GROOVE = 0.45
-# Height of a strand of the colour cable above the web between two strands (estimate).
-STRAND_CREST = 0.2
-# fischertechnik single wire is about 2 mm over the insulation (photos); drawn thinner so the loops read as wire.
-WIRE_RADIUS = 0.75
-
-STATIONS = ("HBW", "SSC", "MPO", "VGR", "SLD")
-
-# (x_low, x_high, y_low, y_high, top) of what a flat cable may rest on. The plates are footprints of the 9 V
-# CAD (HBWBasePlates, VGRBasePlate, DPSBasePlate, MPOBasePlateOven, MPOBasePlateFSC, SLDBasePlate); the PLC
-# plates come from base.py. The two link struts across the aisle (ModulePhysicalLinks) are not here: their
-# underside is at Z 83.6, the cables pass below them as in the official top-down photo.
-SURFACES: tuple[tuple[float, float, float, float, float], ...] = (
-    (base.TRAY_X[0], base.TRAY_X[1], base.TRAY_Y[0], base.TRAY_Y[1], TRAY_TOP),
-    (base.PLC_LOWER[0][0], base.PLC_LOWER[1][0], base.PLC_LOWER[0][1], base.PLC_LOWER[1][1], base.PLC_LOWER_TOP),
-    (base.PLC_UPPER[0][0], base.PLC_UPPER[1][0], base.PLC_UPPER[0][1], base.PLC_UPPER[1][1], base.PLC_PLATE_TOP),
-    (-391.0, -132.0, -264.0, 313.0, STATION_PLATE_TOP),
-    (-32.0, 155.0, -203.0, 56.0, STATION_PLATE_TOP),
-    (-59.0, 181.0, -343.0, -223.0, STATION_PLATE_TOP),
-    (-32.0, 155.0, 97.0, 356.0, STATION_PLATE_TOP),
-    (193.0, 380.0, 97.0, 356.0, STATION_PLATE_TOP),
-    (194.0, 453.0, -309.0, 73.0, STATION_PLATE_TOP),
-    # White USB cable of the TXT in the aisle (electronics.py: centre Z 65, radius 1.9, x -70 to -76); wide
-    # enough that the grey cable to the delivery station rides on it over its whole width.
-    (-100.0, -62.0, -200.0, 62.0, 67.0),
+WIRES = 34
+# Bottom to top in the stack, as the plugs stand in the slot: the later ones lie over the earlier ones.
+STACK_ORDER = ("HBW", "SSC", "MPO", "VGR", "SLD")
+# Layers of a stack do not press on each other (photo 1, front edges).
+LAYER = 1.1
+STACK_Y = 222.3
+# The middle of the uppermost cable. Its red edge gives the same line in photos 1 and 2 when it lies at y 244, and the near
+# edge at the low bar was triangulated at (-384.8, 201.1, 79.3) in photos 1 and 3. +-3.
+STACK_TOP = (
+    (-453.0, 219.5, 101.0),
+    (-440.0, 220.0, 97.0),
+    (-425.5, 220.7, 90.0),
+    (-407.0, 221.6, 83.0),
+    (-393.0, 222.0, 79.6),
+    (-385.0, STACK_Y, 80.0),
+    (-379.6, STACK_Y, 85.0),
+    (-378.6, STACK_Y, 94.0),
+    (-379.0, STACK_Y, 104.0),
+    (-375.0, STACK_Y, 114.0),
+    (-369.5, STACK_Y, 122.5),
+    (-361.0, STACK_Y, 130.0),
+    (-350.0, STACK_Y, 133.8),
+    (-338.0, STACK_Y, 134.6),
+    (-327.0, STACK_Y, 133.0),
+    (-314.0, STACK_Y, 128.4),
+    (-304.0, STACK_Y, 122.5),
+    (-296.0, STACK_Y, 118.6),
+    (-288.0, STACK_Y, 117.4),
+    (-280.0, STACK_Y, 117.6),
+    (-262.0, STACK_Y, 121.5),
+    (-235.0, STACK_Y, 124.5),
+    (-200.0, STACK_Y, 125.0),
+    (-160.0, STACK_Y, 125.0),
+    (-135.0, STACK_Y, 124.5),
+    (-124.0, STACK_Y, 122.6),
+    (-116.0, STACK_Y, 118.0),
+    (-110.5, STACK_Y, 109.0),
 )
 
-# Where a colour cable ends on the plate and the single wires of its station gather (photos 1 to 4 and the
-# official top-down photo: the flat cable ends in a plug, the wires fan out from there). The first three of
-# the warehouse are the ends of the three cables that run side by side under the rack; the fourth is the
-# edge of its board, where the wires of the crane motor go under the grey cables.
-END_Z = STATION_PLATE_TOP + 5.0
-STATION_ENDS: dict[str, list[tuple[float, float, float]]] = {
-    "HBW": [(-186.0, -48.0, END_Z), (-168.0, -76.0, END_Z), (-282.0, -150.0, END_Z), (-252.0, 250.0, STATION_PLATE_TOP + 2.0)],
-    "VGR": [(-12.0, -50.0, END_Z)],
-    "DPS": [(-38.0, -240.0, END_Z), (95.0, -252.0, END_Z)],
-    "SLD": [(277.0, -108.0, END_Z), (288.0, 59.0, END_Z)],
-    "MPO": [(204.0, 246.0, END_Z), (154.0, 230.0, END_Z)],
-    "SSC": [(-7.0, 246.0, END_Z)],
+
+def _stack(station: str, until: float) -> list:
+    """The way of one grey cable from its plug on the connection board along the stack, up to x = until."""
+    x, y, z = layout.RIBBON_SLOT[station]
+    below = LAYER * (len(STACK_ORDER) - 1 - STACK_ORDER.index(station))
+    rise = 0.5 + LAYER * STACK_ORDER.index(station)
+    # Out of the plug, then over the plugs that stand before it.
+    start = [(x - 0.6, y, z - 0.9), (x + 1.2, y, z + 0.1), (x + 8.0, y, z + min(rise, 0.8))]
+    if station != "HBW":
+        start.append((-466.0, y, z + rise + 1.4))
+    return start + [point for point in layer(STACK_TOP, below) if point[0] < until]
+
+
+def _into(station: str) -> tuple[float, float, float]:
+    """Where a grey cable lies in the plug on its board."""
+    x, y, z = layout.ST1_HEADER[station]
+    return x, y, z + ribbon.CABLE_IN_PLUG
+
+
+GREY = {
+    # Folded under the stack between the second and the third holder, then down in a bow (photo 2).
+    "HBW": (
+        [*_stack("HBW", -225.0), (-193.5, STACK_Y, 119.6)],
+        Fold(1.0, over=False),
+        [(-193.5, 256.0, 113.5), (-193.5, 268.0, 103.0), (-193.5, 276.0, 92.5), _into("HBW"), (-193.5, 288.5, 87.6)],
+    ),
+    # Low behind the third holder and to the back below the MPO cable, clear of the model headers, which photo 1 shows; then
+    # on a slant over its own board to the plug (photo 2: the -X edge at z 95 runs from (-86, 272) to (-61, 305)). +-6.
+    "SSC": (
+        [*_stack("SSC", -112.0), (-109.5, STACK_Y, 96.0), (-105.5, STACK_Y, 81.0), (-98.0, STACK_Y, 74.0), (-86.0, STACK_Y, 73.5)],
+        Fold(1.5),
+        [
+            Via((-85.5, 250.0, 80.0), (1.0, 0.0, 0.0)), Via((-84.5, 266.0, 91.0), (1.0, -0.1, 0.0)), Via((-75.0, 283.0, 97.5), (0.85, -0.5, 0.0)), Via((-60.0, 299.0, 96.5), (0.75, -0.6, 0.0)), Via((-44.0, 312.0, 94.0), (0.85, -0.5, 0.0)),
+            Via((-34.0, 320.0, 90.5), (1.0, -0.1, 0.0)), Via(_into("SSC"), (1.0, 0.0, 0.0)), Via((-31.5, 332.5, 88.1), (1.0, 0.0, 0.0)),
+        ],
+    ),
+    # Two folds bring it to the back; then it climbs over the clamp on the compressor of the oven (photos 1 and 2). Behind the
+    # clamp it is hidden on our pictures; the fold at its board is that of the official picture from above.
+    "MPO": (
+        [*_stack("MPO", -114.0), (-111.5, STACK_Y, 98.0), (-109.0, 222.6, 88.0), (-88.0, 225.0, 85.0)],
+        Fold(4.0),
+        [(-85.0, 261.5, 110.0), (-82.0, 297.0, 102.0)],
+        Fold(4.0),
+        [(-45.0, 297.5, 107.0), (-14.0, 298.5, 114.0), (18.0, 299.5, 123.5), (45.0, 300.5, 129.5), (66.0, 301.0, 129.9), (81.0, 299.5, 129.7), (100.0, 295.0, 124.0), (132.0, 287.0, 106.0), (169.5, 277.0, 95.5)],
+        Fold(1.0),
+        [(169.5, 306.0, 91.5), _into("MPO"), (169.5, 318.0, 90.1)],
+    ),
+    # Below the SLD cable through the aisle and under the strut; then back to its board as a square loop (frames 17, 19, 21).
+    "VGR": (
+        [*_stack("VGR", -112.0), (-109.0, STACK_Y, 101.0), (-88.5, 221.5, 87.0)],
+        Fold(1.5, over=False),
+        [Via((-88.0, 180.0, 82.0), (-0.88, 0.0, 0.47)), Via((-91.0, 125.0, 71.5), (-0.95, 0.0, 0.3)), Via((-93.5, 88.0, 65.5), (-0.95, 0.0, 0.3)), Via((-93.0, 50.0, 72.5), (-0.92, 0.0, 0.38)), Via((-88.0, 18.0, 91.0), (-0.92, 0.0, 0.38)), Via((-87.5, -18.5, 95.5), (-0.92, 0.0, 0.38))],
+        Fold(7.0, over=False),
+        [(-45.0, -18.5, 84.5), (-20.0, -18.5, 87.0), (28.5, -18.5, 86.0)],
+        Fold(3.0),
+        [(28.5, 12.0, 90.0), (28.5, 22.0, 89.0), _into("VGR"), (28.5, 35.5, 87.2)],
+    ),
+    # In one free span to the sorting line, past its header and back in a U (photos 1 and 3, frames 15 and 17).
+    "SLD": (
+        [*_stack("SLD", -112.0), (-108.0, STACK_Y, 102.0), (-87.0, 221.5, 88.0)],
+        Fold(2.0),
+        [Via((-87.5, 180.0, 86.0), (-0.86, 0.0, 0.5)), Via((-90.0, 125.0, 75.0), (-0.93, 0.0, 0.36)), Via((-92.5, 88.0, 69.0), (-0.95, 0.0, 0.3)), Via((-91.0, 50.0, 77.0), (-0.88, 0.0, 0.47)), Via((-86.0, 18.0, 97.0), (-0.89, 0.0, 0.45)), Via((-81.0, -17.0, 98.9), (-0.89, 0.0, 0.45))],
+        Fold(2.0),
+        [
+            (-42.0, -19.0, 88.0),
+            (-21.0, -18.8, 92.0),
+            (-2.0, -19.0, 102.5),
+            (15.0, -19.0, 105.5),
+            (45.0, -18.5, 102.8),
+            (100.0, -19.5, 99.8),
+            Via((134.0, -20.0, 101.8), (0.0, 1.0, -0.1)),
+            Via((175.0, -20.5, 102.8), (0.0, 1.0, -0.17)),
+            Via((209.0, -21.0, 104.6), (0.0, 1.0, -0.12)),
+            (223.0, -21.5, 103.6),
+            (231.5, -21.5, 100.2),
+            (234.8, -21.5, 94.8),
+            (231.5, -21.5, 89.6),
+            (226.0, -21.5, 87.7),
+            _into("SLD"),
+            (214.0, -21.5, 87.4),
+        ],
+    ),
 }
 
 
-# ---------------------------------------------------------------- boards and outlets
-
-
-def board(station: str) -> str | None:
-    """Name of the adapter board of a station in electronics.py, or None if it has none."""
-    exact = f"adapter_board_{station}"
-    if exact in electronics.ADAPTER_BOARDS:
-        return exact
-    return next((name for name in electronics.ADAPTER_BOARDS if name.startswith(exact + "_")), None)
-
-
-def _board_frame(name: str) -> tuple[Vector, float, float, float]:
-    """Centre (top of the PCB), turn in radians, half length and half depth of a board."""
-    (x, y, surface), turn_deg = electronics.ADAPTER_BOARDS[name]
-    sizes = getattr(electronics, "BOARD_SIZES", {})
-    length, depth = sizes.get(name, getattr(electronics, "BOARD_SIZE", (128.0, 87.0)))
-    top = surface + electronics.STANDOFF + electronics.PCB
-    return Vector((x, y, top)), math.radians(turn_deg), length / 2, depth / 2
-
-
-def on_board(name: str, local_x: float, local_y: float, lift: float = 0.0) -> tuple[float, float, float]:
-    """A point of a board, given in the frame of the board (X along the long edge, +Y the model side)."""
-    centre, turn, _, _ = _board_frame(name)
-    return (
-        centre.x + local_x * math.cos(turn) - local_y * math.sin(turn),
-        centre.y + local_x * math.sin(turn) + local_y * math.cos(turn),
-        centre.z + lift,
-    )
-
-
-# Photo 1: the grey cables lie on the relays and headers of a board, about 9 mm above the PCB.
-ON_BOARD = 9.4
-
-
-def _board_rectangles() -> list[tuple[float, float, float, float, float]]:
-    found = []
-    for name in electronics.ADAPTER_BOARDS:
-        centre, turn, half_l, half_d = _board_frame(name)
-        quarter = abs(math.sin(turn)) > 0.7
-        half_x, half_y = (half_d, half_l) if quarter else (half_l, half_d)
-        found.append((centre.x - half_x, centre.x + half_x, centre.y - half_y, centre.y + half_y, centre.z + ON_BOARD))
-    return found
-
-
-def plc_header(name: str) -> tuple[float, float, float]:
-    """Top centre of the 34-pin header of a board, where its grey cable plugs in."""
-    headers = getattr(electronics, "RIBBON_HEADERS", {})
-    if name in headers:
-        return tuple(float(value) for value in headers[name][:3])
-    return on_board(name, 0.0, -18.0, 9.0)
-
-
-def model_header(name: str, index: int, along: float = 0.0) -> tuple[float, float, float]:
-    """Top of a model-side header on the +Y edge of the board's own frame (electronics.MODEL_HEADER_PINS), first or second;
-    along shifts the point along the header (two ten-wire cables share a 20-pin header)."""
-    _, _, half_l, half_d = _board_frame(name)
-    pins = getattr(electronics, "MODEL_HEADER_PINS", {}).get(name, (20, 14))
-    # 2.54 mm pitch in two rows; the two headers sit side by side from the middle of the edge.
-    spans = [pins[k] / 2 * 2.54 + 5.0 for k in range(2)]
-    local_x = -spans[0] / 2 - 4.0 if index == 0 else spans[1] / 2 + 4.0
-    return on_board(name, local_x + along, half_d - 9.0, 9.0)
-
-
-def outlet(station: str, index: int) -> tuple[float, float, float]:
-    """Where a grey cable leaves the PLC carrier (plc.RIBBON_OUTLETS; else a guess beside the carrier)."""
-    found = getattr(plc, "RIBBON_OUTLETS", {}).get(station)
-    if found is not None:
-        return tuple(float(value) for value in found)
-    return (base.PLC_UPPER[1][0] + 1.0, 105.0 - 6.0 * index, base.PLC_PLATE_TOP + 24.0)
-
-
-# ---------------------------------------------------------------- resting on things
-
-# Cables lie on the cables drawn before them: a coarse grid of the top of every flat cable and plug so far.
-BED_CELL = 4.0
-_bed: dict[tuple[int, int], float] = {}
-_surface_cache: list = []
-
-
-def _cell(x: float, y: float) -> tuple[int, int]:
-    return (math.floor(x / BED_CELL), math.floor(y / BED_CELL))
-
-
-def support(x: float, y: float) -> float:
-    if not _surface_cache:
-        _surface_cache.extend(SURFACES)
-        _surface_cache.extend(_board_rectangles())
-    under = max((top for x0, x1, y0, y1, top in _surface_cache if x0 <= x <= x1 and y0 <= y <= y1), default=TRAY_TOP)
-    return max(under, _bed.get(_cell(x, y), under))
-
-
-def _raise_bed(centre: Vector, along: Vector, half_along: float, half_across: float, top: float) -> None:
-    """Mark a rectangle (centre, direction of its long side, half sizes) as covered up to top."""
-    flat = Vector((along.x, along.y, 0.0))
-    if flat.length < 1e-6:
-        return
-    flat.normalize()
-    across = Vector((-flat.y, flat.x, 0.0))
-    steps_a = max(1, math.ceil(2.0 * half_along / (BED_CELL * 0.75)))
-    steps_b = max(1, math.ceil(2.0 * half_across / (BED_CELL * 0.75)))
-    for a in range(steps_a + 1):
-        for b in range(steps_b + 1):
-            spot = centre + flat * (-half_along + 2.0 * half_along * a / steps_a) + across * (-half_across + 2.0 * half_across * b / steps_b)
-            key = _cell(spot.x, spot.y)
-            _bed[key] = max(_bed.get(key, 0.0), top)
-
-
-def _lay_in_bed(path: list[Vector], normals: list[Vector], width: float, thickness: float) -> None:
-    tangents = kit._tangents(path)
-    for centre, normal, tangent in zip(path, normals, tangents):
-        # A cable that stands on edge or is still turning flat covers nothing.
-        if abs(normal.z) < 0.98:
-            continue
-        _raise_bed(centre, Vector((-tangent.y, tangent.x, 0.0)), width / 2, 0.0, centre.z + thickness / 2)
-
-
-# ---------------------------------------------------------------- route data
-
-
-@dataclass
-class Route:
-    name: str
-    kind: str  # "ribbon", "wire", "pair"
-    size: float  # width of a flat cable, radius of a round one
-    colours: str | tuple[str, ...]
-    # A round cable: its points. A flat cable: empty, see legs.
-    points: list[Point] = field(default_factory=list)
-    # A flat cable: (points, normals or None) per leg; two legs meet in a fold at their common point.
-    legs: list[Leg] = field(default_factory=list)
-    # Plug at the start and the end: "idc" for a flat-cable connector, a colour for a fischertechnik plug.
-    plugs: tuple[str | None, str | None] = (None, None)
-    # Fractions along a wire where a cable tie holds it.
-    ties: tuple[float, ...] = ()
-    # Joint node of joints.py that the cable moves with ("" for a cable that stays).
-    rides: str = ""
-
-
-# ---------------------------------------------------------------- centre lines
-
-
-def _lowest_reach(normal: Vector, tangent: Vector, width: float, thickness: float) -> float:
-    side = tangent.cross(normal)
-    side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
-    return 0.5 * width * abs(side.z) + 0.5 * thickness * abs(normal.z)
-
-
-def _support_under(centre: Vector, side: Vector, width: float) -> float:
-    return max(support(*(centre + side * offset).xy) for offset in (-0.5 * width, -0.25 * width, 0.0, 0.25 * width, 0.5 * width))
-
-
-def centre_line(points: list[Point], normals: list[Point] | None, width: float, thickness: float, step: float) -> tuple[list[Vector], list[Vector]]:
-    """Dense points and normals of a leg that rests on what is below it wherever it is not held."""
-    control = [
-        Vector(point) if len(point) >= 3 else Vector((point[0], point[1], support(point[0], point[1]) + 0.5 * thickness))
-        for point in points
-    ]
-    hints = [Vector(normal).normalized() for normal in (normals or [UP] * len(control))]
-    if len(hints) != len(control):
-        raise ValueError("one normal for every point")
-    held = [len(point) >= 3 for point in points]
-    path, where = kit._spline(control, step)
-    tangents = kit._tangents(path)
-    facings, needed = [], []
-    for centre, tangent, at in zip(path, tangents, where):
-        span = min(int(at), len(hints) - 2)
-        facing = hints[span].lerp(hints[span + 1], at - span)
-        facing = facing.normalized() if facing.length > 1e-6 else Vector(UP)
-        facings.append(facing)
-        side = Vector((-tangent.y, tangent.x, 0.0))
-        side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
-        needed.append(_support_under(centre, side, width) + _lowest_reach(facing, tangent, width, thickness))
-    # A cable over an edge does not follow the step: it bridges it. Take the
-    # highest support within reach, then average over the same reach; every
-    # point stays at least as high as its own support.
-    reach = max(1, round(10.0 / step))
-    widest = [max(needed[max(0, i - reach) : i + reach + 1]) for i in range(len(needed))]
-    smooth = [sum(widest[max(0, i - reach) : i + reach + 1]) / len(widest[max(0, i - reach) : i + reach + 1]) for i in range(len(widest))]
-    for index, centre in enumerate(path):
-        near_held = any(held[k] and abs(where[index] - k) < 0.5 for k in range(len(held)))
-        centre.z = max(centre.z, needed[index] if near_held else smooth[index])
-    return path, facings
-
-
-# ---------------------------------------------------------------- flat cables: legs, folds, mesh
-
-RIBBON_STEP = 4.0
-# How far before and after a fold a leg must run straight: half the width of the widest cable and a margin.
-FOLD_GUARD = 24.0
-
-
-def _flat(vector: Vector) -> Vector:
-    found = Vector((vector.x, vector.y, 0.0))
-    return found.normalized() if found.length > 1e-6 else Vector((1.0, 0.0, 0.0))
-
-
-def _guarded(points: list[Point], normals: list[Point] | None, fold_at_start: bool, fold_at_end: bool) -> tuple[list[Point], list[Point] | None]:
-    """The points of a leg with one more point before a fold, so that the curve through them ends straight."""
-    found = list(points)
-    facing = list(normals) if normals is not None else None
-    if fold_at_end and len(found) >= 2:
-        a, b = Vector(found[-2][:2]), Vector(found[-1][:2])
-        if (b - a).length > FOLD_GUARD + 6.0:
-            guard = b - (b - a).normalized() * FOLD_GUARD
-            found.insert(-1, (guard.x, guard.y, found[-1][2]) if len(found[-1]) >= 3 else (guard.x, guard.y))
-            if facing is not None:
-                facing.insert(-1, facing[-1])
-    if fold_at_start and len(found) >= 2:
-        a, b = Vector(found[0][:2]), Vector(found[1][:2])
-        if (b - a).length > FOLD_GUARD + 6.0:
-            guard = a + (b - a).normalized() * FOLD_GUARD
-            found.insert(1, (guard.x, guard.y, found[0][2]) if len(found[0]) >= 3 else (guard.x, guard.y))
-            if facing is not None:
-                facing.insert(1, facing[0])
-    return found, facing
-
-
-@dataclass
-class _Piece:
-    """One leg as built: its centre line, the way its flat side faces, and the creases that cut its ends."""
-
-    path: list[Vector]
-    facings: list[Vector]
-    # (corner, direction of the leg there, shear): the cable ends on the line through the corner whose
-    # points at s across the cable lie shear * s along it.
-    start_cut: tuple[Vector, Vector, float] | None = None
-    end_cut: tuple[Vector, Vector, float] | None = None
-
-
-def _shear(crease: Vector, along: Vector) -> float:
-    side = Vector((along.y, -along.x, 0.0))
-    across = crease.dot(side)
-    return crease.dot(along) / across if abs(across) > 1e-6 else 0.0
-
-
-def ribbon_pieces(route: Route) -> list[_Piece]:
-    """The legs of a flat cable as they lie: each one rests on the legs and cables laid before it."""
-    pieces: list[_Piece] = []
-    last = len(route.legs) - 1
-    for index, (points, normals) in enumerate(route.legs):
-        points, normals = _guarded(points, normals, index > 0, index < last)
-        path, facings = centre_line(points, normals, route.size, RIBBON_THICKNESS, RIBBON_STEP)
-        piece = _Piece(path, facings)
-        if index > 0:
-            before = pieces[-1]
-            into, out = _flat(before.path[-1] - before.path[-2]), _flat(path[1] - path[0])
-            crease = into - out
-            corner = path[0].copy()
-            reach = 0.5 * route.size * abs(_shear(crease, out)) + 2.0
-            count = math.ceil(reach / RIBBON_STEP)
-            # Both legs run on past the corner to the far end of the crease; the mesh is cut on the crease.
-            piece.path = [corner - out * (RIBBON_STEP * k) for k in range(count, 0, -1)] + path
-            piece.facings = [facings[0]] * count + facings
-            piece.start_cut = (corner, out, _shear(crease, out))
-            end = before.path[-1].copy()
-            before.path += [end + into * (RIBBON_STEP * k) for k in range(1, count + 1)]
-            before.facings += [before.facings[-1]] * count
-            before.end_cut = (end, into, _shear(crease, into))
-        _lay_in_bed(piece.path, piece.facings, route.size, RIBBON_THICKNESS)
-        pieces.append(piece)
-    return pieces
-
-
-def _stations_across(route: Route) -> tuple[list[tuple[float, float]], list[int], list[str]]:
-    """Across a flat cable: (offset, lift) of every line of vertices on its top, the material of every strip
-    between two lines, and the materials."""
-    half = route.size / 2
-    if isinstance(route.colours, str):
-        # A grey cable: one red conductor at the edge (conductor 1), then pairs of conductors with a dark
-        # line between them.
-        materials = [route.colours, "ribbon_groove", "ribbon_mark"]
-        lines, strips = [(-half, 0.0), (-half + PITCH, 0.0)], [2]
-        at = -half + PITCH
-        while at < half - 1e-6:
-            rib = min(2.0 * PITCH - GROOVE, half - at)
-            at += rib
-            lines.append((at, 0.0))
-            strips.append(0)
-            if at < half - GROOVE - 1e-6:
-                at += GROOVE
-                lines.append((at, 0.0))
-                strips.append(1)
-        return lines, strips, materials
-    # A colour cable: every strand a low ridge.
-    materials = list(route.colours)
-    strand = route.size / len(materials)
-    lines, strips = [(-half, 0.0)], []
-    for index in range(len(materials)):
-        lines += [(-half + strand * (index + 0.5), STRAND_CREST), (-half + strand * (index + 1), 0.0)]
-        strips += [index, index]
-    return lines, strips, materials
-
-
-def _thinned(path: list[Vector], facings: list[Vector], tolerance: float = 0.15, turn_deg: float = 4.0) -> list[int]:
-    """Indices of the points that are needed: a straight, untwisted run keeps its two ends only."""
-    keep = [0]
-    anchor = 0
-    limit = math.cos(math.radians(turn_deg))
-    for index in range(2, len(path)):
-        run = path[index] - path[anchor]
-        length = run.length
-        straight = length > 1e-6 and facings[index].dot(facings[anchor]) > limit
-        if straight:
-            for between in range(anchor + 1, index):
-                offset = path[between] - path[anchor]
-                if (offset - run * (offset.dot(run) / (length * length))).length > tolerance or facings[between].dot(facings[anchor]) < limit:
-                    straight = False
-                    break
-        if not straight:
-            anchor = index - 1
-            keep.append(anchor)
-    keep.append(len(path) - 1)
-    return keep
-
-
-def _cut(point: Vector, row: Vector, offset: float, piece: _Piece, reach: float) -> Vector:
-    """Move a vertex of a row back onto the crease of a fold if it lies beyond it."""
-    if piece.end_cut is not None:
-        corner, along, shear = piece.end_cut
-        beyond = (row - corner).xy.dot(along.xy)
-        if abs(beyond) <= reach and beyond > shear * offset:
-            point = point - along * (beyond - shear * offset)
-    if piece.start_cut is not None:
-        corner, along, shear = piece.start_cut
-        beyond = (row - corner).xy.dot(along.xy)
-        if abs(beyond) <= reach and beyond < shear * offset:
-            point = point + along * (shear * offset - beyond)
-    return point
-
-
-def draw_ribbon(route: Route, parent: bpy.types.Object) -> list[Vector]:
-    pieces = ribbon_pieces(route)
-    lines, strips, materials = _stations_across(route)
-    half = RIBBON_THICKNESS / 2
-    reach = route.size + RIBBON_STEP
-    # The underside is one strip: grey for a grey cable, the middle strand for a colour cable.
-    underside = 0 if isinstance(route.colours, str) else len(materials) // 2
-    built = bmesh.new()
-
-    def face(corners: list, material: int) -> None:
-        # A strip that a crease cut down to nothing leaves no face.
-        if (corners[1].co - corners[0].co).cross(corners[3].co - corners[0].co).length + (corners[1].co - corners[2].co).cross(corners[3].co - corners[2].co).length < 1e-4:
-            return
-        built.faces.new(corners).material_index = material
-
-    for piece in pieces:
-        tangents = kit._tangents(piece.path)
-        rows = []
-        for index in _thinned(piece.path, piece.facings):
-            centre, tangent = piece.path[index], tangents[index]
-            facing = piece.facings[index] - piece.facings[index].dot(tangent) * tangent
-            # A cable that runs along its own normal has no side to face; it keeps the last one.
-            facing = facing.normalized() if facing.length > 1e-6 else rows[-1][1]
-            side = tangent.cross(facing).normalized()
-            top = [built.verts.new(_cut(centre + side * offset + facing * (half + lift), centre, offset, piece, reach)) for offset, lift in lines]
-            bottom = [built.verts.new(_cut(centre + side * offset - facing * half, centre, offset, piece, reach)) for offset in (lines[0][0], lines[-1][0])]
-            rows.append((top, facing, bottom))
-        for (top_a, _, bottom_a), (top_b, _, bottom_b) in zip(rows, rows[1:]):
-            for strip, material in enumerate(strips):
-                face([top_a[strip], top_a[strip + 1], top_b[strip + 1], top_b[strip]], material)
-            face([bottom_a[0], bottom_b[0], bottom_b[1], bottom_a[1]], underside)
-            face([top_a[0], top_b[0], bottom_b[0], bottom_a[0]], strips[0])
-            face([top_a[-1], bottom_a[1], bottom_b[1], top_b[-1]], strips[-1])
-    kit.add(route.name, parent, kit.from_bmesh(route.name, built, smooth=True), materials)
-    line = [point for piece in pieces for point in piece.path]
-    for end, plug in ((0, route.plugs[0]), (-1, route.plugs[1])):
-        if plug == "idc":
-            path = pieces[end].path
-            inward = path[1] - path[0] if end == 0 else path[-2] - path[-1]
-            _idc_plug(f"{route.name}_plug_{'start' if end == 0 else 'end'}", parent, path[end], inward, route.size)
-    return line
-
-
-# Press-on connector of a flat cable: 6 mm along the cable, 8.5 mm high, 2.5 mm wider than the cable on each
-# side (TE Micro-MaTch and IDC sockets are about that; estimate).
-IDC_ALONG = (-6.0, 2.0)
-IDC_HEIGHT = (-4.5, 4.0)
-IDC_MARGIN = 2.5
-
-
-def _idc_plug(name: str, parent: bpy.types.Object | None, at: Vector, inward: Vector, width: float) -> None:
-    """A black block a little wider than the cable, over its end. The cables laid later lie on it."""
-    middle = at + _flat(inward) * (0.5 * (IDC_ALONG[0] + IDC_ALONG[1]))
-    _raise_bed(middle, _flat(inward), 0.5 * (IDC_ALONG[1] - IDC_ALONG[0]), width / 2 + IDC_MARGIN, at.z + IDC_HEIGHT[1])
-    if parent is None:
-        return
-    across = math.degrees(math.atan2(inward.y, inward.x)) if Vector((inward.x, inward.y)).length > 1e-6 else 0.0
-    holder = kit.group(name, parent, FROM_PHOTOS, tuple(at), across)
-    kit.box("body", holder, (IDC_ALONG[0], -width / 2 - IDC_MARGIN, IDC_HEIGHT[0]), (IDC_ALONG[1], width / 2 + IDC_MARGIN, IDC_HEIGHT[1]), "connector", bevel=0.6)
-
-
-def lay_ribbon(route: Route) -> list[Vector]:
-    """The centre line of a flat cable without drawing it; the bed is filled as when it is drawn."""
-    pieces = ribbon_pieces(route)
-    for end, plug in ((0, route.plugs[0]), (-1, route.plugs[1])):
-        if plug == "idc":
-            path = pieces[end].path
-            _idc_plug("", None, path[end], path[1] - path[0] if end == 0 else path[-2] - path[-1], route.size)
-    return [point for piece in pieces for point in piece.path]
-
-
-# ---------------------------------------------------------------- round cables
-
-
-def _rounded(points: Sequence[Point], radius: float = 3.0) -> list[Vector]:
-    """A polyline with its corners rounded: a wire planned on a grid keeps to its route and has no kinks."""
-    given = [Vector(point) for point in points]
-    found = [given[0]]
-    for before, corner, after in zip(given, given[1:], given[2:]):
-        into, out = corner - before, after - corner
-        if into.length < 1e-6 or out.length < 1e-6:
-            continue
-        cut = min(radius, 0.45 * into.length, 0.45 * out.length)
-        a, b = corner - into.normalized() * cut, corner + out.normalized() * cut
-        if into.normalized().dot(out.normalized()) > 0.995:
-            found.append(corner)
-            continue
-        found += [a, 0.25 * a + 0.5 * corner + 0.25 * b, b]
-    found.append(given[-1])
-    return found
-
-
-def _tube(name: str, parent: bpy.types.Object, path: list[Vector], radius: float, colour: str, sides: int) -> bpy.types.Object:
-    """A round cable along the given points, one ring at each (kit.tube puts a ring every few millimetres,
-    which a straight wire does not need)."""
-    tangents = kit._tangents(path)
-    across = tangents[0].orthogonal().normalized()
-    built = bmesh.new()
-    rings = []
-    for centre, tangent in zip(path, tangents):
-        across = across - across.dot(tangent) * tangent
-        across = across.normalized() if across.length > 1e-6 else tangent.orthogonal().normalized()
-        other = tangent.cross(across)
-        rings.append([built.verts.new(centre + radius * (math.cos(2 * math.pi * side / sides) * across + math.sin(2 * math.pi * side / sides) * other)) for side in range(sides)])
-    for before, after in zip(rings, rings[1:]):
-        for side in range(sides):
-            built.faces.new((before[side], before[(side + 1) % sides], after[(side + 1) % sides], after[side]))
-    built.faces.new(reversed(rings[0]))
-    built.faces.new(rings[-1])
-    return kit.add(name, parent, kit.from_bmesh(name, built, smooth=True), colour)
-
-
-def wire_line(route: Route) -> list[Vector]:
-    return _rounded(route.points)
-
-
-def _resampled(line: list[Vector], step: float) -> list[Vector]:
-    found = [line[0]]
-    for a, b in zip(line, line[1:]):
-        pieces = max(1, math.ceil((b - a).length / step))
-        found += [a.lerp(b, piece / pieces) for piece in range(1, pieces + 1)]
-    return found
-
-
-# Twisted by hand: a loose lay of about 30 mm (photos 3, 4).
-PAIR_LAY = 30.0
-
-
-def draw_wire(route: Route, parent: bpy.types.Object) -> list[Vector]:
-    line = wire_line(route)
-    if route.kind == "pair":
-        _draw_pair(route, line, parent)
-    else:
-        _tube(route.name, parent, line, route.size, route.colours, sides=6)
-    if route.plugs[0] is not None:
-        _turned_box(f"{route.name}_plug", parent, line[0], line[1] - line[0], PLUG_HALF, route.plugs[0])
-    total = sum((b - a).length for a, b in zip(line, line[1:]))
-    for at in route.ties:
-        travelled = 0.0
-        for a, b in zip(line, line[1:]):
-            if travelled + (b - a).length >= at * total:
-                _turned_box(f"{route.name}_tie", parent, a.lerp(b, 0.5), b - a, TIE_HALF, "rubber")
-                break
-            travelled += (b - a).length
-    return line
-
-
-def _draw_pair(route: Route, line: list[Vector], parent: bpy.types.Object) -> None:
-    """Two wires twisted about each other, as fischertechnik cables are twisted by hand in the photos."""
-    line = _resampled(line, PAIR_LAY / 6.0)
-    tangents = kit._tangents(line)
-    across = tangents[0].orthogonal().normalized()
-    strands: list[list[Vector]] = [[], []]
-    travelled = 0.0
-    for index, (centre, tangent) in enumerate(zip(line, tangents)):
-        if index:
-            travelled += (centre - line[index - 1]).length
-        across = across - across.dot(tangent) * tangent
-        across = across.normalized() if across.length > 1e-6 else tangent.orthogonal().normalized()
-        other = tangent.cross(across)
-        angle = 2.0 * math.pi * travelled / PAIR_LAY
-        offset = route.size * (math.cos(angle) * across + math.sin(angle) * other)
-        strands[0].append(centre + offset)
-        strands[1].append(centre - offset)
-    colours = route.colours if isinstance(route.colours, tuple) else (route.colours, route.colours)
-    for strand, colour in zip(strands, colours):
-        _tube(f"{route.name}_{colour}", parent, strand, route.size, colour, sides=4)
-
-
-# fischertechnik plug: 7 x 5 x 5 mm, green or red (photos). Cable tie: a black band round the wire (photos 1, 3).
-PLUG_HALF = (3.5, 2.5, 2.5)
-TIE_HALF = (1.4, 2.4, 2.4)
-
-
-def _turned_box(name: str, parent: bpy.types.Object, at: Vector, along: Vector, half: Point, colour: str) -> None:
-    flat = Vector((along.x, along.y, 0.0))
-    turn = math.degrees(math.atan2(flat.y, flat.x)) if flat.length > 1e-6 else 0.0
-    holder = kit.group(name, parent, FROM_PHOTOS, tuple(at), turn)
-    kit.box("body", holder, (-half[0], -half[1], -half[2]), tuple(half), colour)
-
-
-# ---------------------------------------------------------------- grey flat cables
-
-# The five cables leave the carrier as five sheets on edge (plc.RIBBON_OUTLETS: headers 6 mm apart), turn
-# flat and run as one stack. Each lies 0.75 mm beside the one below it, so that the stack shows its edges.
-STACK_SHIFT = 0.75
-# First leg, to the east, on the tray beside the carrier: each cable keeps the y of its header, so the five
-# lie fanned out like a hand of cards (estimate: this stretch is hidden in every photo).
-# Second leg, to the back, on the strip of tray between the carrier and the warehouse plate: its east edge
-# stays 2 mm off the plate (x -391), its west edge off the router cable that comes down at x -437.
-# 5 mm further west than that: the foot of the warehouse crane (HBWCraneVerticalStructure, from Z 75) travels
-# along x -399 and would scrape the top cables of the stack at the fold.
-LANE_NORTH_X = -421.0
-# Third leg, along the back of the warehouse plate, between the crane's encoder motor (y 240) and the
-# Raspberry Pi (y 284); official top-down photo: y 220 to 265 on that unit.
-LANE_BACK = 261.0
-# The stack lies on the router's network cable and the Pi's USB cable (electronics.py: tops at Z 77.6 and
-# 76), from where it crosses them on the tray to where they leave the lane on the plate.
-OVER_CABLES = 80.3
-# The aisle between the warehouse and the gripper robot: the cables to VGR and SLD side by side, half
-# over each other (official top-down photo: x -112 to -45; video: x -120 to -60).
-AISLE_VGR_X = -86.0
-AISLE_SLD_X = -62.0
-# The cables to SSC and MPO turn to the back between the two boards of the back row.
-BACK_ROW_X = -104.0
-# Across the gripper plate in front of its board, to the sorting line (official photo: y -40 to +3;
-# from_photos.md, "Official top-down photo").
-LANE_FRONT = -17.0
-
-
-def _trunk(station: str, index: int) -> tuple[list[Leg], float, float]:
-    """The legs from the PLC to the back of the warehouse plate, the y of the lane there and the height of
-    the cable on a board under the stack."""
-    x, y, z = outlet(station, index)
-    shift = STACK_SHIFT * (index - 2)
-    first, north, lane = y, LANE_NORTH_X - shift, LANE_BACK + shift
-    over = OVER_CABLES + RIBBON_THICKNESS * index
-    on_edge = (0.0, 1.0, 0.0)
-    legs: list[Leg] = [
-        (
-            # The CPU housing hangs over the headers from Z 118: the sheet on edge starts 4 mm below their middle.
-            [(x, y, z - 4.0), (x + 12.0, y, z - 7.0), (x + 32.0, first, z - 15.0), (x + 52.0, first), (north - FOLD_GUARD, first), (north, first)],
-            [on_edge, on_edge, (0.0, 0.6, 0.8), UP, UP, UP],
-        ),
-        ([(north, first), (north, 200.0), (north, 238.0, over), (north, lane, over)], None),
-    ]
-    return legs, lane, over
-
-
-def _on_board(index: int) -> float:
-    """Centre height of the cable number index of the stack where the stack lies on a board."""
-    return TRAY_TOP + electronics.STANDOFF + electronics.PCB + ON_BOARD + RIBBON_THICKNESS * (index - 0.5) + 0.2
-
-
-def grey_routes() -> list[Route]:
-    """One grey cable per board, in the order they are laid: the first lies lowest."""
-    routes = []
-    for index, station in enumerate(STATIONS):
-        target = board(station)
-        if target is None:
-            continue
-        hx, hy, hz = plc_header(target)
-        legs, lane, over = _trunk(station, index)
-        north = legs[-1][0][0][0]
-        # Along the back of the warehouse plate: on the two cables, then up onto the warehouse's board.
-        east: list[Point] = [(north, lane, over), (-391.0, lane, over), (-335.0, lane, over), (-300.0, lane, over + 1.0), (-262.0, lane, over + 2.6)]
-        end_z = hz + 3.0
-        if station == "HBW":
-            # The lowest of the stack: on its own board it folds to the back, into ST1 (electronics.py: ST1
-            # lies at the back of the board, 27 mm behind the lane).
-            legs += [(east + [(-236.0, lane), (hx, lane)], None), ([(hx, lane), (hx, hy - 3.0, end_z)], None)]
-        else:
-            # Over the gap between the warehouse's board and the next one the stack keeps its height.
-            east += [(-236.0, lane), (-140.0, lane), (-118.0, lane, _on_board(index))]
-            if station == "SSC":
-                # On along the lane, half on the front edge of the camera station's board, then to the back
-                # into ST1. Held at the height of the relays: the lane's middle is in front of the board.
-                held = _on_board(index)
-                legs += [
-                    (east + [(-100.0, lane, held), (hx - FOLD_GUARD, lane, held), (hx, lane, held)], None),
-                    ([(hx, lane, held), (hx, lane + FOLD_GUARD, held), (hx, hy - 3.0, end_z)], None),
-                ]
-            elif station == "MPO":
-                # Along the back edge of the tray (official photo: y 335 to 365), then onto the MPO's board.
-                back = BACK_ROW_X - STACK_SHIFT * (index - 2)
-                # ST1 lies 21 mm in front of that lane: the cable folds forward and goes down into it.
-                along = 349.0
-                legs += [
-                    (east + [(back, lane, _on_board(index))], None),
-                    ([(back, lane), (back, along)], None),
-                    ([(back, along), (-60.0, along), (40.0, along), (100.0, along), (hx, along)], None),
-                    ([(hx, along), (hx, hy + 3.0, end_z)], None),
-                ]
-            elif station == "VGR":
-                # Down the aisle, across the front of the gripper's board and back into ST1.
-                legs += [
-                    (east + [(-100.0, lane, _on_board(index)), (AISLE_VGR_X, lane)], None),
-                    ([(AISLE_VGR_X, lane), (AISLE_VGR_X, 120.0), (AISLE_VGR_X, LANE_FRONT + 1.0)], None),
-                    ([(AISLE_VGR_X, LANE_FRONT + 1.0), (-45.0, LANE_FRONT + 1.0), (hx, LANE_FRONT + 1.0)], None),
-                    ([(hx, LANE_FRONT + 1.0), (hx, hy - 3.0, end_z)], None),
-                ]
-            else:
-                # Beside the VGR cable down the aisle, over the gripper's board and its compressor block
-                # (9 V CAD: VGRCompressorCircuit and VGRMobilePart, tops at Z 92 to 93), to the sorting line.
-                block = 93.4
-                legs += [
-                    (east + [(-100.0, lane, _on_board(index)), (AISLE_SLD_X, lane)], None),
-                    ([(AISLE_SLD_X, lane), (AISLE_SLD_X, 120.0), (AISLE_SLD_X, LANE_FRONT - 1.0)], None),
-                    (
-                        [
-                            (AISLE_SLD_X, LANE_FRONT - 1.0),
-                            (-30.0, LANE_FRONT - 1.0),
-                            (60.0, LANE_FRONT - 1.0),
-                            (94.0, LANE_FRONT - 1.0, block - 5.0),
-                            (110.0, LANE_FRONT - 1.0, block),
-                            (150.0, LANE_FRONT - 1.0, block),
-                            (182.0, 0.5 * (LANE_FRONT - 1.0 + hy), block - 4.0),
-                            (hx - 14.0, hy, end_z + 3.0),
-                            (hx - 3.0, hy, end_z),
-                        ],
-                        None,
-                    ),
-                ]
-        # No plug at the PLC end: plc.py draws the headers there.
-        routes.append(Route(f"ribbon_grey_PLC_{station}", "ribbon", GREY_WIDTH, "ribbon_flat", legs=legs, plugs=(None, "idc")))
-
-    # Photo 1 and the official top-down photo: a narrower grey cable from the gripper robot's board down the
-    # aisle to the delivery station, beside the TXT.
-    vgr = board("VGR")
-    if vgr is not None:
-        x0, x1, y0, y1, top = next(r for r, n in zip(_board_rectangles(), electronics.ADAPTER_BOARDS) if n == vgr)
-        sx, sy = x0 + 6.0, y1 - 20.0
-        # West of the TXT's USB cable, which leaves the aisle at y -170 for its plug at x -60.
-        aisle = 0.5 * (AISLE_VGR_X + AISLE_SLD_X) - 9.0
-        end = STATION_ENDS["DPS"][0]
-        legs = [
-            ([(sx, sy, top + 5.0), (sx - 13.0, sy, top + 3.0), (aisle, sy)], None),
-            ([(aisle, sy), (aisle, -60.0), (aisle, -200.0), (aisle, end[1])], None),
-            # Flat on the plate below the USB cable (bottom Z 74 there), then up into the plug.
-            ([(aisle, end[1]), (end[0] - 12.0, end[1]), end], None),
-        ]
-        routes.append(Route("ribbon_grey_VGR_DPS", "ribbon", DPS_GREY_WIDTH, "ribbon_flat", legs=legs, plugs=("idc", "idc")))
-    return routes
-
-
-# ---------------------------------------------------------------- colour flat cables
-
-
-def _from_model_header(name: str, index: int, out_deg: float, along: float = 0.0) -> list[Point]:
-    """Up out of a model header, bent over towards out_deg (factory frame)."""
-    x, y, z = model_header(name, index, along)
-    ahead = Vector((math.cos(math.radians(out_deg)), math.sin(math.radians(out_deg)), 0.0))
-    return [(x, y, z + 3.0), (x + ahead.x * 10.0, y + ahead.y * 10.0, z + 5.0), (x + ahead.x * 24.0, y + ahead.y * 24.0, z + 3.5)]
-
-
-# Top-down video of our factory and the official top-down photo: three colour cables side by side on the
-# warehouse plate, x -167 to -205, from under the router (y 205) to the conveyor (y -35 to -80), held by two
-# black cable ties (video: y 160 and y 5).
-RACK_LANES = (-199.0, -186.0, -173.0)
-RACK_TIES = (160.0, 5.0)
-# Where they pass the router's holder (electronics.ROUTER_HOLDER_X: blocks 15 mm wide at x -222 and -173):
-# two between the blocks, the third east of the east block. A foot of the 9 V CAD's router bracket stands
-# at x -212, y 186 to 201, so the first keeps east of x -209.
-UNDER_ROUTER = (-201.5, -188.0, -157.5)
-
-
-def rainbow_routes() -> list[Route]:
-    rb = tuple(kit.RAINBOW)
-    ends = STATION_ENDS
-    plans: list[tuple[str, list[list[Point]]]] = []
-    hbw = board("HBW")
-    if hbw is not None:
-        # The model headers are at the front edge of the board (electronics.py), half under the router: the
-        # cables leave them to the front and drop onto the plate.
-        heads = (model_header(hbw, 1), model_header(hbw, 0, 6.5), model_header(hbw, 0, -6.5))
-        tails: tuple[list[Point], ...] = (
-            # Photo 2: the first turns under the rack and runs along the plate to the crane. On the way it
-            # passes below a box of the 9 V CAD (HBWOthers, underside Z 75.6) and through a link strut
-            # (ModulePhysicalLinks: a channel open below, free from Z 72.6 to 76.6 for y -26 to -50).
-            [(-199.0, 0.0), (-199.0, -20.0), (-203.0, -32.0), (-214.0, -38.0), (-240.0, -38.0), (-250.0, -38.0, 74.0), (-270.0, -38.0, 74.0), (-277.0, -42.0), (-281.0, -54.0), (-282.0, -95.0), ends["HBW"][2]],
-            [(-186.0, 0.0), ends["HBW"][0]],
-            [(-173.0, 0.0), (-171.0, -40.0), ends["HBW"][1]],
-        )
-        front = electronics.ROUTER_AT[1] - electronics.ROUTER_SIZE[1] / 2
-        for label, (x, y, z), under, lane, tail in zip(("crane", "rack", "conveyor"), heads, UNDER_ROUTER, RACK_LANES, tails):
-            start = [(x, y, z + 3.0), (x, y - 7.0, z + 4.0), (0.5 * (x + under), y - 14.0), (under, front + 22.0), (under, front + 14.0)]
-            middle = [(under, front + 2.0), (0.4 * under + 0.6 * lane, front - 14.0), (lane, front - 30.0), (lane, 100.0)]
-            plans.append((f"HBW_{label}", [start + middle + tail]))
-    ssc = board("SSC")
-    if ssc is not None:
-        # From the first header to the front, down onto the plate at the foot of the camera station.
-        plans.append(("SSC", [_from_model_header(ssc, 0, -90.0) + [ends["SSC"][0]]]))
-    vgr = board("VGR")
-    if vgr is not None:
-        plans.append(("VGR", [_from_model_header(vgr, 1, -90.0) + [(4.0, -47.0), ends["VGR"][0]]]))
-    sld = board("SLD")
-    if sld is not None:
-        # Two belt supports of the sorting line stand 6 mm in front of the board (9 V CAD: x 285 to 302,
-        # y 10 to 25 and y -50 to -35). Each cable folds right at its header and runs along the edge of the board.
-        for label, index, towards, tail in (
-            ("SLD_entry", 0, 26.0, [(281.0, 44.0), ends["SLD"][1]]),
-            ("SLD_ramp", 1, -90.0, [ends["SLD"][0]]),
-        ):
-            x, y, z = model_header(sld, index)
-            turn = x + RAINBOW_WIDTH / 2 + 2.0
-            plans.append((label, [[(x, y, z + 3.0), (turn, y, z + 3.4)], [(turn, y), (turn, towards)] + tail]))
-    mpo = board("MPO")
-    if mpo is not None:
-        # Both leave the front edge of the board and end on the plate in front of it.
-        # The second header hangs over the gap between the two plates of the station: its cable crosses
-        # to the oven's plate. The other passes over a valve of the 9 V CAD (NAUO1044, top Z 81.5).
-        x, y, z = model_header(mpo, 1)
-        plans.append(("MPO_oven", [[(x, y, z + 3.0), (x, y - 8.0, z + 4.0), (x - 1.0, y - 18.0), (x - 2.0, y - 31.0), ends["MPO"][1]]]))
-        x, y, z = model_header(mpo, 0)
-        plans.append(("MPO_saw", [[(x, y, z + 3.0), (x, y - 8.0, z + 3.0), (x, y - 19.0, 83.0), ends["MPO"][0]]]))
-    # The delivery station's grey cable ends on the plate beside the TXT; a colour cable carries on behind its parts.
-    start, end = ends["DPS"][0], ends["DPS"][1]
-    # It passes below the TXT's USB cable where that climbs to its plug (bottom Z 80 at y -250), south of the
-    # two link struts between the plates (9 V CAD: ModulePhysicalLinks, to y -245).
-    plans.append(("DPS", [[(start[0] + 4.0, start[1], start[2]), (-28.0, -243.0), (-20.0, -250.0), (-8.0, -252.0), (40.0, -252.0), (80.0, -252.0), end]]))
-    return [Route(f"ribbon_rainbow_{label}", "ribbon", RAINBOW_WIDTH, rb, legs=[(leg, None) for leg in legs], plugs=("idc", "idc")) for label, legs in plans]
-
-
-def _rack_ties(parent: bpy.types.Object) -> None:
-    """The two black cable ties that hold the three colour cables on the warehouse plate."""
-    low, high = RACK_LANES[0] - RAINBOW_WIDTH / 2 - 1.5, RACK_LANES[-1] + RAINBOW_WIDTH / 2 + 1.5
-    for number, y in enumerate(RACK_TIES):
-        kit.box(f"ribbon_tie_{number + 1}", parent, (low, y - 1.8, STATION_PLATE_TOP), (high, y + 1.8, STATION_PLATE_TOP + RIBBON_THICKNESS + 1.6), "rubber")
-
-
-# ---------------------------------------------------------------- single wires
-
-# Planned by a script against the 9 V CAD (plan3d.py in the work directory) on 3 mm cells: a wire only passes
-# through free cells that touch fixed geometry of its station, so it hugs frames and plates and never crosses
-# bare tray. The first point lies on the part (CAD node named third), the last is an end of STATION_ENDS; a
-# wire on a moving body ends at the foot of that body.
-# (station, part, CAD node, joint the wire moves with or "", points)
-WIRES: tuple[tuple[str, str, str, str, tuple[Point, ...]], ...] = (
-    ('DPS', 'DPSBTSmartController', 'DPSBTSmartController', '', ((135.6, -282.8, 99.4), (133.5, -280.5, 96.2), (112.5, -280.5, 81.2), (106.5, -280.5, 75.2), (106.5, -277.5, 72.2), (100.5, -262.5, 72.2), (97.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSBTSmartController_b', 'DPSBTSmartController', '', ((135.4, -282.6, 100.0), (133.5, -280.5, 99.2), (106.5, -280.5, 78.2), (103.5, -277.5, 78.2), (100.5, -262.5, 72.2), (97.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSLightBarriersLED', 'DPSLightBarriersLED', '', ((39.0, -338.0, 97.6), (43.5, -340.5, 93.2), (46.5, -340.5, 90.2), (46.5, -337.5, 87.2), (49.5, -331.5, 84.2), (49.5, -304.5, 72.2), (91.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSLightBarriersLED_b', 'DPSLightBarriersLED', '', ((38.6, -338.1, 97.4), (40.5, -340.5, 93.2), (43.5, -340.5, 90.2), (43.5, -337.5, 87.2), (49.5, -331.5, 87.2), (49.5, -307.5, 78.2), (46.5, -307.5, 75.2), (46.5, -304.5, 72.2), (91.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSLightBarriersLED', 'DPSLightBarriersLED.001', '', ((208.7, -313.8, 143.5), (208.5, -313.5, 138.2), (208.5, -313.5, 129.2), (208.5, -310.5, 120.2), (208.5, -307.5, 117.2), (199.5, -283.5, 117.2), (196.5, -280.5, 117.2), (145.5, -280.5, 72.2), (121.5, -256.5, 72.2), (103.5, -256.5, 75.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSLightBarriersLED_b', 'DPSLightBarriersLED.001', '', ((208.7, -313.8, 143.5), (208.5, -313.5, 138.2), (211.5, -313.5, 129.2), (211.5, -310.5, 120.2), (211.5, -307.5, 117.2), (199.5, -280.5, 117.2), (148.5, -280.5, 72.2), (124.5, -256.5, 72.2), (103.5, -256.5, 78.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSOpticalColorSensor', 'DPSOpticalColorSensor', '', ((106.8, -295.2, 81.5), (109.5, -292.5, 78.2), (109.5, -277.5, 72.2), (97.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSOpticalColorSensor_b', 'DPSOpticalColorSensor', '', ((107.0, -295.8, 81.4), (109.5, -295.5, 78.2), (109.5, -274.5, 72.2), (97.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSPhotoTransistor', 'DPSPhotoTransistor', '', ((88.5, -318.0, 96.5), (88.5, -313.5, 93.2), (88.5, -304.5, 87.2), (85.5, -286.5, 87.2), (88.5, -280.5, 87.2), (91.5, -277.5, 81.2), (91.5, -262.5, 72.2), (91.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSPhotoTransistor_b', 'DPSPhotoTransistor', '', ((88.5, -318.3, 96.2), (88.5, -316.5, 93.2), (88.5, -301.5, 90.2), (85.5, -286.5, 90.2), (91.5, -280.5, 87.2), (91.5, -265.5, 72.2), (91.5, -259.5, 72.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSPhotoTransistor', 'DPSPhotoTransistor.001', '', ((259.7, -313.8, 143.5), (259.5, -313.5, 138.2), (244.5, -310.5, 117.2), (238.5, -307.5, 114.2), (223.5, -307.5, 99.2), (220.5, -310.5, 99.2), (217.5, -310.5, 96.2), (214.5, -307.5, 96.2), (208.5, -301.5, 96.2), (148.5, -301.5, 72.2), (106.5, -259.5, 72.2), (103.5, -256.5, 75.2), (95.0, -252.0, 76.0))),
-    ('DPS', 'DPSPhotoTransistor_b', 'DPSPhotoTransistor.001', '', ((259.7, -313.8, 143.5), (259.5, -313.5, 138.2), (241.5, -310.5, 117.2), (235.5, -307.5, 114.2), (214.5, -310.5, 96.2), (205.5, -301.5, 96.2), (148.5, -301.5, 75.2), (145.5, -295.5, 72.2), (106.5, -256.5, 72.2), (103.5, -256.5, 75.2), (95.0, -252.0, 76.0))),
-    ('HBW', 'HBWConveyorLightBarriersLEDEnd', 'HBWConveyorLightBarriersLEDEnd', '', ((-149.5, -121.5, 177.2), (-151.5, -121.5, 174.2), (-151.5, -121.5, 75.2), (-151.5, -118.5, 72.2), (-160.5, -79.5, 72.2), (-168.0, -76.0, 76.0))),
-    ('HBW', 'HBWConveyorLightBarriersLEDStart', 'HBWConveyorLightBarriersLEDStart', '', ((-254.3, -138.6, 177.5), (-256.5, -142.5, 174.2), (-256.5, -142.5, 105.2), (-256.5, -145.5, 75.2), (-259.5, -145.5, 72.2), (-274.5, -145.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('HBW', 'HBWConveyorMiniMotor', 'HBWConveyorMiniMotor', '', ((-194.0, -204.9, 108.6), (-193.5, -205.5, 111.2), (-199.5, -196.5, 111.2), (-211.5, -196.5, 99.2), (-211.5, -190.5, 90.2), (-217.5, -190.5, 78.2), (-220.5, -190.5, 75.2), (-235.5, -178.5, 72.2), (-274.5, -154.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('HBW', 'HBWConveyorMiniMotor_b', 'HBWConveyorMiniMotor', '', ((-193.9, -205.7, 107.5), (-193.5, -208.5, 108.2), (-208.5, -208.5, 108.2), (-211.5, -205.5, 102.2), (-211.5, -199.5, 99.2), (-211.5, -193.5, 93.2), (-217.5, -193.5, 78.2), (-220.5, -193.5, 75.2), (-235.5, -181.5, 72.2), (-274.5, -154.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('HBW', 'HBWConveyorOpticalColorSensor', 'HBWConveyorOpticalColorSensor', '', ((-194.3, -141.1, 169.5), (-196.5, -142.5, 165.2), (-256.5, -142.5, 102.2), (-256.5, -142.5, 75.2), (-259.5, -142.5, 72.2), (-274.5, -145.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('HBW', 'HBWConveyorPhotoTransistorEnd', 'HBWConveyorPhotoTransistorEnd', '', ((-149.4, -202.5, 174.6), (-151.5, -202.5, 171.2), (-151.5, -202.5, 126.2), (-151.5, -157.5, 81.2), (-151.5, -133.5, 78.2), (-151.5, -127.5, 72.2), (-160.5, -79.5, 72.2), (-168.0, -76.0, 76.0))),
-    ('HBW', 'HBWConveyorPhotoTransistorStart', 'HBWConveyorPhotoTransistorStart', '', ((-254.4, -202.5, 174.6), (-256.5, -202.5, 171.2), (-259.5, -199.5, 102.2), (-259.5, -181.5, 81.2), (-256.5, -181.5, 78.2), (-256.5, -181.5, 75.2), (-256.5, -178.5, 72.2), (-277.5, -157.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('HBW', 'HBWCraneEncoderMotor', 'HBWCraneEncoderMotor', '', ((-328.2, 226.5, 89.5), (-325.5, 226.5, 84.2), (-310.5, 226.5, 72.2), (-286.5, 226.5, 72.2), (-259.5, 244.5, 72.2), (-252.0, 250.0, 73.0))),
-    ('HBW', 'HBWCraneEncoderMotor_b', 'HBWCraneEncoderMotor', '', ((-328.0, 226.5, 89.7), (-325.5, 226.5, 87.2), (-313.5, 226.5, 78.2), (-310.5, 223.5, 75.2), (-307.5, 223.5, 72.2), (-280.5, 229.5, 72.2), (-259.5, 244.5, 72.2), (-252.0, 250.0, 73.0))),
-    ('HBW', 'HBWEnvironmentalSensor', 'HBWEnvironmentalSensor', '', ((-211.5, -247.8, 129.4), (-211.5, -247.5, 123.2), (-211.5, -247.5, 75.2), (-211.5, -244.5, 72.2), (-277.5, -178.5, 72.2), (-277.5, -157.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('HBW', 'HBWMiniSwitch', 'HBWMiniSwitch', '', ((-337.2, -244.9, 92.3), (-334.5, -241.5, 90.2), (-316.5, -241.5, 72.2), (-289.5, -235.5, 72.2), (-286.5, -232.5, 72.2), (-286.5, -157.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('HBW', 'HBWPhotoResistor', 'HBWPhotoResistor', '', ((-208.5, -249.0, 157.1), (-208.5, -244.5, 153.2), (-208.5, -247.5, 96.2), (-211.5, -247.5, 72.2), (-280.5, -175.5, 72.2), (-280.5, -157.5, 72.2), (-282.0, -150.0, 76.0))),
-    ('MPO', 'MPOBlinker', 'MPOBlinker', '', ((61.8, 178.5, 182.0), (64.5, 178.5, 186.2), (79.5, 178.5, 201.2), (112.5, 193.5, 201.2), (130.5, 193.5, 186.2), (139.5, 193.5, 177.2), (148.5, 193.5, 123.2), (148.5, 229.5, 84.2), (154.0, 230.0, 76.0))),
-    ('MPO', 'MPOConveyorLightBarriersLED', 'MPOConveyorLightBarriersLED', '', ((379.5, 129.9, 114.8), (379.5, 133.5, 111.2), (379.5, 133.5, 96.2), (355.5, 133.5, 72.2), (274.5, 196.5, 72.2), (250.5, 205.5, 72.2), (211.5, 241.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOConveyorMiniMotor', 'MPOConveyorMiniMotor', '', ((350.8, 253.5, 86.7), (349.5, 253.5, 81.2), (337.5, 253.5, 81.2), (307.5, 253.5, 72.2), (253.5, 253.5, 72.2), (211.5, 250.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOConveyorMiniMotor_b', 'MPOConveyorMiniMotor', '', ((350.6, 253.5, 86.8), (349.5, 253.5, 84.2), (289.5, 253.5, 84.2), (247.5, 253.5, 72.2), (211.5, 250.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOConveyorPhotoTransistor', 'MPOConveyorPhotoTransistor', '', ((298.0, 129.8, 114.8), (295.5, 133.5, 111.2), (295.5, 154.5, 108.2), (292.5, 154.5, 105.2), (292.5, 157.5, 102.2), (283.5, 169.5, 99.2), (274.5, 169.5, 90.2), (274.5, 178.5, 81.2), (268.5, 178.5, 75.2), (268.5, 181.5, 72.2), (211.5, 241.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOCraneMiniSwitchFeeder', 'MPOCraneMiniSwitchFeeder', '', ((282.0, 111.2, 93.2), (280.5, 115.5, 93.2), (280.5, 118.5, 90.2), (280.5, 118.5, 84.2), (271.5, 118.5, 75.2), (271.5, 121.5, 72.2), (205.5, 208.5, 72.2), (205.5, 238.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOFeederMiniMotor', 'MPOFeederMiniMotor', '', ((301.9, 234.6, 88.1), (298.5, 232.5, 84.2), (289.5, 232.5, 81.2), (271.5, 232.5, 81.2), (253.5, 232.5, 72.2), (211.5, 241.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOFeederMiniMotor_b', 'MPOFeederMiniMotor', '', ((302.3, 249.7, 86.7), (298.5, 250.5, 84.2), (253.5, 253.5, 78.2), (253.5, 247.5, 72.2), (211.5, 247.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOFeederMiniSwitchEnd', 'MPOFeederMiniSwitchEnd', '', ((285.2, 155.1, 100.3), (280.5, 157.5, 99.2), (277.5, 160.5, 96.2), (274.5, 178.5, 75.2), (274.5, 181.5, 72.2), (211.5, 241.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOFeederMiniSwitchSaw', 'MPOFeederMiniSwitchSaw', '', ((250.0, 244.5, 89.9), (253.5, 244.5, 87.2), (253.5, 244.5, 75.2), (250.5, 244.5, 72.2), (211.5, 244.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOFeederMiniSwitchStart', 'MPOFeederMiniSwitchStart', '', ((270.7, 141.2, 102.2), (268.5, 145.5, 99.2), (268.5, 148.5, 96.2), (265.5, 151.5, 96.2), (253.5, 151.5, 84.2), (250.5, 166.5, 72.2), (229.5, 217.5, 72.2), (229.5, 226.5, 75.2), (220.5, 229.5, 72.2), (211.5, 241.5, 72.2), (204.0, 246.0, 76.0))),
-    ('MPO', 'MPOOvenLightBarriersLED', 'MPOOvenLightBarriersLED', '', ((-7.2, 144.9, 137.6), (-10.5, 148.5, 135.2), (-10.5, 157.5, 117.2), (1.5, 157.5, 105.2), (4.5, 166.5, 93.2), (4.5, 172.5, 81.2), (4.5, 175.5, 78.2), (4.5, 178.5, 75.2), (7.5, 178.5, 72.2), (55.5, 196.5, 72.2), (127.5, 199.5, 72.2), (148.5, 220.5, 72.2), (148.5, 223.5, 72.2), (154.0, 230.0, 76.0))),
-    ('MPO', 'MPOOvenPhotoTransistor', 'MPOOvenPhotoTransistor', '', ((99.7, 144.8, 137.6), (103.5, 148.5, 135.2), (103.5, 154.5, 126.2), (124.5, 154.5, 105.2), (124.5, 172.5, 87.2), (130.5, 178.5, 84.2), (136.5, 196.5, 72.2), (148.5, 223.5, 72.2), (154.0, 230.0, 76.0))),
-    ('MPO', 'MPOOvenTrayMiniMotor', 'MPOOvenTrayMiniMotor', '', ((61.9, 248.7, 75.9), (64.5, 247.5, 72.2), (79.5, 247.5, 72.2), (97.5, 256.5, 72.2), (124.5, 256.5, 72.2), (148.5, 235.5, 72.2), (154.0, 230.0, 76.0))),
-    ('MPO', 'MPOOvenTrayMiniMotor_b', 'MPOOvenTrayMiniMotor', '', ((61.8, 264.8, 76.1), (64.5, 268.5, 72.2), (106.5, 265.5, 72.2), (139.5, 244.5, 72.2), (148.5, 235.5, 72.2), (154.0, 230.0, 76.0))),
-    ('MPO', 'MPOOvenTrayMiniSwitch', 'MPOOvenTrayMiniSwitch', '', ((84.2, 159.8, 84.8), (88.5, 166.5, 78.2), (88.5, 178.5, 72.2), (109.5, 196.5, 72.2), (133.5, 202.5, 72.2), (148.5, 223.5, 72.2), (154.0, 230.0, 76.0))),
-    ('MPO', 'MPOSawMotor', 'MPOSawMotor', '', ((211.9, 263.7, 174.7), (214.5, 262.5, 171.2), (214.5, 262.5, 81.2), (211.5, 262.5, 75.2), (211.5, 259.5, 72.2), (211.5, 250.5, 72.2), (204.0, 246.0, 76.0))),
-    ('SLD', 'SLDLightBarriersLEDBlue', 'SLDLightBarriersLEDBlue', '', ((248.0, -292.1, 101.4), (244.5, -289.5, 105.2), (238.5, -283.5, 105.2), (238.5, -226.5, 102.2), (238.5, -196.5, 102.2), (241.5, -151.5, 105.2), (244.5, -145.5, 105.2), (250.5, -139.5, 105.2), (253.5, -139.5, 102.2), (265.5, -127.5, 102.2), (274.5, -127.5, 93.2), (274.5, -121.5, 84.2), (274.5, -121.5, 75.2), (274.5, -118.5, 72.2), (274.5, -115.5, 72.2), (277.0, -108.0, 76.0))),
-    ('SLD', 'SLDLightBarriersLEDEntry', 'SLDLightBarriersLEDEntry', '', ((313.0, 83.3, 114.8), (310.5, 79.5, 111.2), (310.5, 76.5, 111.2), (304.5, 70.5, 111.2), (304.5, 61.5, 102.2), (304.5, 61.5, 84.2), (298.5, 61.5, 78.2), (298.5, 61.5, 75.2), (295.5, 61.5, 72.2), (288.0, 59.0, 76.0))),
-    ('SLD', 'SLDLightBarriersLEDRed', 'SLDLightBarriersLEDRed', '', ((274.5, -231.5, 96.2), (274.5, -229.5, 96.2), (277.5, -220.5, 96.2), (277.5, -205.5, 96.2), (277.5, -199.5, 102.2), (277.5, -166.5, 102.2), (277.5, -166.5, 99.2), (277.5, -163.5, 96.2), (277.5, -148.5, 96.2), (277.5, -142.5, 102.2), (274.5, -127.5, 102.2), (274.5, -121.5, 96.2), (277.5, -121.5, 75.2), (277.5, -118.5, 72.2), (277.5, -115.5, 72.2), (277.0, -108.0, 76.0))),
-    ('SLD', 'SLDLightBarriersLEDSecond', 'SLDLightBarriersLEDSecond', '', ((309.4, -125.3, 115.0), (304.5, -121.5, 111.2), (280.5, -121.5, 75.2), (280.5, -118.5, 72.2), (280.5, -115.5, 72.2), (277.0, -108.0, 76.0))),
-    ('SLD', 'SLDLightBarriersLEDWhite', 'SLDLightBarriersLEDWhite', '', ((259.5, -171.5, 90.2), (259.5, -169.5, 90.2), (277.5, -151.5, 93.2), (280.5, -139.5, 102.2), (280.5, -121.5, 102.2), (280.5, -121.5, 75.2), (280.5, -118.5, 72.2), (280.5, -115.5, 72.2), (277.0, -108.0, 76.0))),
-    ('SLD', 'SLDMiniMotor', 'SLDMiniMotor', '', ((387.6, 36.7, 75.2), (379.5, 37.5, 72.2), (316.5, 37.5, 72.2), (295.5, 55.5, 72.2), (288.0, 59.0, 76.0))),
-    ('SLD', 'SLDMiniMotor_b', 'SLDMiniMotor', '', ((387.6, 34.5, 75.2), (379.5, 34.5, 72.2), (313.5, 37.5, 72.2), (295.5, 55.5, 72.2), (288.0, 59.0, 76.0))),
-    ('SLD', 'SLDMiniSwitch', 'SLDMiniSwitch', '', ((305.8, 53.8, 75.2), (301.5, 52.5, 72.2), (295.5, 55.5, 72.2), (288.0, 59.0, 76.0))),
-    ('SLD', 'SLDOpticalColorSensor', 'SLDOpticalColorSensor', '', ((328.0, -20.0, 163.8), (325.5, -16.5, 165.2), (313.5, -4.5, 165.2), (310.5, 1.5, 156.2), (310.5, 28.5, 129.2), (313.5, 28.5, 123.2), (313.5, 31.5, 120.2), (313.5, 46.5, 114.2), (313.5, 52.5, 108.2), (304.5, 52.5, 84.2), (298.5, 52.5, 78.2), (298.5, 55.5, 75.2), (295.5, 55.5, 72.2), (288.0, 59.0, 76.0))),
-    ('SLD', 'SLDPhotoTransistorBlue', 'SLDPhotoTransistorBlue', '', ((248.0, -238.8, 101.3), (244.5, -235.5, 105.2), (238.5, -196.5, 105.2), (238.5, -193.5, 102.2), (241.5, -145.5, 105.2), (262.5, -127.5, 102.2), (265.5, -121.5, 99.2), (265.5, -121.5, 90.2), (274.5, -121.5, 75.2), (274.5, -118.5, 72.2), (274.5, -115.5, 72.2), (277.0, -108.0, 76.0))),
-    ('SLD', 'SLDPhotoTransistorEntry', 'SLDPhotoTransistorEntry', '', ((379.1, 88.5, 114.4), (379.5, 88.5, 111.2), (379.5, 88.5, 96.2), (325.5, 88.5, 84.2), (313.5, 88.5, 72.2), (313.5, 79.5, 72.2), (307.5, 73.5, 72.2), (298.5, 73.5, 72.2), (292.5, 64.5, 72.2), (288.0, 59.0, 76.0))),
-    ('SLD', 'SLDPhotoTransistorRed', 'SLDPhotoTransistorRed', '', ((262.9, -178.7, 101.0), (259.5, -175.5, 102.2), (238.5, -175.5, 102.2), (241.5, -142.5, 105.2), (262.5, -124.5, 102.2), (265.5, -118.5, 99.2), (265.5, -121.5, 87.2), (274.5, -121.5, 75.2), (274.5, -118.5, 72.2), (274.5, -115.5, 72.2), (277.0, -108.0, 76.0))),
-    ('SLD', 'SLDPhotoTransistorSecond', 'SLDPhotoTransistorSecond', '', ((379.5, -125.1, 114.7), (379.5, -121.5, 111.2), (379.5, -121.5, 96.2), (337.5, -121.5, 99.2), (328.5, -121.5, 96.2), (307.5, -121.5, 96.2), (286.5, -121.5, 75.2), (286.5, -118.5, 72.2), (283.5, -112.5, 72.2), (277.0, -108.0, 76.0))),
-    ('SLD', 'SLDPhotoTransistorWhite', 'SLDPhotoTransistorWhite', '', ((264.1, -121.5, 84.6), (265.5, -121.5, 81.2), (271.5, -121.5, 75.2), (271.5, -118.5, 72.2), (274.5, -115.5, 72.2), (277.0, -108.0, 76.0))),
-    ('VGR', 'VGREncoderMotor', 'VGREncoderMotor', '', ((9.6, -58.6, 77.5), (7.5, -58.5, 75.2), (4.5, -58.5, 72.2), (-7.5, -58.5, 72.2), (-7.5, -55.5, 72.2), (-12.0, -50.0, 76.0))),
-    ('VGR', 'VGREncoderMotor_b', 'VGREncoderMotor', '', ((9.3, -67.6, 77.6), (4.5, -67.5, 75.2), (-1.5, -64.5, 72.2), (-7.5, -55.5, 72.2), (-12.0, -50.0, 76.0))),
-    ('VGR', 'VGRMiniSwitchRotor', 'VGRMiniSwitchRotor', '', ((12.2, -67.9, 110.1), (10.5, -67.5, 111.2), (7.5, -67.5, 108.2), (4.5, -67.5, 87.2), (-7.5, -67.5, 75.2), (-7.5, -64.5, 72.2), (-10.5, -58.5, 72.2), (-12.0, -50.0, 76.0))),
-    ('VGR', 'VGRMiniSwitchRotor_b', 'VGRMiniSwitchRotor', '', ((15.1, -76.5, 110.6), (10.5, -76.5, 108.2), (7.5, -73.5, 105.2), (4.5, -70.5, 87.2), (1.5, -70.5, 84.2), (-1.5, -67.5, 78.2), (-4.5, -67.5, 75.2), (-4.5, -64.5, 72.2), (-10.5, -58.5, 72.2), (-12.0, -50.0, 76.0))),
+# Up to here a cable lies in the stack, below the later ones.
+STACKED_TO_X = {"HBW": -215.0, "SSC": -125.0, "MPO": -125.0, "VGR": -125.0, "SLD": None}
+
+# Narrow one from the environment sensor to the socket EXT1 of the TXT: ten wires (photos 1 and 3). It hangs down before
+# the post of the sensor, turns below it to the clip, and lies in two folds on the board. +-2.
+SENSOR_CABLE = (
+    [
+        Via((-236.5, -268.0, 143.5), (0.8, 0.6, 0.0)), Via((-237.0, -272.0, 137.0), (0.75, 0.65, 0.0)), Via((-237.6, -274.0, 122.0), (0.7, 0.7, 0.0)), Via((-237.2, -273.0, 102.0), (0.7, 0.7, 0.0)), Via((-235.8, -268.0, 84.0), (0.85, 0.5, 0.0)),
+        (-234.5, -259.0, 73.8), (-233.0, -245.5, 72.8),
+    ],
+    Fold(3.0),
+    [(-203.0, -249.5, 79.0), (-190.0, -252.5, 77.5), (-172.0, -253.0, 75.6), (-145.0, -251.0, 75.4), (-122.6, -250.0, 74.6)],
+    Fold(2.0, over=False),
+    [(-122.4, -276.4, 65.0)],
+    Fold(2.0),
+    [(-108.0, -275.5, 64.6), (-102.5, -274.0, 71.0), (-100.0, -273.2, 79.0), (-93.6, -273.0, 82.0)],
 )
+# Its plugs: on the face of the sensor and in the side of the TXT (photos 1 and 3).
+SENSOR_PLUGS = (((-237.0, -273.5, 139.5), (-224.5, -260.0, 152.5), "connector"), ((-98.5, -281.0, 76.5), (-93.5, -264.5, 86.5), "connector"))
 
-WIRE_COLOURS = ("wire_orange", "wire_yellow", "wire_green", "wire_blue", "wire_red", "wire_white")
-PLUG_COLOURS = ("ft_green", "ft_red")
-
-
-def wire_routes() -> list[Route]:
-    """Colours, pairs and ties are seeded: two builds give the same wires."""
-    chance = random.Random(24)
-    routes = []
-    for number, (station, part, _, rides, points) in enumerate(WIRES):
-        pair = chance.random() < 0.65
-        first, second = chance.sample(WIRE_COLOURS, 2)
-        # A tie where a wire comes down a frame by more than 40 mm, a third of the way down.
-        drop = max(point[2] for point in points) - min(point[2] for point in points)
-        routes.append(
-            Route(
-                f"wire_{station}_{part}_{number + 1:03d}",
-                "pair" if pair else "wire",
-                WIRE_RADIUS,
-                (first, second) if pair else first,
-                list(points),
-                plugs=(PLUG_COLOURS[number % 2], None),
-                ties=(0.3,) if drop > 40.0 else (),
-                rides=rides,
-            )
-        )
-    return routes
+# --- Colour-coded cables: from the model headers of the boards --------------------------------------------------------
 
 
-def routes() -> list[Route]:
-    """Every route, in the order they are laid: the warehouse's grey cable lies lowest, the colour cables
-    start under the other grey cables."""
-    grey = grey_routes()
-    return grey[:1] + rainbow_routes() + grey[1:] + wire_routes()
+def _header(station: str, index: int) -> tuple[float, float, float]:
+    x, y, z = layout.MODEL_HEADERS[station][index]
+    return x, y, z + ribbon.CABLE_IN_PLUG
 
 
-def layout(draw_into: bpy.types.Object | None = None) -> list[tuple[Route, list[Vector]]]:
-    """Centre lines of every route as built (cables rest on the ones before); draws them when given a parent."""
-    _bed.clear()
-    _surface_cache.clear()
-    found = []
-    holders: dict[str, bpy.types.Object] = {}
-    if draw_into is not None:
-        holders = {name: kit.group(f"CABLES_{name}", draw_into, FROM_PHOTOS) for name in ("RIBBONS", "WIRES")}
-        _rack_ties(holders["RIBBONS"])
-    for route in routes():
-        if route.kind == "ribbon":
-            line = draw_ribbon(route, holders["RIBBONS"]) if draw_into is not None else lay_ribbon(route)
-        elif draw_into is None:
-            line = wire_line(route)
-        else:
-            if route.rides and route.rides not in holders:
-                holders[route.rides] = kit.group(f"CABLES_ON_{route.rides}", draw_into, FROM_PHOTOS + "; moves with the joint " + route.rides)
-            line = draw_wire(route, holders[route.rides or "WIRES"])
-        found.append((route, line))
-    # A wire on a moving part hangs on the joint node of joints.py, so that it moves with the axis. Without
-    # the stations (build.py --no-cad) there is no such node and it stays where it is.
-    for name, holder in holders.items():
-        joint = bpy.data.objects.get(name)
-        if joint is not None and name not in ("RIBBONS", "WIRES"):
-            kit.adopt(holder, joint)
-    return found
+# Fourteen wires each: photo 1 shows one white and one blue wire in each of the two that lie side by side at the warehouse,
+# and 17.8 mm across the pack at the sorting line.
+FOURTEEN = colours(0, 14)
+(_, HBW_HEADER_Y, HBW_Z), PACK_Z = _header("HBW", 0), 72.6
+SLD_X, _, SLD_Z = _header("SLD", 0)
+
+CODED = {
+    # The pack of the warehouse, x -200 .. -163 (photos 1 and 2, frames 11 and 21). One cable folds below the rack to the
+    # crane, the other narrows to a bundle that goes on to the red block at the conveyor.
+    "HBW_crane": (
+        [(-209.0, HBW_HEADER_Y + 3.0, HBW_Z), (-205.0, HBW_HEADER_Y - 6.0, HBW_Z), (-195.0, 210.0, 80.0), (-190.8, 194.0, PACK_Z), (-190.6, 150.0, PACK_Z), (-190.8, 10.0, PACK_Z), (-190.0, -38.0, PACK_Z)],
+        Fold(1.6),
+        [(-277.5, -38.0, PACK_Z)],
+        Fold(1.6),
+        [(-272.0, -70.0, PACK_Z)],
+    ),
+    "HBW_conveyor": (
+        [
+            (-176.8, HBW_HEADER_Y + 3.0, HBW_Z), (-176.0, HBW_HEADER_Y - 6.0, HBW_Z), (-173.0, 210.0, 80.0), (-172.0, 194.0, PACK_Z), (-172.2, 150.0, PACK_Z), (-172.4, 10.0, PACK_Z),
+            Via((-171.6, -4.0, PACK_Z), (1.0, 0.0, 0.1)), Via((-169.5, -22.0, 74.0), (0.9, 0.0, 0.4)),
+        ],
+    ),
+    # Below the turntable of the gripper robot, up between tower and valve, and down to its board under the SLD cable (photo 3
+    # and frame 28: (96.6, -136.9, 89.7) and (88, -101, 112)), moved out by 4 and down by
+    # up to 9 so that the tower clears it when it turns. The rest of its way is an estimate.
+    "VGR": (
+        [(60.0, -152.0, 72.4), (100.5, -152.0, 72.8)],
+        Fold(1.6),
+        [(101.0, -138.0, 82.5), (98.5, -121.0, 94.0), (92.5, -102.0, 100.0), (85.0, -84.0, 97.0), (72.0, -62.0, 87.0), (56.0, -42.0, 82.0), (45.0, -30.0, 86.5), (42.7, -21.0, 87.6)],
+    ),
+    # Both cables of the sorting line fold into one pack beside the board, go round its front corner in a flat bow, and end at
+    # the first clip below the bins (photos 1 and 3, +-2).
+    "SLD_1": (
+        [(SLD_X - 3.0, -4.8, SLD_Z), (SLD_X + 7.0, -5.2, SLD_Z + 2.4), (SLD_X + 14.0, -6.0, SLD_Z + 5.4), (294.7, -6.8, 93.0)],
+        Fold(3.0, over=False),
+        [(292.4, -45.0, 84.0), (291.0, -62.0, 79.5), (290.8, -88.6, 74.4)],
+        Fold(2.0),
+        [(262.0, -91.0, 75.8), (245.0, -92.5, 78.0), (228.0, -91.5, 76.5), (215.0, -90.4, 75.6)],
+        Fold(3.0, over=False),
+        [(215.5, -108.0, 75.6), Via((219.0, -121.0, 76.4), (0.8, 0.0, 0.6))],
+    ),
+    "SLD_2": (
+        [(SLD_X - 3.0, -38.0, SLD_Z), (SLD_X + 7.0, -38.4, SLD_Z + 1.6), (SLD_X + 12.0, -39.5, SLD_Z + 2.0), (291.0, -42.0, 87.0)],
+        Fold(6.0, over=False),
+        [(290.4, -62.0, 78.0), (290.2, -87.4, 73.0)],
+        Fold(4.2),
+        [(262.0, -89.8, 77.0), (245.0, -91.2, 79.3), (228.0, -90.5, 77.9), (216.0, -89.4, 76.9)],
+        Fold(5.4, over=False),
+        [(216.5, -108.0, 73.6), Via((220.0, -121.0, 74.6), (0.8, 0.0, 0.6))],
+    ),
+    # From the board of the camera station up to its lamps, and to the delivery station: through the clip at the corner of the
+    # oven, beside the strut, under the SLD cable, and through three clips along the gripper plate (photos 1 and 3, +-3).
+    "SSC_lamps": (
+        [Via(at, (1.0, 0.0, 0.0)) for at in ((-48.0, 276.0, 88.1), (-48.0, 269.0, 88.5), (-48.8, 264.0, 94.0), (-49.2, 263.0, 110.0), (-47.0, 267.0, 140.0), (-45.0, 270.0, 170.0), (-43.3, 271.6, 200.0), (-42.8, 271.6, 218.0))],
+    ),
+    "delivery": (
+        [
+            Via((-70.0, 244.0, 80.0), (1.0, 0.0, 0.0)), Via((-58.0, 222.0, 88.0), (0.9, 0.0, 0.4)), Via((-40.0, 191.0, 90.0), (0.6, 0.0, 0.8)), Via((-37.0, 170.0, 82.0), (0.9, 0.0, 0.4)),
+            Via((-35.6, 140.0, 74.0), (1.0, 0.0, 0.2)), Via((-35.2, 105.0, 67.0), (1.0, 0.0, 0.2)), Via((-35.2, 60.0, 66.0), (1.0, 0.0, 0.2)), Via((-35.0, 5.0, 67.0), (0.9, 0.0, 0.4)), Via((-34.8, -30.0, 73.0), (0.7, 0.0, 0.7)),
+            Via((-34.0, -44.0, 76.5), (0.5, 0.2, 0.8)), Via((-24.0, -56.0, 75.5), (0.6, 0.5, 0.6)), Via((-11.0, -67.0, 75.0), (0.6, 0.3, 0.7)), Via((-8.2, -78.0, 74.5), (0.6, 0.0, 0.8)), Via((-8.6, -110.0, 74.5), (0.9, 0.0, 0.4)),
+            Via((-8.6, -143.0, 74.0), (0.6, 0.0, 0.8)), Via((-3.0, -166.0, 76.5), (0.9, 0.2, 0.3)), Via((1.0, -181.0, 76.5), (1.0, 0.2, 0.2)), Via((4.6, -194.0, 74.5), (1.0, 0.1, 0.1)),
+            Via((7.6, -212.0, 73.4), (1.0, 0.0, 0.1)), Via((9.0, -231.0, 73.6), (1.0, 0.0, 0.1)), Via((8.0, -247.0, 78.5), (1.0, 0.0, 0.2)), Via((7.5, -258.0, 79.0), (1.0, 0.0, 0.2)),
+        ],
+    ),
+}
+# Wires of a coded cable, brown first; the others have fourteen.
+CODED_WIRES = {"SSC_lamps": colours(0, 10), "delivery": colours(0, 9)}
+
+
+# --- Single wires ----------------------------------------------------------------------------------------------------
+
+# Two wires that lie together wind round each other about once in this length (photo 3, estimate).
+WIRE_LAY = 160.0
+# name: (colours, points). Matched between photos 1 and 3, most gaps below 0.5 mm; where a wire runs in the plane of both
+# cameras its ends are measured and the middle lies in the plane of the part behind it.
+BUNDLES = {
+    # Along the foot of the bins, through the three clips of the CAD.
+    "SLD_trunk": (
+        ("white", "blue", "violet", "white", "black", "orange", "brown", "green", "orange", "grey"),
+        ((219.6, -119.0, 75.6), (220.0, -128.0, 76.5), (219.6, -145.0, 73.6), (218.0, -160.0, 74.6), (217.4, -177.0, 77.0), (217.0, -200.0, 75.6), (216.8, -222.0, 76.0), (215.4, -238.0, 79.0)),
+    ),
+    "SLD_front": (("white", "black", "violet", "white"), ((215.4, -238.0, 79.5), (213.0, -252.0, 82.0), (208.0, -267.0, 84.0), (203.0, -283.0, 82.0))),
+    "SLD_sensor_1": (("orange", "yellow"), ((219.0, -126.0, 79.5), (226.0, -121.0, 84.0), (236.3, -124.0, 96.0), (244.6, -129.3, 104.4), (252.1, -131.0, 109.0), (258.0, -128.5, 112.0), (261.0, -124.9, 111.4))),
+    "SLD_lamp_2": (
+        ("orange", "brown"),
+        ((219.0, -174.0, 79.0), (220.5, -186.0, 80.0), (225.0, -194.0, 85.0), (233.0, -198.5, 93.0), (242.1, -199.2, 99.9), (250.6, -197.3, 107.6), (255.7, -192.4, 111.2), (259.4, -186.0, 111.6)),
+    ),
+    "SLD_sensor_2": (
+        ("green", "blue"),
+        ((213.0, -181.0, 75.0), (213.4, -190.0, 77.5), (222.0, -198.0, 85.0), (241.1, -200.5, 100.7), (257.3, -198.7, 107.7), (267.5, -194.2, 109.4), (274.3, -188.0, 113.2)),
+    ),
+    "SLD_lamp_3": (("violet", "grey"), ((215.6, -240.0, 81.0), (219.0, -251.0, 84.0), (229.0, -257.0, 92.0), (241.9, -258.5, 102.0), (249.0, -257.5, 109.0), (255.0, -253.0, 111.8), (259.1, -245.7, 112.4))),
+    "SLD_sensor_3": (("brown", "white"), ((216.0, -240.0, 80.0), (220.0, -252.0, 83.0), (231.0, -259.5, 92.0), (247.8, -260.5, 105.0), (263.5, -257.1, 110.9), (271.4, -252.0, 113.0), (275.5, -245.6, 113.3))),
+    # From the board past the tunnel up to the light barrier at the belt (photos 1 and 3, frame 14).
+    "SLD_barrier": (
+        ("orange", "yellow", "orange", "brown"),
+        ((292.0, -46.0, 88.5), (301.0, -46.5, 89.0), (306.5, -39.0, 93.0), (308.5, -26.0, 108.0), (307.0, -13.7, 118.5), (301.5, 5.0, 123.0), (302.0, 22.0, 119.0), (300.0, 37.0, 114.0), (292.0, 47.0, 116.0), (286.4, 51.0, 125.0),
+         (285.1, 54.8, 133.8), (286.1, 56.0, 146.3), (289.9, 55.2, 157.6), (295.0, 53.8, 163.6), (301.0, 52.0, 163.5)),
+    ),
+    "SLD_tunnel": (("green", "blue"), ((300.0, -60.0, 78.0), (304.0, -82.0, 75.0), (312.0, -98.0, 74.0), (325.0, -101.0, 74.5), (338.0, -92.0, 78.0))),
+    # Motor that turns the gripper robot: from the switch of the turntable and to the plugs beside the ribbon (photo 1 with
+    # frames 17 and 28; the strip cut at the height of the motor, 108).
+    "VGR_switch": (("orange", "white"), ((16.5, -92.0, 117.0), (20.0, -86.0, 121.0), (28.0, -72.0, 121.0), (36.0, -56.0, 118.0), (41.5, -47.0, 113.0), (42.0, -40.0, 112.0))),
+    "VGR_motor_1": (("white", "grey"), ((49.0, -83.0, 113.0), (53.0, -86.0, 114.0), (62.0, -80.0, 114.0), (71.0, -74.0, 113.0), (78.0, -63.0, 112.0), (80.5, -54.0, 110.0))),
+    "VGR_motor_2": (("yellow", "green"), ((33.7, -39.5, 112.5), (37.0, -35.5, 110.5), (48.0, -36.5, 107.5), (62.0, -42.0, 105.0), (74.0, -48.0, 101.0), (80.0, -52.0, 96.0))),
+    # Delivery station: across the front of the bay (photos 1 and 3), and the pair of its light barrier.
+    "DPS_strip": (
+        ("white", "blue", "blue", "green", "violet", "white"),
+        ((7.5, -258.0, 78.5), (7.0, -266.0, 78.0), (8.0, -272.0, 80.0), (14.0, -272.0, 83.0), (20.0, -271.5, 83.6), (30.0, -274.0, 81.0), (52.0, -274.6, 80.0), (78.0, -277.0, 80.5), (90.0, -276.0, 82.0), (98.0, -268.0, 84.0)),
+    ),
+    "DPS_plug_A1": (("red", "white"), ((112.0, -250.0, 100.0), (106.0, -246.0, 104.5), (96.0, -246.0, 103.0), (90.0, -250.0, 97.0), (91.0, -256.0, 91.0), (95.0, -260.0, 88.0))),
+    "TXT_supply_1": (("green", "yellow"), ((-20.5, -251.0, 99.5), (-17.5, -245.0, 97.5), (-12.6, -235.0, 90.5), (-5.0, -231.4, 87.6), (1.9, -233.0, 84.0), (6.0, -240.0, 80.0), (7.5, -248.0, 78.0))),
+    "TXT_supply_2": (("yellow", "green"), ((-13.0, -254.0, 101.5), (-10.0, -259.0, 101.0), (-4.0, -258.5, 97.0), (1.5, -255.5, 90.0), (3.0, -262.0, 86.0), (4.0, -268.0, 81.0))),
+    # Warehouse: photoresistor on the environment sensor, down to the clip and on to the TXT.
+    "HBW_photoresistor": (
+        ("green", "brown"),
+        ((-196.5, -254.0, 167.5), (-191.0, -253.0, 164.0), (-189.0, -252.0, 150.0), (-190.5, -252.0, 124.0), (-190.0, -252.5, 105.0), (-187.0, -253.0, 90.0), (-181.0, -254.0, 80.0), (-172.0, -256.0, 77.4),
+         (-164.0, -258.0, 76.0), (-150.0, -266.0, 74.8), (-135.0, -273.7, 72.0), (-122.9, -282.1, 72.0), (-115.2, -290.9, 76.5), (-108.2, -296.5, 87.0), (-97.1, -299.5, 99.6), (-86.0, -298.0, 104.0)),
+    ),
+    "HBW_roof": (
+        ("green", "brown"),
+        ((-246.0, -122.0, 208.0), (-239.0, -123.0, 219.0), (-224.0, -126.0, 228.2), (-207.2, -121.7, 231.1), (-190.6, -113.6, 228.7), (-176.6, -108.6, 223.6), (-162.5, -105.5, 215.5), (-150.7, -106.0, 209.5), (-141.4, -113.0, 208.5), (-137.0, -119.0, 208.0)),
+    ),
+    "HBW_barrier_left": (
+        ("orange", "brown"),
+        ((-244.0, -199.0, 203.0), (-247.0, -203.0, 203.0), (-251.1, -210.0, 195.8), (-258.0, -214.0, 177.4), (-259.5, -217.0, 158.0), (-252.0, -219.0, 146.0), (-240.0, -218.0, 142.0), (-229.0, -214.0, 139.0)),
+    ),
+    "HBW_barrier_right": (
+        ("green", "blue", "blue"),
+        ((-144.6, -204.4, 211.0), (-146.5, -208.0, 204.0), (-146.0, -208.5, 185.0), (-143.5, -208.0, 163.0), (-142.0, -206.5, 143.0), (-141.5, -205.6, 127.0), (-137.0, -207.0, 113.0), (-130.0, -210.0, 104.0), (-123.0, -213.0, 93.0), (-122.0, -217.0, 82.0), (-128.0, -221.0, 74.0), (-137.0, -224.0, 74.0)),
+    ),
+    "HBW_motor": (("white", "black"), ((-131.0, -227.0, 91.0), (-124.0, -224.0, 91.0), (-120.0, -222.0, 85.0), (-122.0, -223.0, 79.0), (-131.0, -225.0, 76.0), (-141.0, -227.0, 76.0))),
+    "HBW_pack_end": (
+        ("brown", "orange", "yellow", "white", "blue", "orange", "brown", "red", "yellow", "white", "green", "orange", "black", "grey"),
+        ((-170.0, -18.0, 74.2), (-168.0, -30.0, 74.6), (-164.5, -48.0, 75.2), (-160.5, -66.0, 77.0), (-157.8, -79.0, 79.5)),
+    ),
+    "HBW_conveyor": (
+        ("orange", "yellow", "brown", "white", "blue", "orange", "brown"),
+        ((-157.5, -80.0, 80.0), (-158.0, -92.0, 77.0), (-160.0, -107.0, 73.6), (-158.0, -130.0, 73.6), (-151.0, -165.0, 73.8), (-144.0, -195.0, 75.0), (-142.0, -232.0, 76.0), (-141.0, -243.0, 75.0), (-146.0, -249.5, 74.0), (-160.0, -250.5, 73.8), (-172.0, -251.0, 74.0)),
+    ),
+    # From the limit switch at the front end of the crane rails along the edge of the plate.
+    "HBW_limit_switch": (
+        ("red", "brown"),
+        ((-331.0, -246.5, 119.0), (-331.0, -247.5, 113.0), (-328.8, -250.0, 104.7), (-323.8, -255.5, 92.0), (-315.2, -262.0, 84.0), (-306.8, -264.5, 78.0), (-296.0, -263.0, 74.0), (-279.9, -258.0, 72.6), (-264.8, -254.0, 73.0), (-253.5, -254.0, 76.0), (-246.0, -257.0, 80.5), (-240.0, -252.0, 77.0), (-232.0, -240.0, 74.0)),
+    ),
+    "HBW_front": (("orange", "yellow", "brown", "white"), ((-172.0, -251.0, 74.0), (-186.0, -247.5, 74.5), (-200.0, -243.0, 75.5), (-215.0, -238.0, 76.0), (-228.0, -236.0, 75.0))),
+    # Camera station: from the clip at the corner of the oven up to its lamps (photos 1 and 3).
+    "SSC_corner": (("brown", "red"), ((-38.0, 190.0, 96.0), (-34.0, 194.0, 104.0), (-31.5, 197.0, 118.0), (-31.0, 199.0, 135.0), (-29.0, 199.0, 148.0), (-24.0, 196.0, 154.0), (-22.0, 195.0, 163.0), (-27.0, 200.0, 180.0))),
+    "SSC_green": (("green",), ((-58.0, 262.0, 97.0), (-48.0, 250.0, 101.0), (-40.0, 235.0, 101.0), (-36.0, 215.0, 98.0), (-36.0, 192.0, 92.0))),
+}
+
+# White USB cable along the strut (photo 1 with photo 3, gaps 0.7 and 0.9): radius as in parts/electronics.py.
+USB_WHITE = ((-92.0, 214.0, 69.0), (-79.0, 206.0, 71.5), (-67.5, 195.4, 73.6), (-57.4, 163.0, 78.0), (-57.0, 140.0, 76.0), (-61.5, 112.0, 69.0), (-62.8, 60.0, 69.0), (-62.5, 10.0, 72.0), (-61.5, -20.0, 73.0), (-60.5, -40.0, 70.0))
+
+# name: (middle, way that its wire leaves, colour). Triangulated in photos 1 and 3, gaps up to 1.8.
+PLUGS = {
+    "SLD_lamp_1": ((250.0, -122.0, 104.0), (0.0, 0.0, 1.0), "plug_green"),
+    "SLD_sensor_1": ((261.2, -124.0, 106.0), (0.0, 0.0, 1.0), "ft_red"),
+    "SLD_lamp_2": ((250.8, -187.1, 104.5), (0.0, 0.0, 1.0), "plug_green"),
+    "SLD_lamp_2_red": ((259.7, -185.2, 106.5), (0.0, 0.0, 1.0), "ft_red"),
+    "SLD_sensor_2_red": ((267.0, -185.8, 107.5), (0.0, 0.0, 1.0), "ft_red"),
+    "SLD_sensor_2": ((274.3, -186.4, 107.5), (0.0, 0.0, 1.0), "plug_green"),
+    "SLD_lamp_3": ((249.5, -247.3, 107.0), (0.0, 0.0, 1.0), "plug_green"),
+    "SLD_lamp_3_red": ((259.2, -245.0, 107.0), (0.0, 0.0, 1.0), "ft_red"),
+    "SLD_sensor_3_red": ((267.4, -245.2, 108.0), (0.0, 0.0, 1.0), "ft_red"),
+    "SLD_sensor_3": ((275.5, -245.0, 108.0), (0.0, 0.0, 1.0), "plug_green"),
+    "VGR_strip_back_1": ((49.1, -78.0, 113.2), (0.0, -1.0, 0.0), "plug_green"),
+    "VGR_strip_back_2": ((43.3, -78.0, 113.2), (0.0, -1.0, 0.0), "ft_red"),
+    "VGR_strip_back_3": ((34.5, -78.0, 113.2), (0.0, -1.0, 0.0), "plug_green"),
+    "VGR_strip_front_1": ((48.2, -46.0, 113.2), (0.0, 1.0, 0.0), "plug_green"),
+    "VGR_strip_front_2": ((42.1, -46.0, 113.2), (0.0, 1.0, 0.0), "ft_red"),
+    "VGR_strip_front_3": ((33.7, -46.0, 113.2), (0.0, 1.0, 0.0), "plug_green"),
+    "VGR_motor_green": ((82.8, -54.1, 103.6), (1.0, 0.0, 0.0), "plug_green"),
+    "VGR_motor_blue": ((82.6, -53.9, 96.8), (1.0, 0.0, 0.0), "ft_blue"),
+    "TXT_supply_red": ((-20.5, -254.0, 94.0), (0.0, 0.0, 1.0), "ft_red"),
+    "TXT_supply_green": ((-13.2, -254.3, 95.0), (0.0, 0.0, 1.0), "plug_green"),
+    "TXT_input_red": ((-86.2, -295.4, 97.0), (0.0, 0.0, 1.0), "ft_red"),
+    "TXT_input_green": ((-79.2, -295.2, 97.0), (0.0, 0.0, 1.0), "plug_green"),
+    "DPS_red": ((106.4, -252.0, 95.0), (0.0, 0.0, 1.0), "ft_red"),
+    "DPS_green_1": ((116.6, -252.0, 95.0), (0.0, 0.0, 1.0), "plug_green"),
+    "DPS_green_2": ((121.6, -252.0, 95.0), (0.0, 0.0, 1.0), "plug_green"),
+    "HBW_photoresistor_green": ((-203.4, -250.5, 167.6), (1.0, 0.0, 0.0), "plug_green"),
+    "HBW_photoresistor_red": ((-203.1, -257.9, 165.4), (1.0, 0.0, 0.0), "ft_red"),
+    "HBW_back_left_red": ((-251.3, -124.8, 202.0), (0.0, 0.0, 1.0), "ft_red"),
+    "HBW_back_left_green": ((-243.8, -124.6, 201.0), (0.0, 0.0, 1.0), "plug_green"),
+    "HBW_back_right_green": ((-145.6, -119.4, 202.0), (0.0, 0.0, 1.0), "plug_green"),
+    "HBW_back_right_red": ((-136.7, -120.3, 203.0), (0.0, 0.0, 1.0), "ft_red"),
+    "HBW_front_left_red": ((-253.3, -198.9, 197.5), (0.0, 0.0, 1.0), "ft_red"),
+    "HBW_front_left_green": ((-243.9, -198.5, 197.0), (0.0, 0.0, 1.0), "plug_green"),
+    "HBW_front_right_green": ((-144.6, -204.4, 205.0), (0.0, 0.0, 1.0), "plug_green"),
+    "HBW_front_right_red": ((-136.8, -201.4, 200.2), (0.0, 0.0, 1.0), "ft_red"),
+    "HBW_motor_green": ((-137.4, -213.2, 91.2), (1.0, 0.0, 0.0), "plug_green"),
+    "HBW_limit_switch_red": ((-333.3, -245.0, 125.4), (0.7, 0.0, -0.4), "ft_red"),
+    "HBW_limit_switch_green": ((-336.1, -251.5, 124.1), (0.7, 0.0, -0.4), "plug_green"),
+    "HBW_motor_red": ((-137.0, -227.1, 90.9), (1.0, 0.0, 0.0), "ft_red"),
+}
+
+# --- Cables of the crane ----------------------------------------------------------------------------------------------
+
+# At home, against its switches, as in photos 1 and 2 and as the model is exported. The points that both photos show were
+# triangulated; those of the lift motor are seen in photo 1 only and lie in the plane of its terminal strip, y -256.
+CRANE_BUNDLES = {
+    "hbw_travel": {
+        # In front of the block of the arm that presses the switch and passes behind these wires on its way down.
+        "limit_switch_1": (("orange", "red"), ((-307.0, -162.6, 331.0), (-300.0, -170.0, 339.0), (-295.0, -180.0, 344.0), (-289.5, -190.5, 346.0), (-291.3, -191.5, 337.0), (-295.7, -191.5, 325.0), (-306.2, -191.5, 310.9), (-320.6, -192.0, 296.0), (-326.0, -204.0, 299.0), (-322.0, -211.0, 306.0))),
+        "limit_switch_2": (("brown", "orange"), ((-322.0, -211.0, 306.0), (-315.0, -215.0, 304.0), (-306.7, -218.0, 295.3), (-305.7, -224.0, 282.3), (-310.0, -232.0, 275.0), (-316.0, -243.0, 281.0), (-318.8, -250.0, 291.2))),
+        "strip_green": (("green",), ((-330.8, -256.0, 318.8), (-340.5, -256.0, 307.0), (-350.4, -256.5, 287.8), (-358.2, -257.0, 267.4), (-362.8, -257.0, 249.0), (-364.0, -256.0, 236.5))),
+        "strip_red": (("red",), ((-329.0, -256.0, 311.7), (-337.3, -257.0, 302.4), (-342.6, -257.0, 287.9), (-349.6, -258.0, 267.5), (-357.0, -258.0, 251.3), (-364.0, -256.0, 236.5))),
+        "strip_yellow": (
+            ("yellow",),
+            ((-335.0, -257.0, 305.0), (-344.4, -259.0, 284.9), (-344.4, -260.0, 273.8), (-340.6, -260.0, 264.4), (-343.9, -260.0, 246.9), (-352.0, -260.0, 230.6), (-360.6, -259.0, 222.2), (-361.1, -258.0, 230.5), (-352.7, -258.0, 246.7), (-339.2, -258.0, 264.4), (-324.4, -257.0, 280.1), (-316.4, -256.0, 283.3)),
+        ),
+        "strip_low": (("green", "brown"), ((-361.4, -256.0, 239.9), (-343.8, -256.0, 259.0), (-328.9, -256.0, 271.9), (-318.3, -256.0, 278.2))),
+        "strip_supply": (("orange", "yellow", "orange"), ((-316.7, -255.0, 298.8), (-314.5, -255.0, 291.2), (-315.3, -254.0, 279.3), (-319.0, -253.0, 262.0))),
+        "strip_white": (("white", "white"), ((-325.0, -255.0, 271.0), (-321.0, -257.0, 264.7), (-323.0, -258.0, 254.0), (-330.2, -257.0, 246.2), (-335.4, -256.0, 243.9))),
+        "motor_loop": (("orange",), ((-327.0, -256.0, 226.0), (-329.5, -257.0, 214.2), (-331.5, -258.0, 200.3), (-339.2, -258.0, 185.8), (-350.4, -258.0, 176.1), (-360.5, -258.0, 173.2), (-366.5, -258.0, 182.6), (-367.0, -258.0, 203.6), (-364.0, -257.0, 232.9))),
+        "motor_lead": (("brown", "orange"), ((-327.0, -256.0, 226.0), (-340.5, -258.0, 217.7), (-351.2, -258.0, 216.3), (-357.2, -258.0, 221.1), (-362.1, -257.0, 235.3))),
+    },
+    "hbw_lift": {
+        "fork_motor_green": (("orange",), ((-445.0, -166.0, 358.5), (-445.0, -162.9, 356.0), (-443.0, -157.3, 344.4), (-441.0, -151.7, 332.5), (-438.0, -147.9, 319.2), (-435.0, -146.9, 303.7), (-433.5, -147.0, 286.0))),
+        "fork_motor_red": (("red",), ((-456.0, -166.0, 359.5), (-452.0, -159.8, 356.0), (-448.0, -154.7, 344.4), (-444.0, -149.6, 332.0), (-440.0, -146.4, 319.3), (-436.0, -145.5, 304.1), (-433.5, -146.0, 286.0))),
+        "fork_loop": (("yellow", "yellow"), ((-433.5, -146.5, 284.0), (-430.0, -148.5, 289.0), (-430.0, -152.3, 291.0), (-430.0, -153.9, 294.0), (-430.0, -152.2, 296.6), (-431.0, -148.5, 296.0), (-433.0, -146.5, 288.0))),
+        # In a loop below the clip and in a shallow sag under the arm to its other end (photo 2; web still sM57 1:47).
+        "fork_arm": (
+            ("orange", "yellow", "brown", "orange", "white", "yellow"),
+            ((-433.5, -147.0, 283.0), (-430.0, -147.2, 270.0), (-428.0, -147.4, 257.0), (-424.0, -146.5, 249.6), (-416.0, -145.0, 247.0), (-396.0, -147.0, 243.0), (-365.0, -150.0, 241.0), (-335.0, -152.0, 243.0), (-312.0, -153.0, 246.5)),
+        ),
+        "fork_switch": (("yellow", "green"), ((-436.0, -145.6, 278.0), (-438.5, -146.5, 270.0), (-436.0, -149.5, 265.5))),
+        # In the plane x -362: photo 3 does not show it, so it hangs behind the mast.
+        "fork_pair": (
+            ("white", "black"),
+            ((-362.0, -134.0, 267.1), (-362.0, -128.5, 260.8), (-362.0, -124.7, 248.2), (-362.0, -124.6, 235.5), (-362.0, -128.7, 225.8), (-362.0, -134.8, 222.5), (-362.0, -143.9, 226.3), (-362.0, -149.6, 232.0), (-362.0, -151.2, 237.6), (-360.0, -149.5, 242.0)),
+        ),
+    },
+}
+CRANE_PLUGS = {
+    "hbw_travel": {
+        "limit_switch": ((-312.6, -162.4, 330.6), (1.0, 0.0, 0.0), "plug_green"),
+        "strip_1": ((-318.0, -256.0, 336.0), (-0.3, -0.2, 0.6), "plug_green"),
+        "strip_2": ((-326.6, -256.0, 318.0), (-1.0, 0.0, 0.3), "ft_red"),
+        "strip_3": ((-329.0, -256.0, 309.0), (-1.0, 0.0, 0.3), "plug_green"),
+        "strip_4": ((-313.7, -256.0, 316.0), (1.0, 0.0, 0.0), "plug_green"),
+        "strip_5": ((-314.5, -256.0, 304.5), (1.0, 0.0, 0.0), "ft_red"),
+        "strip_6": ((-327.0, -256.0, 297.8), (-1.0, 0.0, 0.3), "ft_red"),
+        "strip_7": ((-328.6, -256.0, 283.0), (-1.0, 0.0, 0.3), "plug_green"),
+        "lift_motor": ((-364.0, -263.0, 239.0), (0.0, 0.0, -1.0), "plug_green"),
+    },
+    "hbw_lift": {
+        "fork_motor_red": ((-456.0, -168.0, 353.0), (0.0, 0.0, 1.0), "ft_red"),
+        "fork_motor_green": ((-445.0, -166.0, 353.0), (0.0, 0.0, 1.0), "plug_green"),
+        "fork_switch": ((-434.0, -152.5, 265.0), (0.0, 1.0, 0.0), "plug_green"),
+        "fork_pair": ((-362.0, -140.5, 268.0), (0.0, 1.0, 0.0), "ft_red"),
+    },
+}
+CRANE_CLIPS = {
+    "hbw_travel": {"foot_right": ((-281.8, -231.0, 117.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), "foot_left": ((-331.5, -227.0, 115.5), (1.0, 0.3, 0.0), (0.0, 0.0, 1.0))},
+    "hbw_lift": {"arm": ((-433.5, -147.5, 283.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0))},
+}
+# Ferrite core in the leads of the lift motor, as on the gripper robot (photo 1): (lower end, upper end), radius.
+CRANE_FERRITE, FERRITE_RADIUS = ((-325.5, -256.5, 228.0), (-319.5, -253.5, 262.0)), 4.8
+# From the clip at the foot up to the lift motor: nine wires of the plate cable, brown on top (photos 1 and 3).
+CRANE_FOOT = (
+    [
+        Via((-281.8, -236.0, 117.0), (1.0, 0.0, 0.2)), Via((-281.5, -224.0, 121.0), (1.0, 0.0, 0.3)), Via((-282.0, -214.5, 120.5), (0.6, 0.5, 0.6)), Via((-287.5, -212.4, 119.5), (0.0, 0.5, 0.8)), Via((-297.0, -218.0, 121.8), (0.1, 0.4, 0.9)),
+        Via((-306.0, -226.0, 123.5), (0.1, 0.3, 0.9)), Via((-317.0, -229.5, 120.5), (0.1, 0.3, 0.9)), Via((-329.0, -228.5, 117.0), (0.1, 0.4, 0.9)), Via((-335.0, -234.0, 123.0), (0.5, -0.3, 0.7)), Via((-337.5, -241.0, 138.0), (0.9, -0.3, 0.3)),
+        Via((-336.0, -249.0, 165.0), (1.0, 0.0, 0.1)), Via((-331.0, -255.0, 200.0), (1.0, 0.0, 0.1)), Via((-326.5, -256.5, 226.0), (1.0, 0.0, 0.1)),
+    ],
+)
+_STEP = ribbon.PITCH
+# The oven crane stood at 193.7 in the pictures; the model is exported with it at 124.
+OVEN_CRANE_SHIFT = 124.0 - 193.7
+# Cables between a fixed and a moving point: at the oven crane, between the plate and the foot of the warehouse crane, and
+# between that foot and its arm: (node, place at home, step from wire to wire).
+# Of the cable to the arm as much rides with the arm as stays above the plate when the arm is down (121 mm); the rest of it
+# makes a bow then.
+HANGING = {
+    # Lead of the motor of the oven crane, in an arc from the front of the oven (photo 3 with frames 14, 15 and 17, gaps 0.1).
+    "MPO_oven_to_crane": (
+        ("brown", "orange"),
+        (
+            *(("MPO", at, (0.0, 0.5, 1.2)) for at in ((107.0, 99.0, 77.0), (109.0, 94.0, 84.0), (112.0, 91.0, 90.0), (120.0, 84.8, 104.3))),
+            *(
+                ("mpo_crane_travel", (x + OVEN_CRANE_SHIFT, y, z), (0.0, 0.5, 1.2))
+                for x, y, z in ((174.0, 77.1, 147.8), (186.0, 77.5, 154.9), (198.0, 78.0, 160.5), (202.0, 80.5, 159.0), (199.5, 84.0, 152.0), (196.4, 88.0, 143.5), (192.1, 93.0, 131.4))
+            ),
+        ),
+    ),
+    "HBW_plate_to_foot": (
+        FOURTEEN,
+        (
+            ("HBW", (-272.0, -62.0, 72.6), (_STEP, 0.0, 0.0)), ("HBW", (-271.8, -84.0, 72.6), (_STEP, 0.0, 0.0)), ("hbw_travel", (-272.2, -190.0, 73.6), (_STEP, 0.0, 0.0)), ("hbw_travel", (-273.5, -226.0, 74.4), (_STEP, 0.0, 0.0)),
+            ("hbw_travel", (-272.0, -243.0, 80.5), (0.95, 0.0, 0.5)), ("hbw_travel", (-276.0, -253.0, 92.0), (0.6, 0.0, 0.6)), ("hbw_travel", (-283.0, -253.5, 103.0), (0.5, 0.0, 0.3)), ("hbw_travel", (-284.0, -246.0, 109.0), (0.5, 0.0, 0.2)),
+            ("hbw_travel", (-281.8, -233.0, 115.5), (0.45, 0.0, 0.0)),
+        ),
+    ),
+    "HBW_foot_to_arm": (
+        ("grey", "white", "black", "brown", "red", "orange", "yellow"),
+        (
+            ("hbw_lift", (-307.0, -146.0, 247.5), (_STEP, 0.0, 0.0)), ("hbw_lift", (-306.6, -156.0, 243.5), (_STEP, 0.0, 0.0)), ("hbw_lift", (-305.0, -188.0, 232.0), (_STEP, 0.0, 0.0)), ("hbw_lift", (-302.0, -211.0, 222.0), (_STEP, 0.0, 0.0)),
+            ("hbw_lift", (-303.2, -231.0, 203.0), (_STEP, 0.0, 0.0)), ("hbw_travel", (-309.8, -247.0, 146.0), (_STEP, 0.0, 0.0)), ("hbw_travel", (-310.5, -243.5, 130.0), (1.2, 0.0, -0.4)),
+            ("hbw_travel", (-307.0, -238.0, 119.5), (1.0, 0.0, -0.6)), ("hbw_travel", (-303.0, -230.0, 115.0), (0.8, 0.0, 0.8)), ("hbw_travel", (-297.0, -221.0, 117.5), (0.2, 0.0, 1.0)), ("hbw_travel", (-288.0, -216.0, 118.0), (0.1, 0.0, 1.0)),
+        ),
+    ),
+}
+
+# --- What holds the cables -------------------------------------------------------------------------------------------
+
+# Red bars and their feet along the stack: (low, high, colour). The low bar: corners in photo 2 at x -385. The second one:
+# photo 2 with the cable below it. The third one: photos 1 and 3, gaps 0.1 to 1.7. +-2.
+CLAMPS = {
+    "clamp_low": (((-386.0, 198.0, 90.3), (-380.2, 258.0, 104.6), "ft_red"), ((-386.0, 246.0, 71.0), (-380.5, 257.0, 90.3), "ft_red")),
+    "clamp_bridge": (
+        ((-296.5, 189.0, 118.4), (-280.5, 264.0, 122.0), "ft_red"),
+        ((-296.5, 249.0, 110.5), (-281.5, 264.0, 118.4), "ft_red"),
+        ((-296.5, 249.0, 71.0), (-281.5, 264.0, 110.5), "ft_black"),
+        ((-296.5, 189.0, 71.0), (-281.5, 199.0, 118.4), "ft_black"),
+    ),
+    "clamp_end": (
+        ((-111.2, 188.0, 115.2), (-107.6, 261.5, 120.0), "ft_red"),
+        ((-119.6, 188.5, 98.0), (-111.0, 200.0, 114.0), "ft_red"),
+        ((-119.6, 247.0, 98.0), (-111.0, 261.5, 114.0), "ft_red"),
+        ((-150.0, 187.5, 98.0), (-119.6, 200.0, 112.0), "ft_black"),
+        ((-150.0, 187.5, 71.0), (-134.0, 261.5, 98.0), "ft_black"),
+    ),
+    # Terminal strip on the motor that turns the gripper robot (frame 17, cut at its height).
+    "strip_VGR_motor": (((28.5, -71.5, 108.2), (44.4, -52.5, 118.0), "ft_black"), ((44.6, -71.5, 108.2), (60.5, -52.5, 118.0), "ft_black")),
+}
+# Clips that the CAD does not have: (middle, way of the wires, up).
+CLIPS = {
+    "corner_of_the_oven": ((-39.5, 190.5, 90.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+    "delivery": ((8.0, -249.0, 81.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+    "sensor": ((-172.0, -253.5, 77.5), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+    "limit_switch": ((-245.7, -258.5, 80.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+}
+# Ends of the two rubber straps over the pack: photos 1 and 3, gaps 0.6 and 2.1; the front one in photo 1 at the same height.
+STRAPS = (((-200.6, 155.0, 74.4), (-162.6, 154.2, 74.4)), ((-200.6, 9.5, 74.4), (-162.8, 9.0, 74.4)))
+
+# --- Drawing ----------------------------------------------------------------------------------------------------------
+
+# How far a cable lies out of its measured course here and there: no real one is quite flat (estimate).
+UNEVEN = 0.4
+
+
+def _grey_cables(parent: bpy.types.Object) -> None:
+    for station in STACK_ORDER:
+        # The lower layers of the stack have no room for waves of their own.
+        uneven = UNEVEN if station == STACK_ORDER[-1] else 0.0
+        ribbon.grey(f"ribbon_grey_{station}", parent, GREY[station], WIRES, "left", uneven=uneven, seed=1, covered_to_x=STACKED_TO_X[station])
+        ribbon.plug(f"plug_ST1_{station}", parent, layout.ST1_HEADER[station], WIRES, layout.BOARD_TURN[station])
+    ribbon.grey("ribbon_grey_sensor", parent, SENSOR_CABLE, 10, "left", uneven=UNEVEN, seed=2)
+    wires.blocks("plug_sensor", parent, SENSOR_PLUGS)
+
+
+def _coded_cables(parent: bpy.types.Object) -> None:
+    for name, course in CODED.items():
+        ribbon.coded(f"ribbon_coded_{name}", parent, course, CODED_WIRES.get(name, FOURTEEN), "left", uneven=UNEVEN, seed=3)
+    for station, pins in layout.MODEL_HEADER_PINS.items():
+        for index, count in enumerate(pins):
+            ribbon.plug(f"plug_model_{station}_{index + 1}", parent, layout.MODEL_HEADERS[station][index], count, layout.BOARD_TURN[station])
+
+
+def _holders(parent: bpy.types.Object) -> None:
+    for name, corners in CLAMPS.items():
+        wires.blocks(name, parent, corners)
+    for index, (low, high) in enumerate(STRAPS):
+        wires.strap(f"strap_{index + 1}", parent, low, high, 6.0)
+    for name, (at, along, up) in CLIPS.items():
+        wires.clip(f"clip_{name}", parent, at, along, up)
+
+
+def _bundles(parent: bpy.types.Object, bundles: dict) -> None:
+    for name, (names, points) in bundles.items():
+        turns = curves.length([Vector(point) for point in points]) / WIRE_LAY
+        wires.bundle(f"wire_{name}", parent, points, names, turns=turns)
+
+
+def _single_wires(parent: bpy.types.Object) -> None:
+    _bundles(parent, BUNDLES)
+    for name, (at, out, colour) in PLUGS.items():
+        wires.plug(f"plug_{name}", parent, at, out, colour)
+    wires.wire("cable_usb_white", parent, USB_WHITE, "wire_white", radius=1.9)
+
+
+def _moving_cables(factory: bpy.types.Object, parent: bpy.types.Object) -> None:
+    """What rides with the crane is drawn where it is at home, the exported pose, and then hung on the joint."""
+    for joint, bundles in CRANE_BUNDLES.items():
+        riding = kit.group(f"CABLES_ON_{joint}", parent, kit.FROM_PHOTOS)
+        _bundles(riding, bundles)
+        for name, (at, out, colour) in CRANE_PLUGS[joint].items():
+            wires.plug(f"plug_HBW_{name}", riding, at, out, colour)
+        for name, (at, along, up) in CRANE_CLIPS[joint].items():
+            wires.clip(f"clip_HBW_{name}", riding, at, along, up)
+        if joint == "hbw_travel":
+            ribbon.coded("ribbon_coded_HBW_foot", riding, CRANE_FOOT, colours(0, 9), "right")
+            kit.cylinder("ferrite_HBW", riding, *CRANE_FERRITE, FERRITE_RADIUS, "ferrite", segments=20)
+        if joint in bpy.data.objects:
+            kit.adopt(riding, bpy.data.objects[joint])
+    for name, (names, points) in HANGING.items():
+        wires.hanging(f"wire_{name}", factory, parent, points, [colour.removeprefix("coded_") for colour in names])
 
 
 def build(factory: bpy.types.Object) -> None:
-    cables = kit.group("CABLES", factory, FROM_PHOTOS + "; routes are examples, not a wiring plan")
-    layout(cables)
+    cables = kit.group("CABLES", factory, kit.FROM_PHOTOS)
+    ribbons = kit.group("CABLES_RIBBONS", cables, kit.FROM_PHOTOS)
+    _grey_cables(ribbons)
+    _coded_cables(ribbons)
+    _single_wires(kit.group("CABLES_WIRES", cables, kit.FROM_PHOTOS))
+    _holders(kit.group("CABLES_HOLDERS", cables, kit.FROM_PHOTOS))
+    _moving_cables(factory, kit.group("CABLES_MOVING", cables, kit.FROM_PHOTOS))
