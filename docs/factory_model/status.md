@@ -1,75 +1,89 @@
 # Status of the 24 V factory model
 
-State of 2026-12-22. What is done, what is half done, and what could be done next.
+State of 2026-12-22, the second model. It was built beside the first one, compared with it by one
+rule, and took its place completely. Git has the first one (last commit: `3f3495a`).
+
+## How good it is
+
+Measured with `verify/score.py` on eleven pictures that no part was fitted to: photo 5 and ten frames of the
+pan-tilt camera ([verify.md](verify.md)). "Found" is the share of the corners of the model that the picture shows
+near the same place. It never gets near 100 %, because light, blur and noise hide most corners; use it to compare.
+
+| Part | found, model 1 | found, model 2 | middle error, model 1 | model 2 |
+|---|---|---|---|---|
+| PLC | 8 % | 61 % | 3.2 mm | 1.1 mm |
+| warehouse | 20 % | 35 % | 2.3 | 2.0 |
+| base and plates | 17 % | 32 % | 7.1 | 2.6 |
+| sorting line | 23 % | 30 % | 3.7 | 3.3 |
+| workpieces | 12 % | 30 % | 1.8 | 1.6 |
+| oven station | 22 % | 27 % | 1.9 | 1.6 |
+| gripper robot | 21 % | 24 % | 2.4 | 2.4 |
+| TXT | 3 % | 21 % | 14.4 | 2.4 |
+| struts | 11 % | 21 % | 3.3 | 1.5 |
+| delivery station | 22 % | 19 % | 2.8 | 2.7 |
+| camera station | 9 % | 17 % | 0.6 | 1.4 |
+| cables | 3 % | 12 % | 6.2 | 2.5 |
+| hoses | 0 % | 8 % | - | 4.6 |
+| adapter boards | 1 % | 7 % | - | 1.4 |
+| valves | 11 % | 3 % | 2.5 | 3.3 |
+
+The delivery station is level. For the valves the score is lower: 2 of 60 corners instead of 6 of 57. In the pictures
+the new ones look closer to ours (housing, label, black elbows), but they are small and shiny. Signs, router and
+sensor have less than 10 corners and are left out. A judge who did not know which model was which chose model 2 in 18 of
+18 pictures, before the last round of details.
+
+All eleven sizes of `verify/sizes.json` agree with the data sheets (7 of 10 before). The model has 2.1 million
+triangles (3.2 million before); the page loads 10.3 MB.
 
 ## Done
 
-- **Pipeline**: `build.py` builds the stations from the 9 V CAD, applies the joints, then every
-  module in `parts/`. It writes one GLB per part, `assembly.json` (where each part goes) and
-  `joints.json` (what moves). `optimise.sh` makes the files for the web page (82.9 MB to 7.0 MB).
-- **Stations**: the 9 V CAD with its materials repaired, clear cylinder barrels, cut piston rods.
-- **Joints**: 21 joints with ranges and named poses from the PLC program ([joints.md](joints.md)).
-- **PLC**: the official Siemens housings, two-tone fronts, wired terminals, connection board.
-  Position and lean are measured from photo 2 and agree with photo 1.
-- **Electronics**: TXT 4.0, five adapter boards, Raspberry Pi, router. Positions are measured
-  from the photos; the page of the part says which ones are only partly seen.
-- **Base**: tray, frame and black plates at the measured outline, screws at the measured spots.
-- **Signs, 24 V valves, cylinder pistons, workpieces, pneumatic hoses** (three hoses follow
-  their joints through control points in the glTF extras).
-- **Studio**: plain backdrop, fixed exposure, the views of the four photos with a solved camera.
-- **Sources**: no public 24 V model exists; all local models are the same 9 V CAD
-  ([sources.md](sources.md)). Vendor CAD found for Siemens, TE headers and a Pi 5 board.
-- **Photo measurements**: cameras solved for photos 1, 2, 3 and 5, the video, the official picture and the pan-tilt camera ([verify.md](verify.md)); overlays of render and photo.
+- **Stations** from the CAD with one object per brick ([sources.md](sources.md)), changed where our factory
+  differs: places, colours, missing and extra parts ([parts/stations.md](parts/stations.md)).
+- **Drawn parts**: PLC with its carrier, boards, TXT, Pi, router, cables, hoses, valves, signs, workpieces.
+- **Joints** with zeros measured in photos and frames ([joints.md](joints.md)).
+- **Colours and light** fitted on three photos ([look.md](look.md)).
+- **Orders** from any slot of the warehouse, one after the other ([animation.md](animation.md)).
+- **Camera**: the model looks where the real pan-tilt camera looks (`docs/camera/model.md`).
 
-## Half done (not verified)
+## What the pictures corrected
 
-- **Cables**: routes redone, 59 single wires drawn. Eight parts have none, mostly on moving carriages.
-  The grey ribbons of SSC and MPO pass through the compressor of the 9 V CAD, which stands where the 24 V
-  factory has an adapter board. Where the ribbons leave the PLC is an estimate ([parts/cables.md](parts/cables.md)).
-- **Animation**: `from_recording.py` plays the recorded white order of 2026-11-30, `tools/render_timeline.py`
-  makes a video of it, `tools/check_motion.py` lists collisions (39 left in that timeline: oven tray and hoses,
-  turntable and its switches, fork and its own arm). The belt of the HBW does not move. The zero of
-  `vgr_lift` is fitted, not measured ([animation.md](animation.md)).
-- **Camera station**: since 2026-12-19 a step of the factory build (`assets/factory_24v/stations/camera_station.py`);
-  the page of the station alone shows the part `ssc.glb`. The hand-drawn model and the separate file are removed.
-- **Studio second pass**: bevels on the CAD edges and a phone look, render only.
-- **Exported model files**: the parts, `parts_web/`, `joints.json` and the timelines were built from the
-  code of 2026-12-22. The merged file `factory_24v.glb` was not: it is from 2026-12-19, without the
-  new cables, frame, boards and PLC colours. `assemble.py` makes it again. Nothing checks that the files follow the
-  code: build and run `optimise.sh` again after a change. The Siemens housings the PLC needs are in
-  `factory_models/sources/base/siemens/`.
-- **Top-down video**: a 123 s video from above was given last. Its measurements, as far as
-  they went, are at the end of [notes/from_photos.md](notes/from_photos.md).
+Things that the first model, or a document, had wrong. They matter for the twin too.
 
-## Open decisions (owner)
+- Slot 1 of the warehouse is next to the conveyor, 3 at the back. The PLC program and four recorded runs agree.
+- The degrees of the camera unit are not degrees: 0.78 of one in pan, 0.81 in tilt, and pan 0 is 19 degrees off.
+- The PLC lies flat on a box; it does not lean.
+- The turntable turns clockwise, over the oven side to the saw and on to the conveyor.
+- The fork of the warehouse crane moves 39 mm, not 76. The gripper waits with its arm to the front, not at the
+  position that the PLC calls "park".
+- The saw tower is built mirrored, the oven compressor stands turned round.
 
-- Ask fischertechnik for the 24 V CAD (owners get it on request, see [sources.md](sources.md)).
+## Weak points
+
+- **Wires** at the saw and inside the oven are not drawn: no picture shows them. The leads at the head of the gripper
+  differ from photo 1. Where only one picture shows a wire, its depth is an estimate.
+- **Hoses** change their length by up to 10 % between poses; a real hose keeps it.
+- **Speeds** of the cylinders and the saw are estimates. An order from A1 takes 145 s in the model; the recorded one took
+  159 s, mostly because the real gripper waits 8 s at the NFC reader. At the bin the arm of the replayed order comes
+  down about a second late.
+- **Encoder motors** have the size of the CAD (60 mm). The data sheet of ours says 65 mm, photo 3 fits 60.
+- **Contacts** in an order: 6, all at the oven station. Three are end switches that are really pressed, one is the saw
+  in the puck, two are the lip of the turntable, over which the puck cannot tilt. Hanging wires and hoses are not checked.
+- **Live twin**: a stream can move the joints (`run()`, `idle()`), but it cannot hand over a workpiece yet.
+- **Frame rate**: only seen on a server without a GPU.
+- **Triangle order**: two builds of the same code draw the same model, but in 8 parts Blender writes the triangles in
+  another order. So the files differ, Git LFS stores them again, and `make_orders.py` must run again.
 
 ## Could be done next
 
-1. **Restructure**: done on 2026-12-19 as far as the owner wanted it. Downloads are in
-   `factory_models/sources/base/` (read by the build) and `sources/ref/` (not read); the camera
-   station is part of the factory build. The scripts stay in `assets/factory_24v/`.
-2. **Finish the video measurements**. Settled: the board size is the data sheet's 1140 x 740
-   (the video gives a side ratio of 1.485 +-0.02 for the case; the 1195 x 757 from photo 1
-   was lens distortion, so readings near the left edge of photo 1 are about 35 mm off).
-   Not done: frame cameras (the pose solver took the mirror solution; take the other IPPE
-   solution), orthophotos, the adapter boards hidden in the photos, the MPO board against
-   the saw tower, the cable routes from above, a motion log as a reference timeline.
-3. **9 V parts in the way**: the MPO compressor on the SSC board, the saw tower on the MPO board.
-5. **Coincident CAD faces** (NFC controller, gripper turntable gear) flicker in the viewer.
-6. **Camera simulation**: a `FrameSource` for `factory_io/sim/mock_camera.py` that draws the
-   model at the pose of the camera (a panorama per time step, cut per pose), a geometric
-   check of what a pose sees, and a comparison with the 49 recorded poses.
-7. **Timelines of more runs**: only the white order of 2026-11-30 is done; the reader needs `all_topics.jsonl`.
-8. **Photogrammetry on site** ([capture.md](capture.md)): a ruler, printed tags, a photo set.
-9. **Triangle order**: two builds of the same code give the same vertices and faces, but in 8 parts (base,
-   dps_detail, plc, router, signs, ssc, vgr, workpieces) Blender writes the triangles in another order each time. So
-   the files differ, Git LFS stores them again, and the timelines count as out of date.
+1. On the next visit ([visit_steps.md](visit_steps.md)): height and depth of the PLC carrier, strokes of oven door and
+   feeder, one known angle of the camera, which case the Raspberry Pi has.
+2. Ask fischertechnik for the 24 V CAD: owners get it on request ([sources.md](sources.md)).
+3. Hand-overs for the live twin.
+4. A simulated camera: draw the model at the pose of the camera as a frame source for
+   `factory_io/sim/mock_camera.py`. The camera is solved, so a drawn frame can be compared with a real one.
+5. A second recorded order as a timeline; the reader needs `all_topics.jsonl`.
 
 ## Where things are
 
-- `notes/`: raw research notes of the agents (measurements, vendor CAD, raylib, local
-  models). Not edited; they name scratch paths that may be gone.
-- `/dev/shm/factory_24v_work/`: scratch (photos, video, manuals, vendor STEP files, renders).
-  It does not survive a reboot. The photos and the video show people and stay out of the repo.
+- `notes/`: raw research notes. Not edited; they describe the first model and name scratch paths that may be gone.
+- Photos, video and manuals are not in the repository (`uv run python -m datasets.fetch`).

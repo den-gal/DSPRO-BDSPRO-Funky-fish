@@ -60,7 +60,7 @@ def timelines_dir(tmp_path: Path) -> Path:
     directory = tmp_path / "timelines"
     directory.mkdir()
     (directory / "demo.json").write_text(json.dumps({"duration": 1.0, "tracks": {}}))
-    (directory / "make_demo.py").write_text("print('not for the browser')")
+    (directory / "make_orders.py").write_text("print('not for the browser')")
     return directory
 
 
@@ -379,7 +379,7 @@ def test_serves_timelines_and_nothing_else_of_their_directory(served: Served) ->
     assert (status, content_type) == (200, "application/json")
     assert json.loads(body)["duration"] == 1.0
     for path in (
-        "/timelines/make_demo.py",
+        "/timelines/make_orders.py",
         "/timelines/missing.json",
         "/timelines/../assembly.json",
         "/timelines/%2e%2e/assembly.json",
