@@ -69,7 +69,9 @@ Things that the first model, or a document, had wrong. They matter for the twin 
 - **Contacts** in an order: 6, all at the oven station. Three are end switches that are really pressed, one is the saw
   in the puck, two are the lip of the turntable, over which the puck cannot tilt. Hanging wires and hoses are not checked.
 - **Live twin**: a stream can move the joints (`run()`, `idle()`), but it cannot hand over a workpiece yet.
-- **Frame rate**: only seen on a server without a GPU.
+- **Frame rate**: only seen on a server without a GPU. There the script of the page takes about 40 ms per frame while an
+  order runs (Xeon Gold 6126, drawing cut out) and 22 ms while only the view turns. The shadows are the dearest switch:
+  almost half of the draw calls while something moves.
 - **Triangle order**: two builds of the same code draw the same model, but in 8 parts Blender writes the triangles in
   another order. So the files differ, Git LFS stores them again, and `make_orders.py` must run again.
 

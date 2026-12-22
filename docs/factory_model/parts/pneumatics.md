@@ -51,7 +51,8 @@ custom properties (glTF `extras`):
 
 Draw a centripetal Catmull-Rom curve through the current world points (three.js `CatmullRomCurve3(points, false,
 "centripetal")`). The mesh in the file is that curve at the default pose. `class Hoses` in
-`factory_io/camera/joint_player.js` does this for every node with `flex_points`; the cable of the camera uses it too.
+`factory_io/camera/joint_player.js` does this for every node with `flex_points`, with the same curve in `page/tube.js`;
+the cable of the camera uses it too.
 
 In the module the points are given in `PHOTO_POSE`, the pose of the factory in the photos, because they were measured
 there. `draw_flex()` moves the joints to that pose and back.

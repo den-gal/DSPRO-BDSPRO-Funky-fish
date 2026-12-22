@@ -42,6 +42,13 @@ The difference between photo and model (CIEDE2000 of the median colour, mean ove
 materials and photos 1 to 3, weighted by pixels) went from 7.9 to 4.5 for the
 pictures and from 9.7 to 5.0 for the page.
 
+## Clear plastic
+
+The part files say that clear plastic (cylinder barrels, lamp caps) is glass that bends light. The pictures of Blender
+show it so. The page draws it as its own surface plus what is behind it times its tint, without the bend
+(`factory_io/camera/page/glass.js`). For real glass three.js draws the whole factory a second time in every picture.
+Compare the lamps of the camera station and the cylinders of the sorting line if you change one of the two.
+
 ## How to choose or check a colour
 
 - Find the material in photos 1, 2 and 3 on a face that looks up. Such a face

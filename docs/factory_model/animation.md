@@ -131,7 +131,8 @@ An order turns the camera to each hand-over. It cannot turn as far as columns 2 
 A hose node with the extras `flex_points` and `flex_radius_mm` is drawn as a tube through its control points
 (centripetal Catmull-Rom curve). Each control point is `{"node": name, "mm": [x, y, z]}`: millimetres in the local frame of
 the named node, in Blender axes (see the section "Flexible hoses" in `parts/pneumatics.md`).
-The page hides the exported mesh of the hose. It builds the tube again when one of its points moves.
+The page hides the exported mesh of the hose and draws a tube of its own (`factory_io/camera/page/tube.js`). When one of
+the points moves, it writes the new places into the same tube. Do not make a new geometry in each frame: that is slow.
 In the exported pose the tube and the exported mesh are the same curve.
 Now: `hose_vgr_vacuum`, `hose_mpo_vacuum`, `hose_mpo_ejector`, `hose_mpo_lower`, and wires that ride with an axis.
 The renderers in Blender do the same: `assets/factory_24v/posing.py`.

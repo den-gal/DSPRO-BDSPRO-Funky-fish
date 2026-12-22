@@ -8,6 +8,7 @@
 // can later set joints through the same setJoint().
 import * as THREE from 'three';
 import { valueAt } from './page/track.js';
+import { Tube } from './page/tube.js';
 
 /** @import { JointSpec, JointsFile, Key, Timeline } from './page/formats.js' */
 /** @typedef {{ position: THREE.Vector3, quaternion: THREE.Quaternion }} Place */
@@ -18,7 +19,7 @@ import { valueAt } from './page/track.js';
  *   local: THREE.Matrix4 | null, slideFrom: THREE.Vector3, beltAt: number, beltStep: THREE.Vector3 }} Event */
 /** Where each piece is before its first hand-over. @typedef {Map<THREE.Object3D, { parent: THREE.Object3D, matrix: THREE.Matrix4 }>} Homes */
 /** @typedef {{ holder: THREE.Object3D, local: THREE.Vector3 }} Anchor */
-/** @typedef {{ node: THREE.Object3D, tube: THREE.Mesh, anchors: Anchor[], radius: number, points: THREE.Vector3[] | null }} Hose */
+/** @typedef {{ node: THREE.Object3D, mesh: THREE.Mesh, tube: Tube, anchors: Anchor[], points: THREE.Vector3[] | null }} Hose */
 
 const AXES = {
   '+X': new THREE.Vector3(1, 0, 0), '-X': new THREE.Vector3(-1, 0, 0),
@@ -279,20 +280,26 @@ export class Hoses {
     /** @type {THREE.Mesh[]} */
     const meshes = [];
     node.traverse((child) => { if (child instanceof THREE.Mesh) meshes.push(child); });
-    const tube = new THREE.Mesh(new THREE.BufferGeometry(), meshes[0]?.material ?? new THREE.MeshStandardMaterial({ color: 0x1e5aa8 }));
-    tube.name = node.name + '_flex';
-    tube.castShadow = true;
-    tube.receiveShadow = true;
+    const tube = new Tube(anchors.length, (node.userData.flex_radius_mm ?? 2) * MM);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(tube.positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(tube.normals, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setIndex(new THREE.BufferAttribute(tube.index, 1));
+    geometry.boundingSphere = new THREE.Sphere();
+    const mesh = new THREE.Mesh(geometry, meshes[0]?.material ?? new THREE.MeshStandardMaterial({ color: 0x1e5aa8 }));
+    mesh.name = node.name + '_flex';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     // The tube is built in world coordinates, so it hangs where the world is.
-    tube.matrixAutoUpdate = false;
-    (node.parent ?? root).add(tube);
+    mesh.matrixAutoUpdate = false;
+    (node.parent ?? root).add(mesh);
     node.visible = false;
-    return { node, tube, anchors, radius: (node.userData.flex_radius_mm ?? 2) * MM, points: null };
+    return { node, mesh, tube, anchors, points: null };
   }
 
-  // Rebuilds the tubes whose points moved; true if any did.
+  // Draws the hoses anew whose points moved; true if any did.
   update() {
-    let rebuilt = false;
+    let moved = false;
     for (const hose of this.hoses) {
       const points = hose.anchors.map(({ holder, local }) => {
         holder.updateWorldMatrix(true, false);
@@ -303,16 +310,20 @@ export class Hoses {
       if (same) continue;
       hose.points = points;
       // The tube's parent may sit anywhere; its own matrix undoes that so the points stay world points.
-      const holder = hose.tube.parent;
+      const { mesh, tube } = hose;
+      const holder = mesh.parent;
       if (!holder) continue;
       holder.updateWorldMatrix(true, false);
-      hose.tube.matrix.copy(holder.matrixWorld).invert();
-      hose.tube.matrixWorldNeedsUpdate = true;
-      const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
-      hose.tube.geometry.dispose();
-      hose.tube.geometry = new THREE.TubeGeometry(curve, Math.max(16, points.length * 12), hose.radius, 10, false);
-      rebuilt = true;
+      mesh.matrix.copy(holder.matrixWorld).invert();
+      mesh.matrixWorldNeedsUpdate = true;
+      tube.follow(points);
+      const { geometry } = mesh;
+      geometry.attributes.position.needsUpdate = true;
+      geometry.attributes.normal.needsUpdate = true;
+      const { x, y, z, radius } = tube.sphere;
+      geometry.boundingSphere?.set(new THREE.Vector3(x, y, z), radius);
+      moved = true;
     }
-    return rebuilt;
+    return moved;
   }
 }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { element } from './dom.js';
+import { drawPlain } from './glass.js';
 
 /** @import { Part } from './formats.js' */
 /** @import { Stage } from './stage.js' */
@@ -77,6 +78,8 @@ export class Parts {
       if (node instanceof THREE.Mesh) {
         node.castShadow = true;
         node.receiveShadow = true;
+        // Pieces share their materials; one that is done is no glass any more.
+        if (node.material instanceof THREE.MeshPhysicalMaterial && node.material.transmission > 0) drawPlain(node.material);
       }
     });
     object.visible = boxIn(part.row).checked;
