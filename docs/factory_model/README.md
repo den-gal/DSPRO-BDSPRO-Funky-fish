@@ -16,7 +16,7 @@ assets/factory_24v/            how the model is made (Blender scripts)
 factory_models/factory_24v/    the result (Git LFS)
   parts/NAME.glb               one file per part
   parts_web/NAME.glb           the same parts, light, for the page (optimise.sh)
-  factory_24v.glb              all parts in one file
+  factory_24v.glb              all parts in one file; may be older than the parts (status.md)
 factory_models/sources/        downloads (Git LFS)
   base/                        what the build reads: the 9 V CAD, the Siemens housings
   ref/                         other models of the factory, to compare; no script reads them

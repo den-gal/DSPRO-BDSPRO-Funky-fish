@@ -1,6 +1,6 @@
 # Status of the 24 V factory model
 
-State of 2026-12-18. What is done, what is half done, and what could be done next.
+State of 2026-12-22. What is done, what is half done, and what could be done next.
 
 ## Done
 
@@ -23,27 +23,21 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 
 ## Half done (not verified)
 
-- **Cables**: the third pass stopped early. It builds, the ribbons follow the moved PLC and
-  boards, and no wire flies or crosses bare tray any more (40 wires kept, 33 dropped, so the
-  MPO, the gripper crane and the sorting motors have no wires). Not compared with the photos.
-  Known defects: the grey ribbons to VGR and SLD cut through the MPO crane rail (x 20..110,
-  y 70..100), ribbons touch the LAN cables between PLC and HBW plate. The video shows three
-  rainbow ribbons side by side at x about -200, y 220..-25, where the model has the router:
-  check the router. Details in [parts/cables.md](parts/cables.md).
-- **Viewer and animation player**: the new files are committed (`factory_io/camera/factory.html`,
-  `joint_player.js`, `station_pose.js`, `assets/factory_24v/timelines/`, `tests/test_timelines.py`,
-  [animation.md](animation.md)). The routes they need are in `viewer.py`, `viewer.html`,
-  `tests/test_camera_viewer.py` and `factory_io/README.md`. The tests pass (178 passed,
-  5 skipped) and `/factory?timeline=demo` plays an 84 s order.
-  Open: `vgr_lift` is 41 to 55 mm too low against the surfaces, pucks jump after the
-  ejectors (no chute slope), belt links do not move, frame rate on a real GPU is unchecked.
+- **Cables**: routes redone, 59 single wires drawn. Eight parts have none, mostly on moving carriages.
+  The grey ribbons of SSC and MPO pass through the compressor of the 9 V CAD, which stands where the 24 V
+  factory has an adapter board. Where the ribbons leave the PLC is an estimate ([parts/cables.md](parts/cables.md)).
+- **Animation**: `from_recording.py` plays the recorded white order of 2026-11-30, `tools/render_timeline.py`
+  makes a video of it, `tools/check_motion.py` lists collisions (39 left in that timeline: oven tray and hoses,
+  turntable and its switches, fork and its own arm). The belt of the HBW does not move. The zero of
+  `vgr_lift` is fitted, not measured ([animation.md](animation.md)).
 - **Camera station**: since 2026-12-19 a step of the factory build (`assets/factory_24v/camera_station.py`);
   the page of the station alone shows the part `ssc.glb`. The hand-drawn model and the separate file are removed.
 - **Studio second pass**: bevels on the CAD edges and a phone look, render only.
-- **Exported model files**: `factory_models/factory_24v/` was built from the code of
-  2026-12-18, `ssc.glb` and the merged file from that of 2026-12-19 (21 parts, the merged file, `parts_web/` with 1.66 M triangles and 1833 draw
-  calls). Nothing checks that they follow the code: build and run `optimise.sh` again after
-  a change. The Siemens housings the PLC needs are in `factory_models/sources/base/siemens/`.
+- **Exported model files**: the parts, `parts_web/`, `joints.json` and the timelines were built from the
+  code of 2026-12-22. The merged file `factory_24v.glb` was not: it is from 2026-12-19, without the
+  new cables, frame, boards and PLC colours. `assemble.py` makes it again. Nothing checks that the files follow the
+  code: build and run `optimise.sh` again after a change. The Siemens housings the PLC needs are in
+  `factory_models/sources/base/siemens/`.
 - **Top-down video**: a 123 s video from above was given last. Its measurements, as far as
   they went, are at the end of [notes/from_photos.md](notes/from_photos.md).
 
@@ -63,7 +57,7 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
    Not done: frame cameras (the pose solver took the mirror solution; take the other IPPE
    solution), orthophotos, the adapter boards hidden in the photos, the MPO board against
    the saw tower, the cable routes from above, a motion log as a reference timeline.
-3. **Cables**: more and shorter wires that hug the frames; seven components have no wires.
+3. **9 V parts in the way**: the MPO compressor on the SSC board, the saw tower on the MPO board.
 4. **FBX as station source**: `factory_models/sources/ref/modular_gui/Gesamtmodell_5_18_09.fbx` has named
    parts and axis groups and 36 % fewer triangles. Try it behind a flag, switch only if
    nothing looks worse ([notes/local_models.md](notes/local_models.md)).
@@ -71,7 +65,7 @@ State of 2026-12-18. What is done, what is half done, and what could be done nex
 6. **Camera simulation**: a `FrameSource` for `factory_io/sim/mock_camera.py` that draws the
    model at the pose of the camera (a panorama per time step, cut per pose), a geometric
    check of what a pose sees, and a comparison with the 49 recorded poses.
-7. **Timeline from recorded MQTT runs**, so the model replays a real order.
+7. **Timelines of more runs**: only the white order of 2026-11-30 is done; the reader needs `all_topics.jsonl`.
 8. **Photogrammetry on site** ([capture.md](capture.md)): a ruler, printed tags, a photo set.
 9. **Clean-up**: `ruff check assets/factory_24v` has findings; the scripts in
    `assets/factory_24v/tools/` are scratch tools and still name `/dev/shm` paths.

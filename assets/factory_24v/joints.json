@@ -97,9 +97,9 @@
         0.0,
         120.0
       ],
-      "rest": 0.0,
-      "range_source": "manual",
-      "note": "mm down from the top reference"
+      "rest": 47.0,
+      "range_source": "manual; zero fitted to the PLC targets",
+      "note": "mm down from the top reference; the CAD draws 47"
     },
     {
       "name": "vgr_extend",
@@ -246,8 +246,9 @@
       "range": null,
       "rest": 0.0,
       "range_source": "CAD geometry",
-      "note": "drive roller of the belt; the links of the belt stay",
-      "belt_mm_per_deg": 0.2618
+      "note": "drive roller of the belt",
+      "belt_mm_per_deg": 0.2618,
+      "links": "MPOTrailnodeLinks"
     },
     {
       "name": "sld_belt",
@@ -261,8 +262,9 @@
       "range": null,
       "rest": 0.0,
       "range_source": "CAD geometry",
-      "note": "drive roller of the belt; the links of the belt stay",
-      "belt_mm_per_deg": 0.2618
+      "note": "drive roller of the belt",
+      "belt_mm_per_deg": 0.2618,
+      "links": "SLDTrailnodeLinks"
     },
     {
       "name": "sld_eject_white",
@@ -468,7 +470,7 @@
     "MPO": {
       "oven_open": {
         "mpo_oven_door": 30.0,
-        "mpo_oven_feeder": 70.0
+        "mpo_oven_feeder": 51.0
       },
       "gripper_at_oven": {
         "mpo_crane_travel": 0.0
