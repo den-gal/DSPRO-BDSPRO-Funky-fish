@@ -1,7 +1,7 @@
 # Capture guide: what to record at the factory
 
 The parts of the 24 V factory that no document describes are placed from five
-photos. One good set of photos and a few measurements with a ruler replace
+photos, a video and the frames of the pan-tilt camera. One good set of photos and a few measurements with a ruler replace
 those estimates. This page says what to record on the next visit.
 
 ## Before you start
@@ -15,8 +15,8 @@ those estimates. This page says what to record on the next visit.
   pages 1 to 5 taped to the table around the board (the video shows only 3 to 15 cm of table around
   the case: cut a page into strips of three tags for the front and the back, and put whole pages on
   the table beside it), the small tags of page 6 on
-  card, held with reusable putty on the board and the station plates, at least three where
-  the pan-tilt camera sees them. Note which ID is where. Nothing moves after the first photo.
+  card, held with reusable putty on the board and the plate under the PLC. Tag 35 lies at the one
+  place where the pan-tilt camera can read it. Note which ID is where. Nothing moves after the first photo.
 - Take the poster with faces out of view if that is easy. The photos stay out
   of the repository in any case.
 
@@ -41,13 +41,13 @@ Write them down or photograph the ruler on the part.
 
 | What | Why |
 |---|---|
-| PLC carrier: length, width, height at the outer and at the inner edge | Gives the slope. No document has it. |
-| PLC carrier: distance from the left and from the back edge of the board | Position of the PLC |
-| Each adapter board: distance of two corners from the nearest board edges | Position and turn of the boards |
-| Which adapter board has the ribbon labelled SSC, which HBW | Guessed today |
-| Raspberry Pi case: size, and the name on it | Model unknown |
+| Box under the PLC: length, width, height at the outer and at the inner edge | From photos: 319 x 174 mm, lid flat and 53.5 mm above the board. No document has it. |
+| Box under the PLC: distance from the left and from the back edge of the board | Position of the PLC; 52 and 182 mm in the model |
+| Each adapter board: distance of two corners from the nearest board edges | Position and turn of the boards; known to 2 or 3 mm |
+| The label on the grey ribbon of each adapter board | Confirms which board is which: HBW behind the warehouse, SSC and MPO behind the oven station |
+| Raspberry Pi case: size, and the name on it | The model has a HighPi Pro, 106.5 x 67 x 41.5 mm; its length is 4 % less in the photos |
 | Oven door, oven feeder, vacuum gripper of the MPO: travel in mm | Joint ranges are estimates |
-| Ejectors of the sorting line: stroke in mm | Taken from the CAD |
+| Ejectors of the sorting line: stroke in mm | Taken from the CAD: 28 mm |
 
 ## For the animation
 

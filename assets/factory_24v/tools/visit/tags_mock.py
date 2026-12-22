@@ -1,14 +1,20 @@
 """Mock of the AprilTag layout: the model, a table, the tags of layout.json. Renders top, oblique, and the view of the pan-tilt camera.
 Run in the folder that holds layout.json and the tag_ID.png files.
 blender -b -P tags_mock.py -- MODEL.glb OUT_DIR"""
-import json, math, sys
+import json
+import math
+import sys
+from pathlib import Path
+
 import bpy
 from mathutils import Matrix, Vector
+
 model, out = sys.argv[sys.argv.index("--") + 1 :]
 MM = 0.001; UNDER = 37.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=model)
 scene = bpy.context.scene
+def W(x, y, z): return Vector((x * MM, y * MM, (z - UNDER) * MM))
 def flat(name, colour, rough=0.6):
     m = bpy.data.materials.new(name); m.use_nodes = True
     s = m.node_tree.nodes["Principled BSDF"]; s.inputs["Base Color"].default_value = (*colour, 1); s.inputs["Roughness"].default_value = rough
@@ -20,7 +26,7 @@ wood = flat("wood", (0.72, 0.56, 0.38))
 plane("table", -105, 3, 36.5, 1480, 1000, wood)       # the table of the video: little room around the case
 plane("table2", -105, 3 + 500 + 6 + 330, 36.5, 1480, 660, wood)  # the table beside it, on the +Y side
 paper = flat("paper", (0.93, 0.93, 0.91))
-layout = json.load(open("layout.json"))
+layout = json.loads(Path("layout.json").read_text())
 for t in layout["tags"]:
     m = bpy.data.materials.new(f"tag{t['id']}"); m.use_nodes = True
     tex = m.node_tree.nodes.new("ShaderNodeTexImage"); tex.image = bpy.data.images.load(f"//tag_{t['id']}.png".replace("//", bpy.path.abspath("//") or "./")); tex.interpolation = "Closest"
@@ -47,13 +53,12 @@ shoot("tags_top", top, 1800, 1500)
 obl = camera("oblique"); obl.data.lens = 28; obl.location = (-1.75, -0.75, 1.25)
 obl.rotation_euler = (Vector((-0.1, 0.2, 0.0)) - obl.location).to_track_quat("-Z", "Y").to_euler()
 shoot("tags_oblique", obl, 1800, 1200)
-bpy.context.view_layer.update()
-oc = bpy.data.objects["optical_centre"]; tilt = bpy.data.objects["tilt"]
-ptu = camera("ptu"); ptu.data.sensor_width = 36; ptu.data.lens = 18 / math.tan(math.radians(30)); ptu.data.clip_start = 0.01
-for name, extra in (("tags_camera_rest", 0.0), ("tags_camera_down25", -25.0)):
-    if extra:
-        tilt.matrix_basis = tilt.matrix_basis @ Matrix.Rotation(math.radians(extra), 4, "X"); bpy.context.view_layer.update()
-    ptu.matrix_world = oc.matrix_world @ Matrix.Rotation(math.pi / 2, 4, "X")
-    # The lens glass of the model sits right in front of the optical centre.
-    ptu.matrix_world = ptu.matrix_world @ Matrix.Translation((0, 0, -0.004))
-    shoot(name, ptu, 1280, 960)
+# The solved camera of verify/cameras/pan_tilt.json; its slight bend of straight lines is left out.
+ptu = camera("ptu"); ptu.data.sensor_width = 36
+for name, view in layout["views"].items():
+    w, h = view["size"]
+    ptu.data.lens = view["fx"] / w * ptu.data.sensor_width
+    right, down, forward = (Vector(row) for row in view["rotation"])
+    ptu.matrix_world = Matrix.Translation(W(*view["eye"])) @ Matrix((right, -down, -forward)).transposed().to_4x4()
+    ptu.data.clip_start = 0.03  # past the lens glass and the housing of the camera
+    shoot(name, ptu, 4 * w, 4 * h)

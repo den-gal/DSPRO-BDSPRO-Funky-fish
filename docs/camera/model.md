@@ -1,8 +1,7 @@
 # 3D model of the camera station
 
-Status: 2026-12-19. The camera station is a part of the model of the factory (`docs/factory_model/`).
+Status: 2026-12-22. The camera station is a part of the model of the factory (`docs/factory_model/`).
 Its shape comes from the CAD data of fischertechnik. Colours, lamps, lens glass and cables are drawn from photos of our station.
-The earlier model, drawn by hand from the occupancy plan, is removed. The git history has it (`assets/camera_station/build.py`).
 
 ## Purpose
 
@@ -18,12 +17,8 @@ Thus the same model follows the real camera and the mock camera.
 | `assets/factory_24v/stations/camera_station.py` | Gives the station of the CAD its joints and the extras of our station. A step of `assets/factory_24v/build.py`. |
 | `factory_models/factory_24v/parts/ssc.glb` | The model in glTF format: the part SSC of the factory. The unit is the metre. Stored in Git LFS. |
 | `factory_models/factory_24v/parts_web/ssc.glb` | The same part, a tenth of the size, for the page. |
-| `docs/camera/img/model_*.png` | Images of the earlier model, drawn by hand. |
-| `docs/camera/img/compare_*.png` | A photo and the model from the same side. |
-| `docs/camera/reference_photos/` | Photos of the real factory, taken on site. |
 
-Photo 03 shows a poster with faces of persons in the background.
-Remove this photo or crop it before you publish the repository.
+The photos of the real station are on the share (`uv run python -m datasets.fetch factory_photos`).
 
 ## How to make the model again
 
@@ -34,7 +29,7 @@ nix shell nixpkgs#blender -c blender -b -P assets/factory_24v/build.py
 assets/factory_24v/optimise.sh
 ```
 
-The first command writes all parts of the factory, `ssc.glb` among them. It takes less than a minute.
+The first command writes all parts of the factory, `ssc.glb` among them. It takes about two minutes.
 The second command writes the light copies for the page.
 `docs/factory_model/README.md` describes the build.
 
@@ -226,10 +221,9 @@ Factory, 24 V version:
 
 CAD models of the factory (property of fischertechnik):
 
-- Full factory as glTF and Blender file, with a node for each station. The camera station is `MPO/MPOSensorUnit`.
-  The build of the factory uses this file: https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`)
+- Full factory as glTF and Blender file, with a node for each station. The camera station is `MPO/MPOSensorUnit`: https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry (branch `dev`)
 - Full 24 V factory as glTF, with a description of the moving axes of each station (`docs/STATIONS.md`): https://github.com/jonathangu0/Smart-Factory-Digital-Twin
-- Full factory as FBX: https://github.com/TomasSedlacek99/Modular_GUI
+- Full factory as FBX, one object per piece. The build of the factory uses this file: https://github.com/TomasSedlacek99/Modular_GUI
 - STEP files of the high-bay warehouse, the multi-processing station, the vacuum gripper and the sorting line.
   No camera station. A note in the folder says that fischertechnik has the copyright: https://github.com/SINTEF-9012/SINDIT (folder `learning_factory_instance/binaries_import/`)
 - A simple model of the factory made by hand, not from the CAD data: https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS

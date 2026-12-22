@@ -1,12 +1,21 @@
-"""Mock of the ruler measurements: the model, a table, steel rulers where they are read. Writes the renders and
+"""Mock of the ruler measurements: the model, a table, steel rulers where they are read. The numbers come from the
+model and from layout.py, so a new render shows what the model has then. Writes the renders and
 the pixel positions of the measurement ends (points.json) for ruler_annotate.py.
 blender -b -P ruler_mock.py -- MODEL.glb OUT_DIR"""
-import json, math, sys
+import json
+import math
+import sys
+from pathlib import Path
+
 import bpy
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import layout
+
 model, out = sys.argv[sys.argv.index("--") + 1 :]
-MM = 0.001; UNDER = 37.0
+MM = 0.001; UNDER = layout.CASE_UNDERSIDE
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=model)
 scene = bpy.context.scene
@@ -44,17 +53,7 @@ def ruler(name, origin, along, face, length, width, mark=None):
     if mark is not None: boxes(name + "_mark", [(mark - 0.6, mark + 0.6, -3, width + 3, 1.0, 1.4)], red, frame)
 
 TOP = 67.0   # top of the case frame
-BOARD = 63.0
-# 1 m ruler on the frame along the front long side, zero at the outer left corner; a second length follows from the mark at 1000.
-ruler("case_len_a", (-700, -392, TOP), (1, 0, 0), (0, 0, 1), 1000, 25, mark=1000)
-ruler("case_len_b", (300, -392, TOP), (1, 0, 0), (0, 0, 1), 300, 25, mark=190)
-ruler("case_wid", (-700, -392, TOP + 1.2), (0, 1, 0), (0, 0, 1), 1000, -25, mark=790)
-# 300 mm ruler on the board, zero against the inner front wall of the tray, read at the plate edge (Y1)
-ruler("gap_y1", (-300, -367, BOARD), (0, 1, 0), (0, 0, 1), 300, -25, mark=102.8)
-ruler("gap_x3", (-131.8 - 60, 262, 70.6), (1, 0, 0), (0, 0, 1), 300, 25)
-# 300 mm ruler standing on the board beside the sorting line
-ruler("height", (462, -200, BOARD), (0, 0, 1), (1, 0, 0), 300, 25, mark=51.5)
-
+BOARD = layout.BOARD_TOP
 world = bpy.data.worlds.new("w"); world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (1, 1, 1, 1); world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
 scene.world = world
@@ -62,27 +61,74 @@ bpy.ops.object.light_add(type="AREA", location=(-0.1, 0, 2.2)); bpy.context.acti
 scene.render.engine = "CYCLES"; scene.cycles.samples = 40; scene.cycles.use_denoising = True
 scene.view_settings.view_transform = "Standard"
 
-B = dict(HBW=(-390.8, -131.8, -264.2, 312.6), VGR=(-32.3, 154.7, -202.9, 56.1), DPS=(-58.8, 181.2, -343.4, -223.4),
-         FSC=(192.7, 379.7, 97.1, 356.1), OVEN=(-32.3, 154.7, 97.1, 356.1), SLD=(194.2, 453.2, -309.4, 72.6),
-         board=(-675, 465, -367, 373), front=(-669, -400, -278, -120), plc=(-669, -480, -126, 340), case=(-700, 490, -392, 398))
-def gx(i, a, b, y): return dict(id=i, p0=(a, y, 71), p1=(b, y, 71), kind="x")
-def gy(i, a, b, x): return dict(id=i, p0=(x, a, 71), p1=(x, b, 71), kind="y")
+def edges(name):
+    """Box of a node with all below it, factory mm: x0, x1, y0, y1, top."""
+    root = bpy.data.objects[name]
+    corners = [o.matrix_world @ Vector(c) for o in (root, *root.children_recursive) if o.type == "MESH" for c in o.bound_box]
+    mm = [[round(c[axis] / MM, 1) for c in corners] for axis in range(3)]
+    return min(mm[0]), max(mm[0]), min(mm[1]), max(mm[1]), round(max(mm[2]) + UNDER, 1)
+
+
+def surface(x, y):
+    """Height of what lies highest at a place, factory mm."""
+    hit, at, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), W(x, y, 900), Vector((0, 0, -1)))
+    assert hit, (x, y)
+    return round(at.z / MM + UNDER, 1)
+
+
+PLATES = {"HBW": "HBWBasePlates", "VGR": "VGRBasePlate", "DPS": "DPSBasePlate", "FSC": "MPOBasePlateFSC", "OVEN": "MPOBasePlateOven", "SLD": "SLDBasePlate"}
+B = {name: edges(node)[:4] for name, node in PLATES.items()}
+B["board"] = (*layout.BOARD_X, *layout.BOARD_Y)
+B["control"] = (*layout.CONTROL_PLATE_X, *layout.CONTROL_PLATE_Y)
+B["box"] = (*layout.CARRIER_LID_X, *layout.CARRIER_LID_Y)
+B["case"] = edges("case")[:4]
+
+
+def between(name, kind, first, second, at):
+    """A gap from the far edge of one plate to the near edge of the next; the board is read from its own edge."""
+    low, high = (0, 1) if kind == "x" else (2, 3)
+    a = B[first][low if first == "board" else high]
+    b = B[second][high if second == "board" else low]
+    ends = ((a, at, 71), (b, at, 71)) if kind == "x" else ((at, a, 71), (at, b, 71))
+    return {"id": name, "p0": ends[0], "p1": ends[1], "kind": kind}
+
+
+def height(name, z):
+    return {"id": name, "p0": (462, -200, BOARD), "p1": (462, -200, z), "kind": "h"}
+
+
+def outside(name, kind, box, off, z):
+    x0, x1, y0, y1 = B[box]
+    return {"id": name, "p0": (x0, y0, z), "p1": (x1, y0, z) if off[0] == 0 else (x0, y1, z), "kind": kind, "off": off}
+
+
 M = [
-    dict(id="C1", p0=(-700, -392, TOP), p1=(490, -392, TOP), kind="case", off=(0, -50)),
-    dict(id="C2", p0=(-700, -392, TOP), p1=(-700, 398, TOP), kind="case", off=(-50, 0)),
-    dict(id="B1", p0=(-675, -367, BOARD), p1=(465, -367, BOARD), kind="board", off=(0, -95)),
-    dict(id="B2", p0=(-675, -367, BOARD), p1=(-675, 373, BOARD), kind="board", off=(-95, 0)),
-    gx("X1", -480, -390.8, 200), gx("X2", -400, -390.8, -200), gx("X3", -131.8, -32.3, 262), gx("X4", -131.8, -32.3, -100),
-    gx("X5", -131.8, -58.8, -250), gx("X6", 154.7, 192.7, 200), gx("X7", 154.7, 194.2, -100), gx("X8", 181.2, 194.2, -280),
-    gx("X9", 379.7, 465, 200), gx("X10", 453.2, 465, -100), gx("X11", -675, -669, 100),
-    gy("Y1", -367, -264.2, -300), gy("Y2", 312.6, 373, -300), gy("Y3", -367, -343.4, 60), gy("Y4", -223.4, -202.9, 100),
-    gy("Y5", 56.1, 97.1, 100), gy("Y6", 356.1, 373, 60), gy("Y7", -367, -309.4, 320), gy("Y8", 72.6, 97.1, 300),
-    gy("Y9", 356.1, 373, 290), gy("Y10", -367, -278, -550), gy("Y11", 340, 373, -570),
-    dict(id="H1", p0=(462, -200, BOARD), p1=(462, -200, 70.6), kind="h", note="plate top"),
-    dict(id="H2", p0=(462, -200, BOARD), p1=(462, -200, 114.5), kind="h", note="belt top"),
-    dict(id="H3", p0=(-190, -160, BOARD), p1=(-190, -160, 220.1), kind="h", note="warehouse conveyor frame top"),
-    dict(id="H4", p0=(-240, 150, BOARD), p1=(-240, 150, 283.9), kind="h", note="rack top"),
+    outside("C1", "case", "case", (0, -50), TOP), outside("C2", "case", "case", (-50, 0), TOP),
+    outside("B1", "board", "board", (0, -95), BOARD), outside("B2", "board", "board", (-95, 0), BOARD),
+    between("X1", "x", "control", "HBW", -30), between("X2", "x", "HBW", "OVEN", 262), between("X3", "x", "HBW", "VGR", -100),
+    between("X4", "x", "HBW", "DPS", -250), between("X5", "x", "OVEN", "FSC", 200), between("X6", "x", "VGR", "SLD", -100),
+    between("X7", "x", "DPS", "SLD", -280), between("X8", "x", "FSC", "board", 200), between("X9", "x", "SLD", "board", -100),
+    between("X10", "x", "board", "control", -200),
+    between("Y1", "y", "board", "HBW", -300), between("Y2", "y", "HBW", "board", -240), between("Y3", "y", "board", "DPS", 60),
+    between("Y4", "y", "DPS", "VGR", 100), between("Y5", "y", "VGR", "OVEN", 100), between("Y6", "y", "OVEN", "board", 60),
+    between("Y7", "y", "board", "SLD", 320), between("Y8", "y", "SLD", "FSC", 300), between("Y9", "y", "FSC", "board", 290),
+    between("Y10", "y", "board", "control", -550), between("Y11", "y", "control", "board", -570),
+    {"id": "P1", "p0": (B["box"][0], -100, 117), "p1": (B["box"][1], -100, 117), "kind": "box"},
+    {"id": "P2", "p0": (-612, B["box"][2], 117), "p1": (-612, B["box"][3], 117), "kind": "box"},
+    height("H1", edges("SLDBasePlate")[4]), height("H2", surface(346, -130)),  # the belt of the sorting line, where nothing is above it
 ]
+SIZE = {m["id"]: math.dist(m["p0"], m["p1"]) for m in M}
+
+# 1 m ruler on the frame along the front long side, zero at the outer left corner; a second length follows from the mark at 1000.
+x0, x1, y0, y1 = B["case"]
+ruler("case_len_a", (x0, y0, TOP), (1, 0, 0), (0, 0, 1), 1000, 25, mark=1000)
+ruler("case_len_b", (x0 + 1000, y0, TOP), (1, 0, 0), (0, 0, 1), 300, 25, mark=SIZE["C1"] - 1000)
+ruler("case_wid", (x0, y0, TOP + 1.2), (0, 1, 0), (0, 0, 1), 1000, -25, mark=SIZE["C2"])
+# 300 mm ruler on the board, zero against the inner front wall of the tray, read at the plate edge (Y1)
+ruler("gap_y1", (-300, B["board"][2], BOARD), (0, 1, 0), (0, 0, 1), 300, -25, mark=SIZE["Y1"])
+# 300 mm ruler standing on the board beside the sorting line
+ruler("height", (462, -200, BOARD), (0, 0, 1), (1, 0, 0), 300, 25, mark=SIZE["H2"])
+
 points = {"boxes": B, "measure": M, "views": {}}
 def shoot(name, cam, w, h):
     scene.camera = cam; scene.render.resolution_x = w; scene.render.resolution_y = h
