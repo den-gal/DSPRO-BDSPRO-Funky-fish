@@ -98,7 +98,9 @@ def main() -> int:
     for slot in slots:
         timelines = {colour: order(model, joints, slot, colour) for colour in colours}
         orders[slot] = {
-            colour: timeline.scene() for colour, timeline in timelines.items()
+            # The moments are for factory_state/, which says what each station reports during an order.
+            colour: timeline.scene() | {"moments": timeline.marks}
+            for colour, timeline in timelines.items()
         }
         print(
             f"{slot}: {', '.join(f'{colour} {timeline.end:.1f} s' for colour, timeline in timelines.items())}"

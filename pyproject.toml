@@ -38,7 +38,7 @@ build-backend = "setuptools.build_meta"
 py-modules = ["settings"]
 
 [tool.setuptools.packages.find]
-include = ["factory_io*", "experiments*", "nes*"]
+include = ["factory_io*", "factory_state*", "experiments*", "nes*"]
 
 [dependency-groups]
 dev = [

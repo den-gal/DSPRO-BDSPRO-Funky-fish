@@ -1117,5 +1117,41 @@
  "output": [
   133.365,
   "workpiece_A1_white"
- ]
+ ],
+ "moments": {
+  "hbw_start": 0.5,
+  "container_out": 10.21,
+  "belt_starts": 22.276,
+  "container_at_gripper": 24.31,
+  "vgr_start": 0.5,
+  "vgr_ready": 18.196,
+  "vgr_lowers": 24.31,
+  "puck_taken": 25.386,
+  "container_leaves": 26.462,
+  "container_back": 43.451,
+  "hbw_parked": 52.628,
+  "vgr_leaves_hbw": 28.235,
+  "vgr_over_oven": 42.627,
+  "oven_opens": 41.042,
+  "puck_in_oven": 47.205,
+  "vgr_leaves_oven": 60.133,
+  "vgr_parked_1": 72.054,
+  "crane_at_oven": 63.046,
+  "crane_leaves_oven": 63.958,
+  "mpo_eject": 82.641,
+  "on_sld_belt": 86.003,
+  "sld_eject": 90.594,
+  "puck_in_bin": 91.954,
+  "vgr_to_bin": 91.954,
+  "vgr_over_bin": 98.257,
+  "puck_from_bin": 104.52,
+  "vgr_leaves_bin": 110.783,
+  "vgr_over_nfc": 114.383,
+  "puck_at_nfc": 119.839,
+  "puck_leaves_nfc": 121.339,
+  "vgr_leaves_nfc": 126.795,
+  "vgr_over_output": 129.868,
+  "puck_delivered": 133.365,
+  "vgr_parked_2": 142.587
+ }
 }
