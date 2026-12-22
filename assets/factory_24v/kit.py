@@ -99,7 +99,9 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "led_red": ("#ff2a1f", 0.0, 0.3, 6.0),
     "led_yellow": ("#ffc21f", 0.0, 0.3, 6.0),
     "led_blue": ("#2f7dff", 0.0, 0.3, 6.0),
-    # Caps of dark lamps on the camera station: clear amber and clear red plastic (photo 2).
+    # Caps of the lamps on the camera station (photo 2): two lit from inside, clear amber and clear red dark.
+    "lamp_green_lit": ("#3fe03a", 0.0, 0.15, 1.3),
+    "lamp_red_lit": ("#e8190f", 0.0, 0.15, 1.3),
     "lamp_amber": ("#c47a0c", 0.0, 0.15, 0.0),
     "lamp_red": ("#8c141c", 0.0, 0.15, 0.0),
     "led_off": ("#5d6a5f", 0.0, 0.4, 0.0),

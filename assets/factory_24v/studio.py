@@ -5,15 +5,15 @@ only after the export. The viewpoints stand where the reference photos of
 our factory were taken, so that an image and a photo can be put side by
 side. There is no room and no desk (the owner wants the model alone): the
 factory stands on a seamless neutral floor under the light of the lab of
-the photos, reduced to soft office ceiling panels, a cool window from the
-back (photo 4) and a sky-like world that fills the reflections. All of it
-is procedural; no image file is loaded.
+the photos, reduced to office ceiling panels and a room of plain walls that
+fills the reflections. All of it is procedural; no image file is loaded.
 """
 
 import math
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 # name: (eye, target, focal length in mm on a 36 mm sensor). Metres, in the world of the finished model:
@@ -52,25 +52,28 @@ PHONE_FSTOP = 7.0
 ULTRA_WIDE_FSTOP = 16.0
 ULTRA_WIDE_MM = 22.0
 
-# Exposure calibrated on the front view against photo 1: the grey tray in front of the logo is sRGB
-# (174, 178, 173) in the photo and (180, 180, 173) in the render. Khronos PBR Neutral keeps base colours
-# as they are up to about 0.8 and rolls highlights off to white; AgX turns the saturated red orange
-# (G > B) and Standard clips red highlights to pink. The red of the photos is still darker and less
-# saturated (median of red pixels (121, 40, 38) against (150, 10, 15) rendered): the phone's tone curve,
-# which a neutral transform does not copy.
-VIEW_TRANSFORM = "Khronos PBR Neutral"
-EXPOSURE = 0.15
+# The light is fitted on photos 1, 2 and 3 together with the colours of kit.PALETTE (docs/factory_model/look.md), so
+# a render needs no tone curve and no exposure of its own: "Standard" is plain sRGB, and the tone of the phone is
+# close to it (fitted gamma 0.93, no gain in the error). Khronos PBR Neutral pulls the darkest channel of dark
+# colours down further, which made the red purer and the black deeper than in the photos.
+VIEW_TRANSFORM = "Standard"
+EXPOSURE = 0.0
 
 # The panels are warm white (about 3500 K), but the phone balanced the photos: the grey tray reads neutral in
-# photos 1 and 5. So only a trace of warmth is left, against the cooler daylight from the windows (photo 4).
+# photos 1 and 5. So only a trace of warmth is left.
 PANEL_RGB = (1.0, 0.96, 0.9)
-DAYLIGHT_RGB = (0.88, 0.94, 1.0)
+
+# Radiance of the room by direction: the white ceiling, the walls, and the desk below the horizon. A wall fades into
+# its neighbours, and all of them into the ceiling between these two sines of the height above the horizon.
+# The photos say that most of the light comes from the side walls and little from the back of the room.
+ROOM = {"ceiling": 0.72, "right": 1.17, "left": 0.86, "front": 0.45, "back": 0.17, "floor": 0.13}
+CEILING_FROM = (0.35, 0.75)
 
 # What the camera sees behind the model: about the brightness of the lit floor around it, so that floor and
 # backdrop meet without a line. The floor turns into the backdrop between these distances from the model's
 # origin (m): the floor under the tray (at most 0.8 m out) keeps its contact shadows.
-BACKDROP_RGB = (0.3, 0.3, 0.294)
-FADE_M = (1.4, 4.0)
+BACKDROP_RGB = (0.265, 0.265, 0.26)
+FADE_M = (1.2, 2.6)
 
 # Render-only surface finish of the model's materials (setup() runs after the glTF export, so none of it
 # reaches the files). The CAD bricks have sharp edges that catch no light; a real moulded edge is rounded
@@ -80,12 +83,6 @@ EDGE_RADIUS_M = 0.00035
 EDGE_SAMPLES = 4
 SURFACE_ROUGHNESS_SPREAD = 0.05
 SURFACE_BUMP = 0.015
-
-# Phone look for side-by-side comparison with the photos (off for the documentation renders): lifted
-# blacks and a gentle S-curve like a phone's tone curve, slightly calmer reds, a light vignette.
-PHONE_LOOK = False
-RED_SATURATION = 0.44
-RED_VALUE = 0.37
 
 STUDIO_COLLECTION = "studio"
 
@@ -122,28 +119,36 @@ def _area_light(
     return made
 
 
+def _room_image() -> bpy.types.Image:
+    """The light of ROOM by direction, as the equirectangular picture that Blender takes for a world."""
+    height, width = 128, 256
+    up = np.sin(((np.arange(height) + 0.5) / height - 0.5) * math.pi)[:, None]
+    turn = ((np.arange(width) + 0.5) / width - 0.5) * 2.0 * math.pi
+    right, back = -np.cos(turn)[None], np.sin(turn)[None]
+    # The squares of the two add up to one all around, so a corner of the room is neither a line nor a bright spot.
+    walls = sum(ROOM[name] * np.maximum(side, 0.0) ** 2 for name, side in (("right", right), ("left", -right), ("back", back), ("front", -back)))
+    ceiling = np.clip((up - CEILING_FROM[0]) / (CEILING_FROM[1] - CEILING_FROM[0]), 0.0, 1.0)
+    ceiling = ceiling * ceiling * (3.0 - 2.0 * ceiling)
+    grey = np.where(up > 0.0, walls * (1.0 - ceiling) + ROOM["ceiling"] * ceiling, ROOM["floor"])
+    pixels = np.ones((height, width, 4), np.float32)
+    pixels[..., :3] = grey[..., None]
+    image = bpy.data.images.new("studio_room", width, height, float_buffer=True, is_data=True)
+    image.pixels.foreach_set(pixels.ravel())
+    image.update()
+    return image
+
+
 def _world() -> bpy.types.World:
     """Light of the office for the factory, a plain backdrop for the camera.
 
-    For light and reflections the world is brighter above than at the horizon and dark below: the walls
-    and ceiling of the lab. Rays from the camera see one neutral grey instead, close to the far floor, so
-    the backdrop has no horizon line.
+    Light and reflections come from the room of ROOM. Rays from the camera see one neutral grey instead, close
+    to the far floor, so the backdrop has no horizon line.
     """
     world = bpy.data.worlds.new("studio_world")
     world.use_nodes = True
     nodes, links = world.node_tree.nodes, world.node_tree.links
-    direction = nodes.new("ShaderNodeTexCoord")
-    split = nodes.new("ShaderNodeSeparateXYZ")
-    links.new(direction.outputs["Generated"], split.inputs["Vector"])
-    ramp = nodes.new("ShaderNodeValToRGB")
-    elements = ramp.color_ramp.elements
-    elements[0].position, elements[0].color = 0.0, (0.08, 0.08, 0.08, 1.0)
-    elements[1].position, elements[1].color = 1.0, (0.46, 0.455, 0.445, 1.0)
-    # Generated is the view direction, so Z below 0 (the floor side) clamps to the dark end. The light walls
-    # around the horizon are what lights the vertical faces of the stations in photos 2 to 5.
-    horizon = elements.new(0.03)
-    horizon.color = (0.42, 0.42, 0.41, 1.0)
-    links.new(split.outputs["Z"], ramp.inputs["Fac"])
+    room = nodes.new("ShaderNodeTexEnvironment")
+    room.image = _room_image()
     path = nodes.new("ShaderNodeLightPath")
     backdrop = nodes.new("ShaderNodeMix")
     backdrop.data_type = "RGBA"
@@ -151,7 +156,7 @@ def _world() -> bpy.types.World:
     colour_a, colour_b, colour_result = backdrop.inputs[6], backdrop.inputs[7], backdrop.outputs[2]
     colour_b.default_value = (*BACKDROP_RGB, 1.0)
     links.new(path.outputs["Is Camera Ray"], backdrop.inputs["Factor"])
-    links.new(ramp.outputs["Color"], colour_a)
+    links.new(room.outputs["Color"], colour_a)
     links.new(colour_result, nodes["Background"].inputs["Color"])
     nodes["Background"].inputs["Strength"].default_value = 1.0
     return world
@@ -201,19 +206,16 @@ def _floor() -> None:
 
 
 def _lights() -> None:
-    centre = (-0.1, 0.0, 0.1)
     # Ceiling panels 625 mm square, 2 m above the desk, one nearly over the factory and the others around it
-    # as in a lab grid; together they give the soft top light, the soft shadows of photo 1 and the square
-    # highlights on the red plastic.
+    # as in a lab grid: the soft shadows of photo 1 and the square highlights on the red plastic. Their power is
+    # part of the fit. The windows of photo 4 are left out: photos 1, 2 and 3 show no light from them.
     for name, location, energy in (
-        ("studio_panel_over", (-0.3, -0.4, 2.0), 16.0),
+        ("studio_panel_over", (-0.3, -0.4, 2.0), 12.5),
         ("studio_panel_left", (-1.9, 0.2, 2.0), 11.0),
-        ("studio_panel_right", (1.5, -0.6, 2.0), 11.0),
-        ("studio_panel_back", (0.2, 1.4, 2.0), 9.0),
+        ("studio_panel_right", (1.5, -0.6, 2.0), 14.0),
+        ("studio_panel_back", (0.2, 1.4, 2.0), 27.0),
     ):
         _area_light(name, location, (location[0], location[1], 0.0), (0.62, 0.62), energy, PANEL_RGB)
-    # The row of windows at the back: a wide, low, cool source that rims the back edges of the stations.
-    _area_light("studio_window", (0.0, 3.0, 1.0), centre, (4.0, 1.2), 70.0, DAYLIGHT_RGB)
 
 
 def _finish_surfaces() -> None:
@@ -253,63 +255,7 @@ def _finish_surfaces() -> None:
         links.new(normal, shader.inputs["Normal"])
 
 
-def _phone_look(scene: bpy.types.Scene) -> None:
-    """Tone curve, red calming and vignette; checked against photo 1 (median dark and red pixels)."""
-    # The view curves act on scene-linear values before the view transform, so the numbers are small: a
-    # black floor of 0.006 lifts the blacks to about 25/255 as in the photos, the rest is a gentle S.
-    scene.view_settings.use_curve_mapping = True
-    curve = scene.view_settings.curve_mapping
-    combined = curve.curves[3]
-    combined.points[0].location = (0.0, 0.006)
-    combined.points[-1].location = (1.0, 1.0)
-    combined.points.new(0.05, 0.052)
-    combined.points.new(0.5, 0.53)
-    curve.update()
-
-    tree = bpy.data.node_groups.new("phone_look", "CompositorNodeTree")
-    tree.interface.new_socket("Image", in_out="INPUT", socket_type="NodeSocketColor")
-    tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
-    nodes, links = tree.nodes, tree.links
-    source = nodes.new("NodeGroupInput")
-    result = nodes.new("NodeGroupOutput")
-    # Less saturation and value around the red hue only: the photos' reds are darker and calmer than the
-    # pigment (median red pixel of photo 1 (121, 40, 38), plain render (157, 11, 14)). On the curves 0.5 is
-    # unchanged; red sits at both ends of the hue axis.
-    calm = nodes.new("CompositorNodeHueCorrect")
-    for channel, at_red in ((1, RED_SATURATION), (2, RED_VALUE)):
-        points = calm.mapping.curves[channel].points
-        for point in points:
-            point.location = (point.location[0], 0.5)
-        points[0].location = (0.0, at_red)
-        points[-1].location = (1.0, at_red)
-        points.new(0.07, 0.5)
-        points.new(0.93, 0.5)
-    calm.mapping.update()
-    links.new(source.outputs[0], calm.inputs["Image"])
-    # Vignette: a soft ellipse, darker by about a third of a stop at the corners.
-    mask = nodes.new("CompositorNodeEllipseMask")
-    mask.inputs["Size"].default_value = (1.25, 1.25)
-    mask.inputs["Value"].default_value = 1.0
-    soft = nodes.new("CompositorNodeBlur")
-    soft.inputs["Size"].default_value = (scene.render.resolution_x * 0.25, scene.render.resolution_y * 0.25)
-    links.new(mask.outputs["Mask"], soft.inputs["Image"])
-    shade = nodes.new("ShaderNodeMix")
-    shade.data_type = "RGBA"
-    shade.blend_type = "MULTIPLY"
-    shade.inputs["Factor"].default_value = 1.0
-    links.new(calm.outputs["Image"], shade.inputs[6])
-    darken = nodes.new("ShaderNodeMapRange")
-    darken.inputs["To Min"].default_value = 0.78
-    links.new(soft.outputs["Image"], darken.inputs["Value"])
-    links.new(darken.outputs["Result"], shade.inputs[7])
-    links.new(shade.outputs[2], result.inputs[0])
-    scene.compositing_node_group = tree
-    scene.render.use_compositing = True
-    # The server has no GPU; the GPU compositor crashes Blender while it looks for one.
-    scene.render.compositor_device = "CPU"
-
-
-def setup(samples: int = 48, width: int = 1600, height: int = 1200, phone_look: bool = PHONE_LOOK) -> None:
+def setup(samples: int = 48, width: int = 1600, height: int = 1200) -> None:
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -346,8 +292,6 @@ def setup(samples: int = 48, width: int = 1600, height: int = 1200, phone_look: 
     _floor()
     _lights()
     _finish_surfaces()
-    if phone_look:
-        _phone_look(scene)
 
 
 def _phone_camera(

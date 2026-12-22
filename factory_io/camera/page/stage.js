@@ -3,7 +3,6 @@
 // camera is a second camera on it, and any other view would be one more.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -25,8 +24,44 @@ const STUDIO = new THREE.Color(0xcdd0d4);
 // High from the left and a little from the back: the shadows fall towards the
 // person at the front of the tray, where they can be seen, and the fronts still get light.
 const KEY_DIRECTION = new THREE.Vector3(-0.8, 1.6, -0.25).normalize();
+// The room of assets/factory_24v/studio.py (ROOM, CEILING_FROM and _lights()): radiance of ceiling, walls and desk.
+const ROOM = { ceiling: 0.72, right: 1.17, left: 0.86, front: 0.45, back: 0.17, floor: 0.13 };
+const CEILING_FROM = [0.35, 0.75];
+// The two ceiling panels that the key light does not stand for: place in metres and radiance.
+const PANELS = [{ x: -0.3, z: 0.4, radiance: 10.4 }, { x: 1.5, z: 0.6, radiance: 11.6 }];
+const PANEL_SIZE = 0.62;
+const PANEL_HEIGHT = 1.9;
 // Lines drawn over the model go on layer 1: the eye sees them, the camera of the station does not.
 const OVERLAY_LAYER = 1;
+
+/** The office around the factory as a scene, for the environment map: the same light as in the studio renders. */
+function officeRoom() {
+  const room = new THREE.Scene();
+  const walls = new THREE.SphereGeometry(10, 64, 48);
+  const { position } = walls.attributes;
+  const light = new Float32Array(position.count * 3);
+  const at = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    at.fromBufferAttribute(position, i).normalize();
+    // The squares of the two add up to one all around, so a corner of the room is neither a line nor a bright spot.
+    const across = at.x ** 2 / Math.max(1e-6, at.x ** 2 + at.z ** 2);
+    const wall = across * (at.x > 0 ? ROOM.right : ROOM.left) + (1 - across) * (at.z > 0 ? ROOM.front : ROOM.back);
+    const radiance = at.y > 0 ? THREE.MathUtils.lerp(wall, ROOM.ceiling, THREE.MathUtils.smoothstep(at.y, CEILING_FROM[0], CEILING_FROM[1])) : ROOM.floor;
+    light.fill(radiance, 3 * i, 3 * i + 3);
+  }
+  walls.setAttribute('color', new THREE.BufferAttribute(light, 3));
+  room.add(new THREE.Mesh(walls, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  for (const { x, z, radiance } of PANELS) {
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(PANEL_SIZE, PANEL_SIZE),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.96, 0.9).multiplyScalar(radiance) }),
+    );
+    panel.position.set(x, PANEL_HEIGHT, z);
+    panel.rotation.x = Math.PI / 2;
+    room.add(panel);
+  }
+  return room;
+}
 
 export class Stage {
   /**
@@ -46,8 +81,9 @@ export class Stage {
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer = renderer;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    // Khronos PBR Neutral keeps the hue of a base colour: ACES pushes the red of the blocks towards orange, AgX towards pink.
-    renderer.toneMapping = THREE.NeutralToneMapping;
+    // The colours and the light are fitted on photos without a tone curve (docs/factory_model/look.md). Khronos
+    // PBR Neutral would make the red purer and crush the black; ACES pushes the red towards orange, AgX towards pink.
+    renderer.toneMapping = THREE.LinearToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -60,23 +96,20 @@ export class Stage {
     scene.background = STUDIO;
     scene.fog = new THREE.Fog(STUDIO, 4, 12);
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    // The room gives soft light from all sides; the key light gives shape and shadows.
-    scene.environmentIntensity = 0.6;
+    scene.environment = pmrem.fromScene(officeRoom(), 0, 0.1, 20).texture;
+    // Below 1, because here the light of the room also reaches corners that the parts shade in a render. This and
+    // the key light were set by measurement: the page against photos 1, 2 and 3 (docs/factory_model/look.md).
+    scene.environmentIntensity = 0.85;
     scene.add(this.loaded);
 
-    const key = new THREE.DirectionalLight(0xfff3e4, 2.2);
+    // Stands for the other two ceiling panels, the ones that give the shape and the shadows.
+    const key = new THREE.DirectionalLight(0xfff8ee, 0.9);
     this.key = key;
     key.castShadow = true;
     key.shadow.mapSize.set(4096, 4096);
     key.shadow.bias = -0.0002;
     key.shadow.normalBias = 0.0008;
     scene.add(key, key.target);
-    // A cool light from behind draws the outlines of the black parts against the floor.
-    const rim = new THREE.DirectionalLight(0xdfe8ff, 0.7);
-    rim.position.set(0.6, 0.8, -1.2);
-    scene.add(rim);
-
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
       new THREE.MeshStandardMaterial({ color: 0xbfc2c6, roughness: 0.92 }),
@@ -91,7 +124,7 @@ export class Stage {
     this.beforeDraw = null;
     /** @type {number | null} */
     this.isolated = null;
-    this.lights = [key, rim];
+    this.lights = [key];
 
     const eye = new THREE.PerspectiveCamera(35, 1, 0.02, 30);
     this.eye = eye;
