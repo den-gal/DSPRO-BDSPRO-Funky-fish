@@ -45,9 +45,10 @@ class Row:
     first: Vector  # edge of conductor 1
     last: Vector
     facing: Vector  # square to the cable; stays on the same side of the material
+    bow: float = 0.0  # how far the middle stands out towards facing: a loose cable is not flat across
 
     def at(self, share: float, above: float = 0.0) -> Vector:
-        return self.first.lerp(self.last, share) + above * self.facing
+        return self.first.lerp(self.last, share) + (above + 4.0 * share * (1.0 - share) * self.bow) * self.facing
 
 
 Course = Sequence[Sequence[Sequence[float] | Via] | Fold]
@@ -58,6 +59,7 @@ class _Sample:
     middle: Vector
     across: Vector  # to conductor 1, length 1
     along: Vector
+    bow: float = 0.0
 
 
 def _plan(vector: Vector) -> Vector:
@@ -133,11 +135,12 @@ class _Crease:
         return found
 
 
-def rows(course: Course, width: float, conductor_1: str, uneven: float = 0.0, seed: int = 0, twist: float = STRAIGHT_TWIST) -> list[Row]:
+def rows(course: Course, width: float, conductor_1: str, uneven: float = 0.0, seed: int = 0, twist: float = STRAIGHT_TWIST, bow: float = 0.0) -> list[Row]:
     """The rows of a cable. conductor_1: "left" or "right" of the way of the first leg; every fold swaps it.
 
     uneven: a real cable is nowhere quite flat; the middle of each leg lies up to this much higher or lower, and tilts by
-    as much, while its ends stay where they are. twist: how far it may turn about itself from one row to the next.
+    as much, while its ends stay where they are. bow: the same for its middle against its edges. twist: how far it may
+    turn about itself from one row to the next.
     """
     legs = [[point if isinstance(point, Via) else Via(point) for point in item] for item in course if not isinstance(item, Fold)]
     folds = [item for item in course if isinstance(item, Fold)]
@@ -168,9 +171,9 @@ def rows(course: Course, width: float, conductor_1: str, uneven: float = 0.0, se
             for sample in _sampled(path, hints)
             if (sample.middle - path[0]).length >= starts - 0.01 and (sample.middle - path[-1]).length >= ends - 0.01
         ]
-        for sample in _needed(_waved(samples, uneven, chance), twist=twist):
+        for sample in _needed(_waved(samples, uneven, bow, chance), twist=twist):
             edge = width / 2 * sample.across
-            found.append(Row(sample.middle + edge, sample.middle - edge, side * faces * sample.along.cross(sample.across)))
+            found.append(Row(sample.middle + edge, sample.middle - edge, side * faces * sample.along.cross(sample.across), faces * sample.bow))
         if crease:
             found += crease.rows(side, faces)
             side, faces = -side, -faces
@@ -189,21 +192,22 @@ def _straight_ends(points: list[Vector], hints: list[Vector], starts: float, end
     return points, hints
 
 
-def _waved(samples: list[_Sample], uneven: float, chance: random.Random) -> list[_Sample]:
-    phases = [chance.uniform(0.0, 2.0 * math.pi) for _ in range(4)]
-    if uneven == 0.0 or len(samples) < 3:
+def _waved(samples: list[_Sample], uneven: float, bow: float, chance: random.Random) -> list[_Sample]:
+    phases = [chance.uniform(0.0, 2.0 * math.pi) for _ in range(5)]
+    if uneven == bow == 0.0 or len(samples) < 3:
         return samples
     length = sum((b.middle - a.middle).length for a, b in pairwise(samples))
     done, found = 0.0, []
     for index, sample in enumerate(samples):
         if index:
             done += (sample.middle - samples[index - 1].middle).length
-        # Nothing at the ends, all of it from 30 mm on.
-        hold = min(1.0, done / 30.0, (length - done) / 30.0)
+        # Nothing at the ends, all of it from 30 mm on; a short leg has its wave in the middle.
+        ramp = min(30.0, length / 2.5)
+        hold = min(1.0, done / ramp, (length - done) / ramp)
         lift = uneven * hold * (0.6 * math.sin(done / 23.0 + phases[0]) + 0.4 * math.sin(done / 9.5 + phases[1]))
         tilt = uneven * hold * (0.6 * math.sin(done / 31.0 + phases[2]) + 0.4 * math.sin(done / 12.0 + phases[3])) / 20.0
         normal = sample.along.cross(sample.across)
-        found.append(_Sample(sample.middle + lift * normal, (sample.across + tilt * normal).normalized(), sample.along))
+        found.append(_Sample(sample.middle + lift * normal, (sample.across + tilt * normal).normalized(), sample.along, bow * hold * math.sin(done / 17.0 + phases[4])))
     return found
 
 
@@ -217,8 +221,12 @@ def layer(points: Sequence[Sequence[float]], down: float) -> list[Sequence[float
     return found
 
 
-def thinned(line: list[Vector]) -> list[Vector]:
-    """A round cable needs no points where it runs straight."""
+def thinned(line: list[Vector], every: int | None = None) -> list[Vector]:
+    """A round cable needs no points where it runs straight. every: keep each so many-th point even so."""
     level = Vector((0.0, 0.0, 1.0))
     samples = [_Sample(point, level, along) for point, along in zip(line, curves.tangents(line))]
-    return [sample.middle for sample in _needed(samples, math.radians(10.0))]
+    size = every or len(samples)
+    kept = [samples[0].middle]
+    for start in range(0, len(samples) - 1, size):
+        kept += [sample.middle for sample in _needed(samples[start : start + size + 1], math.radians(10.0))][1:]
+    return kept

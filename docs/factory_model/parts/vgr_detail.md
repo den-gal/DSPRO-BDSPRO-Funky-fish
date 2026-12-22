@@ -7,7 +7,7 @@ motor, one to the motor of the arm. Each motor has a black terminal strip with r
 |---|---|
 | Drawn by | `assets/factory_24v/parts/detail_vgr.py` |
 | Part file | in `factory_models/factory_24v/parts/vgr.glb` |
-| Nodes | `VGR_DETAIL_ROTOR` below `vgr_rotate`, `VGR_DETAIL_ARM` below `vgr_lift`; `vgr_arm_ribbon_0..7` |
+| Nodes | `VGR_DETAIL_ROTOR` below `vgr_rotate`, `VGR_DETAIL_ARM` below `vgr_lift`; `VGR_DETAIL_FOOT` below the rotor; `vgr_arm_ribbon_0..7` |
 
 Coordinates in the script are those of the CAD drawing: the robot in the pose in which the CAD draws it (lift 47, turned by -2.9). The two
 groups have this frame, in every pose.
@@ -31,7 +31,8 @@ frames 404, 475, 539 of `order_white_20261130`. The rays meet within 1 mm for mo
 | Plugs | rows 1, 3, 4 and 6: green, red, green, red, on both sides, 12 long |
 | Ferrite cores | 9.6 across, 26 long |
 | Cable tie | (100.3, -116.5, 174.2) |
-| Ribbons | eight wires each, pitch 1.27 (common value); photo 3 shows the colours: brown to grey, and white, black, brown to blue |
+| Ribbons | eight wires each, pitch 1.27 (common value); photo 3 shows the colours: brown to grey, and white, black, brown to blue. The one to the lift motor turns its edge to the front on the way down: 10 mm wide below the motor, 7.5 above the tie (photo 3) |
+| Ribbons below the tie | flat behind the foot of the tower, y -132 to -112, then a fold at x 35 to 56 and a bow down in front of it (frames 28 and 29 at height 113, photo 1); +-4 |
 | Block beside the front end of the arm | x 51 .. 65, y -277.5 .. -262.5, top z 276 |
 
 ## Pose of the real robot
@@ -57,9 +58,9 @@ which can explain the differences of up to 2 degrees and 3 mm.
 ## What is simplified or uncertain
 
 - The single leads follow the pictures only roughly, and which wire goes to which plug is partly an estimate.
-- Below the tie both ribbons go into the turntable. How they pass it is hidden in all pictures.
+- The bow of the ribbons goes down in front of the tower. How they pass the turntable below it is hidden in all pictures.
 - The blue hoses and their clips are drawn by `pneumatics.py`.
 
 ## Open points
 
-- The motor of the turntable has a terminal strip too (frame 29). Its height is not settled, so it is not drawn.
+- The strip on the motor of the turntable does not turn with the robot: `cables.py` draws it.

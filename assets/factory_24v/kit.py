@@ -38,7 +38,7 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "ft_black": ("#0a0a0c", 0.0, 0.34, 0.0),
     "ft_grey": ("#9a9c9e", 0.0, 0.4, 0.0),
     "ft_yellow": ("#bb8c2a", 0.0, 0.35, 0.0),
-    "ft_green": ("#2f9a3d", 0.0, 0.35, 0.0),
+    "ft_green": ("#437855", 0.0, 0.35, 0.0),
     "ft_blue": ("#1456b8", 0.0, 0.3, 0.0),
     "ft_white": ("#cecdc7", 0.0, 0.35, 0.0),
     "aluminium": ("#b9bbbe", 1.0, 0.32, 0.0),
@@ -101,8 +101,21 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "coded_grey": ("#99948f", 0.0, 0.45, 0.0),
     "coded_white": ("#dcd7cb", 0.0, 0.45, 0.0),
     "coded_black": ("#28221e", 0.0, 0.45, 0.0),
-    # Plugs of the stations: a duller, bluer green than the bricks (photos 1 to 3, by eye).
-    "plug_green": ("#3a8456", 0.0, 0.4, 0.0),
+    # Strands of the colour coded flat cables: from the medians of seven places in photos 1, 2 and 3 against renders of the
+    # same views (look.md). Orange, red and yellow are paler than a single wire, blue and violet darker; PVC with a gloss.
+    "strand_brown": ("#98684a", 0.0, 0.3, 0.0),
+    "strand_red": ("#c67246", 0.0, 0.3, 0.0),
+    "strand_orange": ("#ce9a5e", 0.0, 0.3, 0.0),
+    "strand_yellow": ("#ecce8a", 0.0, 0.3, 0.0),
+    "strand_green": ("#6a8860", 0.0, 0.3, 0.0),
+    "strand_blue": ("#285076", 0.0, 0.3, 0.0),
+    "strand_violet": ("#433f56", 0.0, 0.3, 0.0),
+    "strand_grey": ("#99948f", 0.0, 0.3, 0.0),
+    "strand_white": ("#f0f0ec", 0.0, 0.3, 0.0),
+    "strand_black": ("#241e1c", 0.0, 0.3, 0.0),
+    # Plugs of the stations, the same plastic as ft_green: median of nine places in photos 1 and 3 against renders of the
+    # same views (look.md), and darker than that, because faces in shade are darker in the photos than in the renders.
+    "plug_green": ("#437855", 0.0, 0.4, 0.0),
     # Print on the grey cables: faded, not black (photos 2 and 3).
     "ribbon_print": ("#6f7274", 0.0, 0.5, 0.0),
     "hose_blue": ("#244b92", 0.0, 0.3, 0.0),
@@ -114,11 +127,13 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "led_red": ("#ff2a1f", 0.0, 0.3, 6.0),
     "led_yellow": ("#ffc21f", 0.0, 0.3, 6.0),
     "led_blue": ("#2f7dff", 0.0, 0.3, 6.0),
-    # Caps of the lamps on the camera station (photo 2): two lit from inside, clear amber and clear red dark.
-    "lamp_green_lit": ("#3fe03a", 0.0, 0.15, 1.3),
-    "lamp_red_lit": ("#e8190f", 0.0, 0.15, 1.3),
+    # Lamps on the camera station (photos 1 to 3): two caps lit by the bulb inside, clear amber and clear red dark. A cap takes
+    # most of the light of its bulb, so the bulb is stronger than an LED.
+    "lamp_bulb": ("#fff0d8", 0.0, 0.3, 25.0),
+    "lamp_green_lit": ("#78e08a", 0.0, 0.15, 0.2),
+    "lamp_red_lit": ("#b8281e", 0.0, 0.15, 0.12),
     "lamp_amber": ("#c47a0c", 0.0, 0.15, 0.0),
-    "lamp_red": ("#8c141c", 0.0, 0.15, 0.0),
+    "lamp_red": ("#a81c26", 0.0, 0.15, 0.0),
     "led_off": ("#5d6a5f", 0.0, 0.4, 0.0),
     "screen_blue": ("#3f7fe0", 0.0, 0.2, 1.5),
     "screen_off": ("#0d1016", 0.0, 0.1, 0.0),
@@ -148,6 +163,8 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "puck_red": ("#b5463b", 0.0, 0.18, 0.0),
     "puck_blue": ("#2075d2", 0.0, 0.18, 0.0),
     "ft_dark_grey": ("#232426", 0.0, 0.45, 0.0),
+    # Mirror round the bulb of a light barrier: photos 1 and 3 show it blue white, its bulb burnt out.
+    "lamp_mirror": ("#8fa0d8", 0.0, 0.2, 0.8),
     "led_white": ("#f2f5ff", 0.0, 0.3, 5.0),
     "sensor_green": ("#5a9a3a", 0.0, 0.45, 0.0),
     "clear_plastic": ("#e4e6e8", 0.0, 0.12, 0.0),

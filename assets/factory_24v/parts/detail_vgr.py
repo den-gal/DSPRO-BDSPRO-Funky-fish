@@ -18,6 +18,8 @@ import bpy
 import joints
 import kit
 import layout
+from cabling import ribbon
+from cabling.route import Fold, Via
 from kit import FROM_PHOTOS, MM
 from mathutils import Matrix, Vector
 
@@ -25,7 +27,7 @@ Points = Sequence[tuple[float, float, float]]
 
 # --- Terminal strips: two sockets in line, plugs in rows 1, 3, 4 and 6 on both sides ---------------------------------
 SOCKET, STRIP_DEPTH, ROW_PITCH = 15.0, 10.0, 5.0
-PLUG_ROWS = ((2.5, "ft_green"), (0.5, "ft_red"), (-0.5, "ft_green"), (-2.5, "ft_red"))
+PLUG_ROWS = ((2.5, "plug_green"), (0.5, "ft_red"), (-0.5, "plug_green"), (-2.5, "ft_red"))
 PLUG_LENGTH, PLUG_WIDTH, PLUG_HEIGHT = 12.0, 4.4, 5.6  # photo 3
 # Middle of each strip and where its own axes point: across (the plugs), out (away from the motor), along (the rows).
 LIFT_STRIP = (128.5, -138.0, 335.5), ((1, 0, 0), (0, 1, 0), (0, 0, 1))
@@ -40,7 +42,7 @@ CLIP_SIZE = 8.0
 
 # --- Plugs of the encoder at the lower end of the lift motor (end of the housing at z 291) ----------------------------
 ENCODER_PLUG = (129.5, -164.0, 277.5), (134.5, -151.5, 291.0)
-SUPPLY_PLUGS = (((130.8, -149.5, 277.5), (135.6, -144.5, 291.0), "ft_green"), ((129.3, -171.0, 276.5), (134.8, -166.5, 291.0), "ft_red"))
+SUPPLY_PLUGS = (((130.8, -149.5, 277.5), (135.6, -144.5, 291.0), "plug_green"), ((129.3, -171.0, 276.5), (134.8, -166.5, 291.0), "ft_red"))
 
 # --- Ribbons ----------------------------------------------------------------------------------------------------------
 # 1.27 mm is the pitch of every ribbon cable of this kind. Photo 3 shows eight wires in each; the colours run on from
@@ -53,20 +55,31 @@ ARM_WIRES = ("white", "black", "brown", "red", "orange", "yellow", "green", "blu
 TIE = (100.3, -116.5, 174.2)
 # (point of the middle wire, direction across the ribbon)
 ACROSS_LIFT = (0.93, -0.37, 0.0)
+# It turns its edge to the front on the way down: in photo 3 it is 10 mm wide below the motor and 7.5 above the tie.
 LIFT_RIBBON = (
-    ((116.0, -134.0, 311.0), (0.6, -0.24, 0.0)),
+    ((116.0, -134.0, 311.0), ACROSS_LIFT),
     ((114.5, -131.5, 290.0), ACROSS_LIFT),
-    ((111.1, -128.0, 264.8), ACROSS_LIFT),
-    ((106.4, -121.0, 215.7), ACROSS_LIFT),
-    (TIE, (0.8, -0.32, 0.0)),
+    ((111.1, -128.0, 264.8), (0.85, -0.53, 0.0)),
+    ((106.4, -121.0, 215.7), (0.66, -0.75, 0.0)),
+    (TIE, (0.7, -0.7, 0.0)),
 )
-# Both ribbons go on together from the tie through the turntable.
-FOOT = (
-    (TIE, (0.8, -0.32, 0.0)),
-    ((98.4, -116.0, 146.0), ACROSS_LIFT),
-    ((94.0, -116.0, 126.0), ACROSS_LIFT),
-    ((82.0, -121.0, 112.0), (0.5, -0.8, 0.0)),
-    ((64.0, -128.0, 108.0), (0.2, -0.95, 0.0)),
+# Below the tie the two halves lie side by side: flat behind the foot of the tower, then in one fold and a round bow down
+# through the turntable. Photo 1 shows the bow between tower and gear, brown to -X; frames 28 and 29, cut at height 113, the
+# flat part (y -132 .. -112) and the fold (x 35 .. 56). Measured with the robot at rest, in the
+# frame of the factory.
+FOOT_LIFT = (
+    [
+        Via((98.2, -113.8, 174.2), (0.7, -0.7, 0.0)), Via((97.6, -115.0, 152.0), (0.7, -0.7, 0.0)), Via((95.0, -117.4, 134.0), (0.7, -0.7, 0.0)), Via((89.0, -120.0, 123.4), (0.3, -0.95, 0.0)), Via((78.0, -124.6, 120.6), (0.0, -1.0, 0.0)), Via((68.0, -126.4, 120.8), (0.0, -1.0, 0.0)), (40.9, -126.9, 120.8),
+    ],
+    Fold(1.6),
+    [(40.9, -147.0, 122.6), (40.9, -155.0, 121.0), (40.9, -161.0, 115.0), (40.9, -163.6, 106.0), (40.9, -164.0, 94.0)],
+)
+FOOT_ARM = (
+    [
+        Via((98.7, -112.4, 174.2), (-0.93, 0.37, 0.0)), Via((98.2, -113.2, 154.0), (-0.95, 0.1, 0.0)), Via((95.6, -113.4, 136.0), (-0.75, -0.65, 0.0)), Via((89.0, -113.8, 125.6), (-0.3, -0.95, 0.0)), Via((80.0, -115.6, 121.4), (0.0, -1.0, 0.0)), Via((72.0, -116.5, 120.8), (0.0, -1.0, 0.0)), (51.1, -116.7, 120.8),
+    ],
+    Fold(1.6),
+    [(51.1, -147.0, 122.6), (51.1, -155.0, 121.0), (51.1, -161.0, 115.0), (51.1, -163.6, 106.0), (51.1, -164.0, 94.0)],
 )
 RIBBON_LAYER = Vector((0.55, 1.4, 0.0))  # from the lift ribbon to the arm ribbon lying on it
 
@@ -178,14 +191,17 @@ def _clip(name: str, parent: bpy.types.Object, at: tuple[float, float, float]) -
 
 def _wires(colours: Sequence[str]) -> list[tuple[str, float]]:
     """Colour and place across the ribbon, in mm from its middle, of each wire."""
-    return [(f"wire_{colour}", ((len(colours) - 1) / 2 - index) * WIRE_PITCH) for index, colour in enumerate(colours)]
+    return [(f"strand_{colour}", ((len(colours) - 1) / 2 - index) * WIRE_PITCH) for index, colour in enumerate(colours)]
 
 
-def _ribbon(name: str, parent: bpy.types.Object, course: Sequence, colours: Sequence[str], layer: Sequence[float] = (0.0, 0.0, 0.0)) -> None:
-    """A ribbon that keeps its shape, wire by wire."""
-    for colour, offset in _wires(colours):
-        points = [Vector(point) + offset * Vector(across) + Vector(layer) for point, across in course]
-        kit.tube(name, parent, points, WIRE_RADIUS, colour, sides=6, step=4.0)
+def _as_drawn(rotor: bpy.types.Object) -> bpy.types.Object:
+    """A group on the rotor in which the coordinates of the factory hold when the robot stands at rest."""
+    joint = joints.BY_NAME["vgr_rotate"]
+    group = kit.group("VGR_DETAIL_FOOT", rotor, FROM_PHOTOS)
+    if "vgr_rotate" in bpy.data.objects:
+        middle = Matrix.Translation(Vector(joint.origin) * MM)
+        group.matrix_basis = middle @ Matrix.Rotation(math.radians(joint.cad), 4, "Z") @ middle.inverted()
+    return group
 
 
 def _arm_ribbon(bodies: dict[str, bpy.types.Object]) -> None:
@@ -209,7 +225,7 @@ def _tie(parent: bpy.types.Object) -> None:
 
 def _leads(parent: bpy.types.Object, leads: Sequence[tuple[str, Points]]) -> None:
     for colour, points in leads:
-        kit.tube("lead", parent, points, LEAD_RADIUS, f"wire_{colour}", sides=6, step=3.0)
+        kit.tube("lead", parent, points, LEAD_RADIUS, f"coded_{colour}", sides=6, step=3.0)
 
 
 def _body(name: str, factory: bpy.types.Object, joint_name: str) -> bpy.types.Object:
@@ -230,17 +246,18 @@ def build(factory: bpy.types.Object) -> None:
     kit.box("encoder_plug", rotor, *ENCODER_PLUG, "ft_blue", bevel=0.4)
     for low, high, colour in SUPPLY_PLUGS:
         kit.box("supply_plug", rotor, low, high, colour, bevel=0.4)
-    kit.box("lift_switch_plug", rotor, *LIFT_SWITCH_PLUG, "ft_green", bevel=0.4)
-    _ribbon("lift_ribbon", rotor, LIFT_RIBBON, LIFT_WIRES)
-    _ribbon("lift_ribbon_foot", rotor, FOOT, LIFT_WIRES)
-    _ribbon("arm_ribbon_foot", rotor, FOOT, ARM_WIRES[::-1], RIBBON_LAYER)
+    kit.box("lift_switch_plug", rotor, *LIFT_SWITCH_PLUG, "plug_green", bevel=0.4)
+    ribbon.coded("lift_ribbon", rotor, ([Via(point, across) for point, across in LIFT_RIBBON],), [f"strand_{colour}" for colour in LIFT_WIRES], "left", uneven=0.8, seed=5)
+    foot = _as_drawn(rotor)
+    for name, course, colours in (("lift_ribbon_foot", FOOT_LIFT, LIFT_WIRES), ("arm_ribbon_foot", FOOT_ARM, ARM_WIRES)):
+        ribbon.coded(name, foot, course, [f"strand_{colour}" for colour in colours], "left")
     _tie(rotor)
     _leads(rotor, ROTOR_LEADS)
 
     _strip("arm_strip", arm, *ARM_STRIP)
     kit.cylinder("arm_ferrite", arm, *ARM_FERRITE, FERRITE_RADIUS, "ferrite", segments=20)
     _clip("arm_clip", arm, ARM_CLIP)
-    kit.box("arm_switch_plug", arm, *ARM_SWITCH_PLUG, "ft_green", bevel=0.4)
+    kit.box("arm_switch_plug", arm, *ARM_SWITCH_PLUG, "plug_green", bevel=0.4)
     _leads(arm, ARM_LEADS)
     (x_low, y_low, z_low), (x_high, y_high, z_high) = ARM_BLOCK
     for low, high in ((z_low, ARM_BLOCK_SEAM - 0.3), (ARM_BLOCK_SEAM + 0.3, z_high)):

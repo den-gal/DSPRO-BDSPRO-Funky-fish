@@ -1,6 +1,7 @@
 """Single wires: alone, in bundles, hanging between a fixed and a moving point; their plugs, clips, straps and clamps."""
 
 import math
+import random
 from collections.abc import Sequence
 from itertools import pairwise
 
@@ -16,6 +17,8 @@ from cabling.route import UP, thinned
 RADIUS = 0.6
 SIDES = 6
 STEP = 2.5
+# Single wires that run together part and meet again (photos 1 to 3): how far each strays from the pack, and over what length.
+STRAY, STRAY_LENGTH = 1.1, 26.0
 # Plug of fischertechnik: measured on photo 3 (parts/detail_vgr.py); the wire leaves at the far end.
 PLUG_LENGTH, PLUG_WIDTH, PLUG_HEIGHT = 12.0, 4.4, 5.6
 # Clip 35969: outline as in the CAD (parts/pneumatics.py), with the ring round the wires.
@@ -40,9 +43,10 @@ def _places(count: int, radius: float) -> list[tuple[float, float]]:
     return found
 
 
-def bundle(name: str, parent: bpy.types.Object, points: Sequence[Point], colours: Sequence[str], turns: float = 0.5, radius: float = RADIUS) -> None:
-    """Wires that lie together on one course and wind round each other this many times from end to end."""
-    line = thinned(curves.centripetal_spline([Vector(point) for point in points], STEP))
+def bundle(name: str, parent: bpy.types.Object, points: Sequence[Point], colours: Sequence[str], turns: float = 0.5, radius: float = RADIUS, stray: float = STRAY) -> None:
+    """Wires that lie together on one course and wind round each other this many times from end to end. stray: how far each
+    leaves the others on the way; at the ends all are together."""
+    line = thinned(curves.centripetal_spline([Vector(point) for point in points], STEP), every=6)
     lengths = [0.0]
     for before, after in pairwise(line):
         lengths.append(lengths[-1] + (after - before).length)
@@ -53,10 +57,14 @@ def bundle(name: str, parent: bpy.types.Object, points: Sequence[Point], colours
         across = (across - across.dot(way) * way).normalized()
         frames.append((across.copy(), way.cross(across)))
     for index, (colour, (a, b)) in enumerate(zip(colours, _places(len(colours), radius))):
+        chance = random.Random(f"{name}{index}")
+        waves = [(chance.uniform(0.0, 2 * math.pi), chance.uniform(0.8, 1.5) * STRAY_LENGTH) for _ in range(2)]
         course = []
         for middle, (right, up), length in zip(line, frames, lengths):
             angle = 2 * math.pi * turns * length / lengths[-1]
-            course.append(middle + (a * math.cos(angle) - b * math.sin(angle)) * right + (a * math.sin(angle) + b * math.cos(angle)) * up)
+            free = stray * min(1.0, length / 15.0, (lengths[-1] - length) / 15.0)
+            aside, above = (free * math.sin(length / reach + phase) for phase, reach in waves)
+            course.append(middle + (a * math.cos(angle) - b * math.sin(angle) + aside) * right + (a * math.sin(angle) + b * math.cos(angle) + above) * up)
         kit.tube(f"{name}_{index + 1}", parent, course, radius, f"coded_{colour}", sides=SIDES, step=1000.0)
 
 
@@ -70,7 +78,7 @@ def hanging(name: str, factory: bpy.types.Object, parent: bpy.types.Object, poin
         # A build without the stations has no joints; the cable then hangs as in the exported pose.
         riding = [] if None in nodes else [(node.name, node.matrix_world.inverted() @ factory.matrix_world @ (at * MM) / MM) for node, at in zip(nodes, course)]
         line = thinned(curves.centripetal_spline(course, STEP))
-        kit.flex_tube(f"{name}_{index + 1}", parent, line, riding, RADIUS, f"coded_{colour}", sides=SIDES, step=1000.0)
+        kit.flex_tube(f"{name}_{index + 1}", parent, line, riding, RADIUS, f"strand_{colour}", sides=SIDES, step=1000.0)
 
 
 def _turned(name: str, parent: bpy.types.Object, at: Point, along: Point, up: Point) -> bpy.types.Object:
