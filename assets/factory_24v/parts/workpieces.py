@@ -1,10 +1,9 @@
 """WORKPIECES: the pucks of the factory and the containers they lie in.
 
-Our high-bay warehouse is full (photo 2): nine black containers, each with a
-puck. Every container and every puck is a node of its own, with its origin
+A full high-bay warehouse holds nine black containers, each with a puck. Every container and every puck is a node of its own, with its origin
 at the centre of its underside, because the digital twin moves them.
-Slots are named as fischertechnik names them, seen from the crane side
-(photo 2): rows A (top) to C, columns 1 (back, +Y) to 3 (front).
+Slots are named as the PLC and the stock messages name them: rows A (top)
+to C, columns 1 (next to the conveyor, -Y) to 3 (back, +Y).
 """
 
 import math
@@ -33,15 +32,17 @@ CONTAINER_BED = 7.0
 # blocks on top whose bases leave a 30 mm gap; the container stands on the
 # 5 mm red strips below them. Bay centres in Y are midway between the pair.
 RACK_X = -238.8
-COLUMN_Y = {1: 129.3, 2: 39.3, 3: -50.7}
+# Column 1 is next to the conveyor, as the PLC counts (joints.HBW_COLUMN_COUNTS).
+COLUMN_Y = {1: -50.7, 2: 39.3, 3: 129.3}
 # Top of the red strips, where the underside of the container rests.
 ROW_Z = {"A": 273.6, "B": 220.1, "C": 160.1}
 
-# What photo 2 shows in our warehouse.
+# The stock before the recorded white order (f/i/stock, datasets/recorded/order_white_20261130). C1 was empty
+# there; red fills it, so that the rack holds three of each colour.
 STOCK = {
-    "A1": "white", "A2": "white", "A3": "red",
-    "B1": "red", "B2": "red", "B3": "white",
-    "C1": "blue", "C2": "blue", "C3": "blue",
+    "A1": "white", "A2": "white", "A3": "white",
+    "B1": "blue", "B2": "red", "B3": "red",
+    "C1": "red", "C2": "blue", "C3": "blue",
 }
 
 

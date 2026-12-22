@@ -56,17 +56,35 @@ ASSEMBLY = Path(__file__).resolve().with_name("assembly.json")
 PARTS = ("base", *sorted(path.stem for path in (Path(__file__).resolve().parent / "parts").glob("*.py") if path.stem != "base"))
 
 
-def build(source: Path | None, parts: tuple[str, ...]) -> tuple[bpy.types.Object, dict[str, str]]:
-    """Build the factory. Returns its root and, for every top node, the module that drew it."""
+def _fingerprints(factory: bpy.types.Object) -> dict[str, tuple]:
+    """What every top node looks like now, coarsely: enough to see that a module changed it."""
+
+    def look(obj: bpy.types.Object) -> tuple:
+        place = tuple(round(value, 6) for row in obj.matrix_world for value in row)
+        if obj.type != "MESH":
+            return (obj.name, place)
+        return (obj.name, place, len(obj.data.vertices), tuple(slot.name for slot in obj.material_slots))
+
+    return {node.name: tuple(sorted(look(obj) for obj in (node, *node.children_recursive))) for node in factory.children}
+
+
+def build(source: Path | None, parts: tuple[str, ...]) -> tuple[bpy.types.Object, dict[str, list[str]]]:
+    """Build the factory. Returns its root and, for every top node, the modules that drew or changed it, the first one first."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     factory = kit.empty("factory_24v", None, (0.0, 0.0, 0.0))
     factory["variant"] = "Training Factory Industry 4.0 24V with PLC S7-1500, Art. 560840"
     factory["source"] = "stations: " + kit.FROM_CAD + "; control parts and base: " + kit.FROM_PHOTOS
-    drawn_by: dict[str, str] = {}
+    made_by: dict[str, list[str]] = {}
+    seen: dict[str, tuple] = {}
 
     def claim(module: str) -> None:
-        for node in factory.children:
-            drawn_by.setdefault(node.name, module)
+        bpy.context.view_layer.update()
+        now = _fingerprints(factory)
+        for name, look in now.items():
+            if seen.get(name) != look:
+                made_by.setdefault(name, []).append(module)
+        seen.clear()
+        seen.update(now)
 
     if source is not None:
         stations.build(factory, source)
@@ -83,7 +101,7 @@ def build(source: Path | None, parts: tuple[str, ...]) -> tuple[bpy.types.Object
     # of some parts must put them where a build of all parts does.
     factory.location.z -= importlib.import_module("parts.base").UNDERSIDE_Z * kit.MM
     bpy.context.view_layer.update()
-    return factory, drawn_by
+    return factory, made_by
 
 
 def read_assembly(path: Path) -> dict:
@@ -98,19 +116,21 @@ def read_assembly(path: Path) -> dict:
     }
 
 
-def export_parts(factory: bpy.types.Object, drawn_by: dict[str, str], parts_dir: Path, assembly_path: Path) -> None:
-    """One glTF file for every top node, and its entry in the assembly if it has none."""
+def export_parts(factory: bpy.types.Object, made_by: dict[str, list[str]], modules: set[str], parts_dir: Path, assembly_path: Path) -> None:
+    """One glTF file for every top node that one of modules drew or changed, and its entry in the assembly if it has none."""
     assembly = read_assembly(assembly_path)
     assembly.pop("floor_mm", None)
     listed = {part["name"]: part for part in assembly["parts"]}
     parts_dir.mkdir(parents=True, exist_ok=True)
     for node in sorted(factory.children, key=lambda node: node.name):
+        if not modules & set(made_by[node.name]):
+            continue
         entry = listed.get(node.name)
         if entry is None:
             entry = {
                 "name": node.name,
                 "file": f"parts/{node.name.lower()}.glb",
-                "drawn_by": drawn_by[node.name],
+                "drawn_by": made_by[node.name][0],
                 "translation": [0.0, 0.0, 0.0],
                 "rotation": [0.0, 0.0, 0.0, 1.0],
                 "locked": False,
@@ -128,7 +148,7 @@ def export_parts(factory: bpy.types.Object, drawn_by: dict[str, str], parts_dir:
         for member in members:
             member.select_set(True)
         bpy.ops.export_scene.gltf(
-            filepath=str(parts_dir.parent / entry["file"]),
+            filepath=str(parts_dir / Path(entry["file"]).name),
             export_format="GLB",
             use_selection=True,
             export_apply=True,
@@ -158,8 +178,8 @@ def main() -> None:
     parser.add_argument("--parts-dir", type=Path, default=PARTS_DIR, help="where the part files go (default: %(default)s)")
     parser.add_argument("--assembly", type=Path, default=ASSEMBLY, help="list of the parts (default: %(default)s)")
     parser.add_argument("--no-export", action="store_true", help="write no glTF files")
-    parser.add_argument("--no-cad", action="store_true", help="leave the stations out; a part alone builds in seconds")
-    parser.add_argument("--parts", default=",".join(PARTS), help="modules of parts/ to build (default: %(default)s)")
+    parser.add_argument("--no-cad", action="store_true", help="leave the stations out, for a quick look at one part; writes no glTF files, because some parts change the stations")
+    parser.add_argument("--parts", default=",".join(("stations", *PARTS)), help="modules of parts/ whose files are written, and stations; every module still runs, because they change each other (default: all)")
     parser.add_argument("--renders", type=Path, help="directory for preview images (default: none)")
     parser.add_argument("--views", default="front,plc_side,delivery,right_side,top", help=f"views of studio.py to render, of {', '.join(studio.VIEWS)}")
     parser.add_argument("--view", action="append", default=[], type=parse_view, help="one more view: NAME=EX,EY,EZ/TX,TY,TZ/LENS in metres")
@@ -170,12 +190,19 @@ def main() -> None:
         if not args.source.is_file():
             sys.exit(f"factory_24v: {args.source} is missing (factory_models/README.md says where the CAD comes from)")
 
-    parts = tuple(name for name in args.parts.split(",") if name)
-    factory, drawn_by = build(None if args.no_cad else args.source, parts)
+    wanted = tuple(name for name in args.parts.split(",") if name)
+    unknown = set(wanted) - {"stations", *PARTS}
+    if unknown:
+        parser.error(f"no such parts: {', '.join(sorted(unknown))}")
+    if args.no_cad:
+        factory, made_by = build(None, tuple(name for name in PARTS if name in wanted))
+    else:
+        factory, made_by = build(args.source, PARTS)
     for node in sorted(factory.children, key=lambda node: node.name):
         print(f"NODE {node.name}: {sum(1 for part in node.children_recursive if part.type == 'MESH')} meshes")
-    if not args.no_export:
-        export_parts(factory, drawn_by, args.parts_dir, args.assembly)
+    if not args.no_export and not args.no_cad:
+        modules = {name if name == "stations" else f"parts/{name}" for name in wanted}
+        export_parts(factory, made_by, modules, args.parts_dir, args.assembly)
         joints.write_table(args.assembly.with_name("joints.json"))
     if args.renders is not None:
         args.renders.mkdir(parents=True, exist_ok=True)

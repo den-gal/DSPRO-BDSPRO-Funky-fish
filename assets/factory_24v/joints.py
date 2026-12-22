@@ -95,7 +95,9 @@ class Joint:
 
 
 # HBW, gtyp_HBW. Travel in mm from the reference switch at the conveyor end, lift in mm down from the top.
-HBW_COLUMN_COUNTS = {1: 7550, 2: 5200, 3: 2870}  # column 1 is the back one, as in parts/workpieces.py
+# Column 1 is the one next to the conveyor (di_PosRack_A1_Horizontal := 2870); the camera frames of the recorded
+# white order show the same: A1 empty, B1 blue, C1 empty in the front column, as the stock message says.
+HBW_COLUMN_COUNTS = {1: 2870, 2: 5200, 3: 7550}
 HBW_ROW_COUNTS = {"A": 400, "B": 1750, "C": 3150}
 HBW_CONVEYOR_COUNTS = (18, 2800)
 HBW_PARK_COUNTS = (600, 3200)
@@ -124,7 +126,7 @@ VGR_LIFT_CAD = 47.0
 
 JOINTS: tuple[Joint, ...] = (
     # The crane rides on the worm HBWWormGear along Y. The CAD draws the fork (y 127) 2.3 mm short of
-    # column 1 (y 129.3, parts/workpieces.py); column 1 is 290.7 from the PLC.
+    # column 3 (y 129.3, parts/workpieces.py); column 3 is 290.7 from the PLC.
     Joint("HBW", "hbw_travel", None, ("HBWCraneHorizontal",), "prismatic", (-344.0, 88.0, 83.0), "+Y",
           (0.0, _mm(HBW_SOFT_LIMIT_COUNTS[0])), 288.4, _mm(HBW_PARK_COUNTS[0]), PLC,
           "mm from the reference switch at the conveyor end"),
