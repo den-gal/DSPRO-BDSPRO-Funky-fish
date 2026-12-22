@@ -1,13 +1,10 @@
 """The camera station (SSC): the unit of the 9 V CAD with joints, dressed like ours.
 
-stations.py calls build() while the CAD is in the scene. build() gives the
+stations/ssc.py calls build() with the CAD unit in the scene. build() gives the
 unit the nodes "camera_station", "pan", "tilt" and "optical_centre"
 (docs/camera/model.md), which the viewer and the twin address, and draws
-what our 24 V station has and the 9 V CAD does not: colours, lit lamps,
-lens glass, the USB cable and wires.
-
-The node names below are those of the glTF file that IMT Atlantique made
-from the CAD ("training_factory_industry_simplified.glb").
+what our 24 V station has and the 9 V CAD does not: lens glass, the USB
+cable with its ferrite and bridge, plugs and leads. ssc.py has the colours.
 
 The CAD has no named axes and does not stand at pan 0 and tilt 0. build()
 therefore works in a frame of the station: the pan axis is the Z axis, the
@@ -16,9 +13,6 @@ on its right. In the factory +Y of this frame is the front of the factory
 turned round: the camera faces the front, and +X here is the warehouse
 side. Every position below is in that frame; build() puts the finished
 station back where the CAD has it.
-
-Photos: ref/photo_01.jpg (front, above), photo_04.jpg (front left),
-photo_05.jpg (right side of the factory, so the -X side here).
 """
 
 import math
@@ -97,78 +91,76 @@ def about(point: Vector, angle: float, axis: str) -> Matrix:
 
 Point = Sequence[float]
 
-SOURCE_PHOTOS = "drawn from photos 01, 04 and 05 of our factory; routes and sizes estimated to a few millimetres"
-SOURCE_LENS = "lens glass and iris ring drawn on the lens of the CAD; colours from photos 01 and 04"
+SOURCE_PHOTOS = "triangulated in photos 1, 2 and 3 of our factory, +-3 mm; ends that no photo shows are estimates"
+SOURCE_LENS = "lens glass and iris ring drawn on the lens of the CAD; colours from photos 1 and 3"
 
-# The CAD colours are flat codes for kinds of parts; like the table of stations.py, for the materials of this
-# unit. recolour() runs first, and stations.fix_materials leaves a palette colour alone.
-CAD_COLOURS: dict[str, str] = {
-    "mat_1": "ft_black",
-    "mat_2": "ft_red",
-    "mat_4": "ft_dark_grey",
-    "mat_5": "steel",
-    "mat_6": "wire_orange",
-    "mat_7": "ft_white",
-    "mat_10": "steel",
-    "mat_11": "ft_green",
-    "mat_12": "ft_red",
-    "mat_13": "aluminium",
-    "mat_19": "ft_black",
-    "mat_20": "steel",
-    "mat_21": "print_white",
-    "mat_23": "ft_yellow",
-    "mat_38": "wire_orange",
+# Articles of the CAD that our station does not have: the round caps on the two posts (no photo shows them).
+NOT_OURS = ("163201_",)
+
+# --- Seen in the photos, mm in the frame of the factory, with pan and tilt where the photos have them -------------
+
+# Fitted to the corners of the camera and to its lens in photos 1 and 3 (+-3): not the pose of the frames.
+PHOTO_PAN, PHOTO_TILT = 35.0, -18.0
+
+# The USB cable: out of the back of the camera, in a high arc to the ferrite at the end of the bridge behind the
+# posts, out of its other end and down past the motor to the turntable.
+CABLE_FROM_CAMERA = ((29.0, 214.0, 345.0), (27.0, 236.0, 347.0), (38.0, 255.0, 350.0))
+CABLE_ARC = ((55.0, 263.0, 352.0), (77.0, 261.0, 356.0), (93.0, 256.0, 353.0), (107.0, 250.0, 346.0), (116.0, 247.0, 335.0), (118.0, 248.0, 322.0))
+FERRITE = ((119.0, 250.0, 323.0), (105.0, 222.5, 308.0))
+CABLE_DOWN = (
+    (107.0, 226.0, 310.0),
+    (98.0, 208.0, 303.0),
+    (96.0, 188.0, 303.0),
+    (99.0, 179.0, 296.0),
+    (103.0, 184.0, 283.0),
+    (104.0, 188.0, 271.0),
+    (102.0, 200.0, 261.0),
+    (90.0, 214.0, 256.0),
+)
+# A grey cylinder on the leads of the tilt motor, tied to the front of the motor, and the loops of the leads.
+LEAD_FERRITE = ((52.0, 184.0, 303.0), (69.5, 168.0, 308.5))
+MOTOR_LEADS = {
+    "wire_yellow": (
+        (52.0, 184.0, 303.0),
+        (43.0, 176.0, 296.0),
+        (40.0, 174.5, 284.0),
+        (46.0, 172.0, 272.0),
+        (53.0, 170.0, 266.0),
+        (59.0, 169.0, 271.0),
+        (67.0, 166.0, 287.0),
+        (73.0, 166.0, 300.0),
+        (70.0, 168.0, 309.0),
+    ),
+    "wire_orange": ((52.0, 183.0, 301.0), (45.0, 178.0, 293.0), (43.0, 177.0, 281.0), (49.0, 176.0, 272.0), (57.0, 178.0, 268.0)),
+    "wire_green": ((70.0, 169.0, 309.0), (66.0, 165.0, 299.0), (62.0, 167.0, 288.0), (66.0, 173.0, 279.0)),
+    "wire_red": ((70.0, 168.0, 307.0), (78.0, 168.0, 309.0), (85.0, 172.0, 303.0), (78.0, 171.0, 293.0), (72.0, 172.0, 282.0), (78.0, 177.0, 270.0)),
 }
-# (part of an object name, CAD material, colour): the part says more than the CAD colour. First match wins.
-BY_PART: tuple[tuple[str, str, str], ...] = (
-    # The USB camera and its holder are black (photos 01, 04, 05); the CAD draws the housing grey.
-    ("MPOCameraRotor", "mat_4", "ft_black"),
-    ("MPOCameraRotor", "mat_13", "ft_black"),
-    # Motors of the 24 V factory show black cans in red housings (photos 02, 04), as in stations.py.
-    ("EncoderMotor", "mat_13", "ft_black"),
-    ("EncoderMotor", "mat_4", "ft_black"),
-    ("Gear", "mat_4", "ft_black"),
-    # Q5 green lamp and Q8 red "online" lamp are lit in photos 01 and 04; Q6 yellow and Q7 red are off.
-    ("MPOLEDGreen", "mat_11", "led_green"),
-    ("MPOLEDGreen", "mat_7", "led_green"),
-    ("MPOLEDRedFront", "mat_2", "led_red"),
-    ("MPOLEDRedFront", "mat_7", "led_red"),
-    ("MPOLEDOrange", "mat_38", "ft_yellow"),
-    ("MPOLED", "mat_13", "ft_dark_grey"),
-    # Sign: white plate in a yellow frame with black text (photos 01, 04), like the signs of the other stations.
-    ("MPOSign", "mat_2", "ft_yellow"),
-    ("MPOSign", "mat_7", "print_white"),
-    ("MPOSign", "mat_1", "print_black"),
+# The lead of the end switch of the tilt axis: the red loop below the lens in every frame that looks down.
+SWITCH_LEAD = (
+    (22.0, 222.0, 288.0),
+    (15.0, 232.0, 282.0),
+    (9.5, 229.0, 275.0),
+    (12.0, 212.0, 271.5),
+    (20.0, 199.0, 270.0),
+    (32.0, 195.0, 268.0),
+    (42.0, 193.0, 270.0),
 )
 
-# Fischertechnik single wires are about 1.3 mm thick (estimate from photo_04 against the 15 mm blocks).
+# --- Bricks that the CAD lacks, mm in the frame of the factory at pan 0 -------------------------------------------
+
+# A bridge joins the backs of the two posts at the height of the tilt axis; its corners are the two round bricks that
+# the CAD puts on top of the posts (web still austro-tec from the back; top z 318.5 +-2 in photos 1 and 3).
+BRIDGE_LEFT, BRIDGE_RIGHT, BRIDGE_Y, BRIDGE_Z = 16.8, 84.4, 241.0, (304.0, 319.0)
+BRIDGE_BRICKS = (("ft_black", 15.0), ("ft_red", 7.6), ("ft_black", 15.0))
+BRICK = 15.0
+# Plugs 2.5 mm on the side of the lamps away from the warehouse (photo 1): lamps at y 241.5, 219 and 196.5.
+LAMP_PLUGS_X, LAMP_PLUGS_Z = (-21.3, -6.0), (257.0, 262.5)
+LAMPS_Y = (196.5, 219.0, 241.5)
+
+# Fischertechnik single wires are about 1.3 mm thick (photo 4, against the 15 mm bricks).
 WIRE_RADIUS = 0.65
-# USB cable of camera 152522: about 4 mm (photo_01, against the 30 mm camera); ferrite about 30 x 13 mm (same photo).
-USB_RADIUS = 2.0
-FERRITE_RADIUS = 6.5
-FERRITE_LENGTH = 30.0
-
-
-def recolour(meshes: list[bpy.types.Object]) -> None:
-    """Put every CAD material of the unit onto a colour of kit.PALETTE."""
-    unknown: set[str] = set()
-    for obj in meshes:
-        for slot in obj.material_slots:
-            if slot.material is None or slot.material.name in kit.PALETTE:
-                continue
-            cad = slot.material.name.split(".")[0]
-            colour = next(
-                (colour for part, material, colour in BY_PART if part in obj.name and material == cad),
-                CAD_COLOURS.get(cad),
-            )
-            if colour is None:
-                unknown.add(cad)
-                continue
-            slot.material = kit.material(colour)
-    if unknown:
-        raise RuntimeError(f"CAD materials of the camera station without a colour: {sorted(unknown)}")
-    for made in [made for made in bpy.data.materials if made.users == 0]:
-        bpy.data.materials.remove(made)
+# Photo 3 against the ferrite: cable 4 mm; ferrite 12.4 mm across; the grey cylinder 14 mm.
+USB_RADIUS, FERRITE_RADIUS, LEAD_FERRITE_RADIUS = 2.0, 6.2, 7.0
 
 
 def _mm(point: Vector | np.ndarray) -> Vector:
@@ -198,151 +190,98 @@ def lens(tilt: bpy.types.Object, camera: bpy.types.Object, front: np.ndarray, lo
     kit.cylinder("pupil", group, centre + 0.45 * ahead, centre + 0.5 * ahead, 0.22 * front_radius, "print_black", segments=16)
 
 
-def usb_cable(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Object, camera_box: tuple[Vector, Vector]) -> None:
-    """The black USB cable: out of the back of the camera, through a ferrite, down in a loop on the -X side.
+def _factory_to_station(station: bpy.types.Object, point: Point) -> Vector:
+    """Factory mm to the frame of the station, which stands half a turn round on the pan axis."""
+    x, y, z = point
+    axis_x, axis_y, floor = station["pan_axis_mm"]
+    return Vector((axis_x - x, axis_y - y, z - floor))
 
-    The cable crosses both joints. Each piece belongs to the side that moves
-    and ends on the axis of its joint, so it turns there without a gap: the
-    tilt piece ends on the tilt axis beside the left cheek, the pan piece
-    on the pan axis inside the turntable, where the fixed piece goes on.
-    """
-    low, high = camera_box
-    tilt_z = tilt.matrix_world.translation.z / kit.MM
-    pan_z = pan.matrix_world.translation.z / kit.MM
-    # photo_05: the cable leaves the top of the back face near the -X edge, arcs back and down beside the cheek.
-    leaves = Vector((low.x + 7.0, low.y + 1.0, high.z - 7.0))
-    on_tilt_axis = Vector((-60.0, 0.0, tilt_z))
-    group, origin = _frame("usb_cable_tilt", tilt, SOURCE_PHOTOS)
-    _wire(
-        "usb_cable_camera",
-        group,
-        origin,
-        [
-            leaves + Vector((0.0, 4.0, 0.0)),
-            leaves + Vector((0.0, -8.0, 2.0)),
-            Vector((low.x - 8.0, low.y - 28.0, high.z + 2.0)),
-            Vector((-42.0, -34.0, tilt_z + 32.0)),
-            Vector((-52.0, -14.0, tilt_z + 12.0)),
-            on_tilt_axis,
-        ],
-        "wire_black",
-        USB_RADIUS,
-    )
 
+def _unturned(station: bpy.types.Object, tilt: bpy.types.Object, point: Point, tilts: bool) -> Vector:
+    """A point seen in the photos, where it is at pan 0 (and tilt 0 if it tilts), mm, frame of the station."""
+    seen = _factory_to_station(station, point)
+    seen = Matrix.Rotation(math.radians(PHOTO_PAN), 3, "Z") @ seen
+    if tilts:
+        seen = about(_mm(tilt.matrix_world.translation), -math.radians(PHOTO_TILT), "X") @ seen
+    return seen
+
+
+def usb_cable(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Object) -> None:
+    """The cable crosses the tilt joint; a viewer redraws that piece like a hose (parts/pneumatics.py)."""
     group, origin = _frame("usb_cable_pan", pan, SOURCE_PHOTOS)
-    # photos 01, 04, 05: the ferrite hangs behind the -X cheek a little below the tilt axis, slanted down to the back.
-    ferrite_start = Vector((-64.0, -14.0, tilt_z - 6.0))
-    ferrite_end = ferrite_start + Vector((2.0, -FERRITE_LENGTH * 0.9, -FERRITE_LENGTH * 0.44))
-    kit.cylinder("ferrite", group, ferrite_start - origin, ferrite_end - origin, FERRITE_RADIUS, "rubber", segments=16)
-    _wire(
-        "usb_cable_loop",
-        group,
-        origin,
-        [
-            on_tilt_axis,
-            Vector((-62.0, -6.0, tilt_z - 2.0)),
-            ferrite_start,
-            ferrite_end,
-            Vector((-62.0, -50.0, tilt_z - 40.0)),
-            # The loop hangs down the -X side to just above the turntable (photo_04), clear of the
-            # reference switch of the pan axis, which the loop passes over at every pan angle.
-            Vector((-62.0, -28.0, pan_z + 28.0)),
-            Vector((-48.0, -40.0, pan_z + 19.0)),
-            Vector((-22.0, -22.0, pan_z + 9.0)),
-            Vector((0.0, 0.0, pan_z - 2.0)),
-        ],
-        "wire_black",
-        USB_RADIUS,
-    )
+    # The file has the tilt of the photos; the viewer bends it to any other.
+    drawn = [_unturned(station, tilt, point, False) - origin for point in (*CABLE_FROM_CAMERA, *CABLE_ARC)]
+    arc = kit.tube("usb_cable_arc", group, drawn, USB_RADIUS, "wire_black", sides=10)
+    arc["flex_radius_mm"] = USB_RADIUS
+    arc["flex_points"] = [
+        {"node": node.name, "mm": [round(value, 2) for value in _unturned(station, tilt, point, node is tilt) - _mm(node.matrix_world.translation)]}
+        for node, points in ((tilt, CABLE_FROM_CAMERA), (pan, CABLE_ARC))
+        for point in points
+    ]
+    start, end = (_unturned(station, tilt, point, False) - origin for point in FERRITE)
+    kit.cylinder("ferrite", group, start, end, FERRITE_RADIUS, "rubber", segments=20)
+    pan_z = pan.matrix_world.translation.z / kit.MM
+    down = [_unturned(station, tilt, point, False) for point in CABLE_DOWN]
+    _wire("usb_cable_loop", group, origin, [*down, Vector((0.0, 0.0, pan_z - 2.0))], "wire_black", USB_RADIUS)
 
-    group, origin = _frame("usb_cable_fixed", station, SOURCE_PHOTOS)
-    # Below the turntable the cable runs out at the back of the deck and down into the oven roof; hidden but continuous.
-    _wire(
-        "usb_cable_down",
-        group,
-        origin,
-        [
-            Vector((0.0, 0.0, pan_z - 2.0)),
-            Vector((0.0, 0.0, pan_z - 14.0)),
-            Vector((-20.0, -40.0, 20.0)),
-            Vector((-30.0, -68.0, 10.0)),
-            Vector((-30.0, -72.0, -6.0)),
-        ],
-        "wire_black",
-        USB_RADIUS,
-    )
+    group, _ = _frame("usb_cable_fixed", station, SOURCE_PHOTOS)
+    # Below the turntable it goes on inside the deck; the cables of the factory take it from there.
+    below = [Vector((0.0, 0.0, pan_z - 2.0)), Vector((0.0, 0.0, pan_z - 14.0)), Vector((-15.0, -25.0, 20.0))]
+    _wire("usb_cable_down", group, Vector(), below, "wire_black", USB_RADIUS)
 
 
-def tilt_motor_wires(pan: bpy.types.Object) -> None:
-    """Grey cylinder and the yellow, orange and green wire loops at the front of the tilt motor M2 (photos 01, 04)."""
+def leads(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Object) -> None:
     group, origin = _frame("m2_wiring", pan, SOURCE_PHOTOS)
-    # In both photos a grey cylinder lies across the top of the front of M2, tied with a black band; most likely
-    # a ferrite on the motor leads. M2 of the CAD ends at y = 34, x -38..-8, z 75..108 (this frame).
-    axis_y, axis_z = 41.0, 104.0
-    kit.cylinder("m2_grey_cylinder", group, Vector((-37.0, axis_y, axis_z)) - origin, Vector((-11.0, axis_y, axis_z)) - origin, 6.0, "steel", segments=16)
-    kit.cylinder("m2_cable_tie", group, Vector((-25.0, axis_y, axis_z)) - origin, Vector((-23.5, axis_y, axis_z)) - origin, 6.4, "rubber", segments=16)
-    loops = {
-        "wire_yellow": [(-40, 35, 96), (-47, 44, 88), (-44, 48, 76), (-30, 46, 72), (-14, 44, 80), (-6, 42, 96), (-12, 38, 109)],
-        "wire_orange": [(-36, 35, 100), (-44, 46, 104), (-40, 50, 86), (-26, 48, 78), (-12, 46, 90), (-4, 40, 102)],
-        "wire_green": [(-20, 35, 82), (-24, 45, 92), (-16, 48, 101), (-6, 44, 96), (0, 38, 86)],
-        "wire_red": [(-46, 30, 90), (-52, 40, 80), (-50, 44, 68), (-38, 42, 66)],
-    }
-    for colour, points in loops.items():
-        _wire(f"m2_{colour}", group, origin, [Vector(point) for point in points], colour)
-
-    # photo_05: purple, blue, white and green leads loop over the back of the pan body to the green plugs.
-    group, origin = _frame("pan_back_wiring", pan, SOURCE_PHOTOS)
-    for offset, colour in enumerate(("wire_violet", "wire_blue", "wire_white", "wire_green")):
-        shift = 3.0 * offset
-        _wire(
-            f"pan_back_{colour}",
-            group,
-            origin,
-            [
-                Vector((-30.0 + shift, -32.0, 100.0 - shift)),
-                Vector((-34.0 + shift, -40.0, 88.0 - shift)),
-                Vector((-20.0 + shift, -42.0, 72.0)),
-                Vector((-6.0 + shift, -36.0, 76.0 + shift)),
-                Vector((0.0 + shift, -32.0, 90.0)),
-            ],
-            colour,
-        )
+    start, end = (_unturned(station, tilt, point, False) - origin for point in LEAD_FERRITE)
+    kit.cylinder("m2_grey_cylinder", group, start, end, LEAD_FERRITE_RADIUS, "steel", segments=20)
+    middle, along = (start + end) / 2, (end - start).normalized()
+    kit.cylinder("m2_cable_tie", group, middle - 0.9 * along, middle + 0.9 * along, LEAD_FERRITE_RADIUS + 0.5, "rubber", segments=20)
+    for colour, points in {**MOTOR_LEADS, "wire_red_switch": SWITCH_LEAD}.items():
+        path = [_unturned(station, tilt, point, False) for point in points]
+        _wire(f"m2_{colour}", group, origin, path, colour.removesuffix("_switch"))
 
 
-def lamp_wires(station: bpy.types.Object) -> None:
-    """Leads of the lamps and the pan motor M1 on the fixed side (photos 01, 04): red, orange, white loops down the +X side.
+def bricks(station: bpy.types.Object, pan: bpy.types.Object) -> None:
+    group, origin = _frame("bridge", pan, SOURCE_PHOTOS)
 
-    They end a little below the floor of the unit, inside the roof of the oven it stands on, where the real
-    leads go down to the terminal strip.
-    """
-    group, origin = _frame("lamp_wiring", station, SOURCE_PHOTOS)
-    loops = {
-        "wire_orange": [(99, -22, 80), (104, -16, 66), (103, 2, 58), (101, 20, 40), (100, 34, 14), (100, 38, -6)],
-        "wire_red": [(99, -18, 84), (106, -8, 70), (105, 10, 60), (102, 30, 44), (101, 42, 16), (101, 44, -6)],
-        "wire_white": [(99, 26, 76), (105, 30, 62), (104, 22, 44), (101, 6, 30), (100, -10, 12), (100, -14, -6)],
-        "wire_green": [(92, 50, 44), (96, 58, 36), (99, 54, 20), (100, 48, 4), (100, 46, -6)],
-    }
-    for colour, points in loops.items():
-        _wire(f"lamp_{colour}", group, origin, [Vector(point) for point in points], colour)
+    def box(name: str, low: Point, high: Point, colour: str) -> None:
+        # Half a turn about Z swaps low and high.
+        a, b = _factory_to_station(station, low) - origin, _factory_to_station(station, high) - origin
+        kit.box(name, group, (b.x, b.y, a.z), (a.x, a.y, b.z), colour, bevel=0.4)
+
+    low_z, high_z = BRIDGE_Z
+    for name, x in (("left", BRIDGE_LEFT), ("right", BRIDGE_RIGHT - BRICK)):
+        box(f"bridge_post_{name}", (x, BRIDGE_Y - BRICK, low_z), (x + BRICK, BRIDGE_Y, high_z), "ft_black")
+    x = BRIDGE_LEFT + BRICK
+    for index, (colour, length) in enumerate(BRIDGE_BRICKS):
+        box(f"bridge_{index}", (x, BRIDGE_Y, low_z), (x + length, BRIDGE_Y + BRICK, high_z), colour)
+        x += length
+    for name, corner_x, side in (("left", BRIDGE_LEFT + BRICK, -1.0), ("right", BRIDGE_RIGHT - BRICK, 1.0)):
+        arc = [
+            (corner_x + side * BRICK * math.cos(turn), BRIDGE_Y + BRICK * math.sin(turn)) for turn in (math.pi / 2 * step / 8 for step in range(9))
+        ]
+        outline = [_factory_to_station(station, (px, py, low_z)) - origin for px, py in ((corner_x, BRIDGE_Y), *arc)]
+        kit.prism(f"bridge_corner_{name}", group, [(point.x, point.y) for point in outline], outline[0].z, outline[0].z + high_z - low_z, "ft_red")
+
+    group, origin = _frame("lamp_plugs", station, SOURCE_PHOTOS)
+    for index, y in enumerate(LAMPS_Y):
+        for shift, colour in ((-3.8, "ft_red"), (3.8, "ft_green")):
+            box(
+                f"lamp_plug_{index}_{colour}",
+                (LAMP_PLUGS_X[0], y + shift - 2.6, LAMP_PLUGS_Z[0]),
+                (LAMP_PLUGS_X[1], y + shift + 2.6, LAMP_PLUGS_Z[1]),
+                colour,
+            )
 
 
-def camera_box(camera: bpy.types.Object, tilt_z_m: float) -> tuple[Vector, Vector]:
-    """Corners (mm) of the camera housing: the part of the tilt part above the tilt gear (outer radius 23.8 mm)."""
-    points = kit.world_points(camera)
-    above = points[points[:, 2] > tilt_z_m + 0.026]
-    return _mm(above.min(axis=0)), _mm(above.max(axis=0))
-
-
-def dress(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Object, front: np.ndarray, looks: np.ndarray, tilt_axis: np.ndarray) -> None:
-    """Colours of our factory, lit lamps, lens glass, cables. Call with pan and tilt at 0."""
-    camera = bpy.data.objects[TILT_PART]
-    recolour([obj for obj in station.children_recursive if obj.type == "MESH"])
-    box = camera_box(camera, tilt.matrix_world.translation.z)
-    print(f"CAMERA housing x[{box[0].x:.1f},{box[1].x:.1f}] y[{box[0].y:.1f},{box[1].y:.1f}] z[{box[0].z:.1f},{box[1].z:.1f}] mm")
-    lens(tilt, camera, front, looks, tilt_axis)
-    usb_cable(station, pan, tilt, box)
-    tilt_motor_wires(pan)
-    lamp_wires(station)
+def dress(
+    station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.Object, front: np.ndarray, looks: np.ndarray, tilt_axis: np.ndarray
+) -> None:
+    """What our station has and the CAD does not. Call with pan and tilt at 0."""
+    lens(tilt, bpy.data.objects[TILT_PART], front, looks, tilt_axis)
+    usb_cable(station, pan, tilt)
+    leads(station, pan, tilt)
+    bricks(station, pan)
 
 
 def build(factory: bpy.types.Object) -> None:
@@ -369,6 +308,7 @@ def build(factory: bpy.types.Object) -> None:
     kit.move(unit, to_station)
 
     station = kit.empty("camera_station", None, Vector((0.0, 0.0, 0.0)))
+    station["pan_axis_mm"] = [float(turntable[1][0]) / kit.MM, float(turntable[1][1]) / kit.MM, lowest / kit.MM]
     kit.adopt(unit, station)
     turntable = flat_round_faces(pan_part)[0]
     pan = kit.empty("pan", station, Vector((0.0, 0.0, turntable[1][2])))
@@ -389,7 +329,9 @@ def build(factory: bpy.types.Object) -> None:
     front, looks = lens_axis(tilt_part, flat_round_faces(tilt_part)[0][2])
     kit.empty("optical_centre", tilt, Vector(front))
     print(f"REST pan {math.degrees(rest_pan):.2f} deg, tilt {math.degrees(rest_tilt):.2f} deg; now looks along {np.round(looks, 3)}")
-    print(f"AXES pan joint {pan.matrix_world.translation.z * 1000:.1f} mm above the floor of the unit, tilt axis {tilt_origin.z * 1000:.1f} mm, lens {np.round(front * 1000, 1)} mm")
+    print(
+        f"AXES pan joint {pan.matrix_world.translation.z * 1000:.1f} mm above the floor of the unit, tilt axis {tilt_origin.z * 1000:.1f} mm, lens {np.round(front * 1000, 1)} mm"
+    )
 
     dress(station, pan, tilt, front, looks, flat_round_faces(tilt_part)[0][2])
 

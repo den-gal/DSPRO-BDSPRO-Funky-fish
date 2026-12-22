@@ -27,14 +27,14 @@ HELD_BACK = "photo_05,frame_13,frame_18,frame_20,frame_24,frame_27,frame_30,fram
 
 
 def score(model: Path, names: list[str], values: dict, out: Path) -> dict[str, dict[str, list]]:
-    poses = json.loads((model / "joints.json").read_text())["poses"]
+    rest = overlay.at_rest(model / "joints.json")
     shots, views = [], {}
     for name in names:
         picture, camera, turned = overlay.reference(name)
         scale = min(1600 / camera["W"], 3.0)
         prefix = str(out / name)
         views[name] = (picture, camera, scale, prefix)
-        shots.append({"camera": camera, "scale": scale, "margin": overlay.MARGIN, "out": prefix, "values": {**poses["HBW"]["park"], **turned, **values}})
+        shots.append({"camera": camera, "scale": scale, "margin": overlay.MARGIN, "out": prefix, "values": {**rest, **turned, **values}})
     overlay.render(shots, model / "parts", model / "joints.json", out, samples=12, places=True)
     found: dict[str, dict[str, list]] = {}
     for name, (picture, camera, scale, prefix) in views.items():

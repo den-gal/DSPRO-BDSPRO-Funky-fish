@@ -61,7 +61,9 @@ BY_ARTICLE: tuple[tuple[str, str, str], ...] = (
     ("getriebe", "999999", "ft_black"),
     ("feder", "999999", "steel"),
     # The barrels of the pneumatic cylinders are clear tubes in our factory; the red piston shows through.
-    ("Zylinder", "ffffff", "clear_plastic"),
+    ("ylinder", "ffffff", "clear_plastic"),
+    # The hose adapters are white plastic.
+    ("35328", "c0c0c0", "ft_white"),
     # The lamps of the light barriers are lit in every photo.
     ("Linsenlampe", "ffffff", "led_white"),
 )

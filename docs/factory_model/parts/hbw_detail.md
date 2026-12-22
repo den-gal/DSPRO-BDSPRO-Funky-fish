@@ -1,32 +1,25 @@
-# HBW_DETAIL: print on the high-bay warehouse
+# HBW_DETAIL: what the CAD of the high-bay warehouse lacks
 
-The warehouse comes from the 9 V CAD, which matches our 24 V warehouse part for part.
-The one thing our photos show and the CAD lacks is the white "24V" print on the black lamp of the inner light barrier of the conveyor.
+The warehouse comes from the 9 V CAD (`stations.md`). This part adds what our photos show and the CAD does not have.
 
 | | |
 |---|---|
 | Drawn by | `assets/factory_24v/parts/detail_hbw.py` |
 | Part file | `factory_models/factory_24v/parts/hbw_detail.glb` |
-| Nodes | `HBW_DETAIL`, `lamp_print_24v` |
+| Nodes | `HBW_DETAIL`, `lamp_print_24v`, `roof_plate_1` ... `roof_plate_4`, `sensor_cover_socket`, `sensor_cover_supply` |
 
 ## Dimensions and sources
 
 | item | value | source |
 |---|---|---|
-| Lamp housing (CAD node `HBWConveyorLightBarriersLEDStart`) | x -253.8 to -238.8, y -137.7 to -118.0, z 178.2 to 193.2 mm | CAD, measured read-only |
-| Face with the print | -X side face of that housing (the lens looks along -Y) | photo 02 |
-| "24V" print | capital height 3.5 mm, runs down the face 5 mm from its back edge, letters stand towards -Y | photo 02, size estimated |
+| "24V" print on the lamp of the inner light barrier | capital height 3.5 mm, on the -X face of `HBWConveyorLightBarriersLEDStart` | photo 2, size estimated |
+| Plates of the conveyor roof | four, 15 x 75 mm, x -223.8 to -163.8, y -200.8 to -125.8, top z 220.1 | CAD node `HBWConveyorStructure`; photos 1 and 3 show the same edges |
+| Bow of the plates | 0.5 to 0.6 mm | estimate: edges straight within 0.6 mm (photos 2 and 3), but the light on them bends (photo 1) |
+| Covers on the face of the environment sensor | right socket and 9 V window | photo 1: our sensor has one socket |
 
-## Checked and found in the CAD already
-
-Compared with photos 01 to 05, the occupancy plan p7 and factory components p4:
-rack, crane on aluminium rails, red worm drives, conveyor under the red flat roof, encoder motors and mini motors, reference switches, both light barriers (their lamps are lit by `stations.py`), the environment sensor (the green box on the pole at the front, factory components p4). The sign "High-Bay Warehouse" is drawn by `parts/signs.py` (see `signs.md`).
+`stations/hbw.py` leaves the roof plates of the CAD out, so nothing is drawn twice.
 
 ## What is simplified or uncertain
 
-- The print is flat lettering in Blender's built-in font, 0.1 mm proud of the housing.
-- Only the lamp at the -X end is seen in a photo. The lamp of the outer barrier (`HBWConveyorLightBarriersLEDEnd`) probably carries the same print; it is not drawn.
-
-## Open points
-
-- The crane stands at a different place along its rail in the photos. That is the pose of the CAD, not a missing part.
+- The roof looks strongly curved in photo 1. That is the reflection of a lamp.
+- The lamp of the outer light barrier probably has the same print. No photo shows it.

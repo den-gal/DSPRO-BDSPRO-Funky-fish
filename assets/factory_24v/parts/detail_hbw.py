@@ -1,18 +1,15 @@
 """HBW_DETAIL: what the high-bay warehouse of our factory shows and the 9 V CAD lacks.
 
-The CAD of the warehouse matches our photos and the 24 V occupancy plan (p7)
-part for part: rack, crane on aluminium rails with its red worm drives,
-conveyor under the red flat roof, encoder and mini motors, reference
-switches, both light barriers, the environment sensor on its pole (the green
-box at the front, factory components p4) and the sign. The one difference
-confirmed in a photo is the "24V" print on the lamp of the inner light
-barrier of the conveyor (photo 02). Coordinates are in the frame of the
-factory, measured on the CAD node named next to them; this module does not
-touch CAD objects.
+The "24V" print on the lamp of the inner light barrier (photo 2), and the four plates of the conveyor roof: the CAD
+draws them as one flat face, on photo 1 the joints between them are seen and each mirrors the lamp of the room at
+another place, because it is slightly bent. stations/hbw.py leaves the plates of the CAD out. The environment sensor of
+the CAD is the older one with two sockets and a 9 V input; ours has one socket (photo 1), so two covers close the
+others. Coordinates are in the frame of the factory, measured on the CAD node named next to them.
 """
 
 import math
 
+import bmesh
 import bpy
 from mathutils import Matrix
 
@@ -27,6 +24,23 @@ LAMP_Z = (178.2, 193.2)
 PRINT_CAP_HEIGHT = 3.5
 PRINT_FROM_BACK_EDGE = 5.0
 PRINT_DEPTH = 0.1
+
+# Plates 38244 (15 x 75 mm) of the CAD node HBWConveyorStructure: x -223.8 .. -163.8, top at 220.1. Photos 1 and 3
+# show the same edges.
+ROOF_X, ROOF_Y, ROOF_TOP = (-223.8, -208.8, -193.8, -178.8), (-200.8, -125.8), 220.1
+PLATE_WIDTH, PLATE_THICKNESS = 15.0, 2.0
+# Height of the bow of each plate. The outer edge in photos 2 and 3 is straight within 0.6 mm; the band of light in
+# photo 1 is short and lies further back on the two inner plates, so the plates are bent, and not alike. Estimate.
+ROOF_BOWS = (0.5, 0.6, 0.6, 0.5)
+JOINT = 0.15
+
+# Green face of the CAD node HBWEnvironmentalSensor, and over it the covers: x and z of the right socket and of the
+# window of the 9 V input.
+SENSOR_FACE_Y = -261.0
+SENSOR_COVERS = {
+    "sensor_cover_socket": ((-208.8, -199.2), (133.2, 154.8)),
+    "sensor_cover_supply": ((-223.2, -209.4), (132.2, 142.2)),
+}
 
 
 def lamp_print(parent: bpy.types.Object) -> None:
@@ -45,11 +59,36 @@ def lamp_print(parent: bpy.types.Object) -> None:
     )
 
 
+def roof_plate(parent: bpy.types.Object, index: int) -> None:
+    low, bow = ROOF_X[index] + JOINT, ROOF_BOWS[index]
+    width, length = PLATE_WIDTH - 2 * JOINT, ROOF_Y[1] - ROOF_Y[0]
+    # Across the plate: the two upper edges are broken, so that the joint reads as a line.
+    across = ((0.0, -PLATE_THICKNESS), (0.0, -0.3), (0.3, 0.0), (width - 0.3, 0.0), (width, -0.3), (width, -PLATE_THICKNESS))
+    steps = 12
+    built = bmesh.new()
+    rows = []
+    for step in range(steps + 1):
+        along = step / steps
+        lift = ROOF_TOP + bow * (1.0 - (2.0 * along - 1.0) ** 2)
+        rows.append([built.verts.new((low + x, ROOF_Y[0] + length * along, lift + z)) for x, z in across])
+    for one, two in zip(rows, rows[1:]):
+        for corner in range(len(across)):
+            after = (corner + 1) % len(across)
+            built.faces.new((one[corner], one[after], two[after], two[corner]))
+    built.faces.new(rows[0])
+    built.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(built, faces=built.faces[:])
+    kit.add(f"roof_plate_{index + 1}", parent, kit.from_bmesh(f"roof_plate_{index + 1}", built, smooth=True), "ft_red")
+
+
 def build(factory: bpy.types.Object) -> None:
     detail = kit.group(
         "HBW_DETAIL",
         factory,
-        "print the 9 V CAD lacks: '24V' on the lamp of the inner light barrier, read off photo 02; "
-        "seated on the CAD node HBWConveyorLightBarriersLEDStart; size estimated from the photo",
+        "'24V' on the lamp of the inner light barrier (photo 2), the plates of the conveyor roof (CAD places, bow from photo 1) and covers on the face of the environment sensor (photo 1)",
     )
     lamp_print(detail)
+    for index in range(len(ROOF_X)):
+        roof_plate(detail, index)
+    for name, (x, z) in SENSOR_COVERS.items():
+        kit.box(name, detail, (x[0], SENSOR_FACE_Y - 0.2, z[0]), (x[1], SENSOR_FACE_Y + 0.2, z[1]), "sensor_green")

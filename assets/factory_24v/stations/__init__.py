@@ -6,13 +6,14 @@ different is said in the module of each station. Each module has build(factory, 
 
 import bpy
 
-from stations import dps, hbw, mpo, sld, ssc, vgr
+from stations import cylinders, dps, hbw, mpo, sld, ssc, vgr
 from stations.cad import Cad
 
 
 def build(factory: bpy.types.Object) -> None:
     """Hang the stations below factory. The scene must hold nothing else."""
     cad = Cad()
+    cylinders.rods_apart(cad)
     for station in (hbw, vgr, dps, mpo, ssc, sld):
         station.build(factory, cad)
     cad.close()

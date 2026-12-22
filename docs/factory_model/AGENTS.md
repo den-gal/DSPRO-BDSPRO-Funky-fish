@@ -36,12 +36,14 @@ before you change the model.
    make a material in the module.
 3. A part script does not read the objects of the CAD. It uses
    coordinates, with a comment that names the CAD node they were measured
-   on. Only `stations.py`, `camera_station.py` and `joints.py` change the CAD.
-   One exception: a part that takes the place of CAD geometry (`signs.py`,
-   `valves.py`) removes that geometry in one function named
-   `remove_cad_...()`, does nothing when the CAD is not loaded, and says
-   so on its page. A part that must move with an axis hangs its objects
-   on the joint node of `joints.py`.
+   on. Only the modules of `stations/` and `joints.py` change the CAD.
+   A part of the CAD that our factory does not have, or that a part script
+   draws anew, is left out in one of two places: its `node` is `null` in
+   `stations/nodes.json`, or its station module leaves it out. A part
+   script never deletes CAD geometry. A part that must move with an axis
+   hangs its objects on the joint node of `joints.py`. Give its points in
+   the frame of the factory at the pose of the CAD and convert them when
+   you build: a joint node can be turned (`turned` in `joints.py`).
 4. Say where each number comes from: data sheet (file, page), photo
    (number), or estimate. Put it in a comment and in the page of the part.
 5. Look at the result. Render the part alone, then in the factory, from a

@@ -1,7 +1,6 @@
 # WORKPIECES: the pucks and their containers in the high-bay warehouse
 
-On our factory the high-bay warehouse is full. Nine black containers each hold one puck.
-The model shows the nine containers on the shelves of the rack, each with its puck in the colour of photo 2.
+The rack is full in the model: nine black containers, each with a puck, three of each colour.
 
 | | |
 |---|---|
@@ -9,48 +8,39 @@ The model shows the nine containers on the shelves of the rack, each with its pu
 | Part file | `factory_models/factory_24v/parts/workpieces.glb` |
 | Nodes | `WORKPIECES`; `container_A1` ... `container_C3` (property `slot`); child of each: `workpiece_<slot>_<colour>` (property `colour`) |
 
-Slots: rows A (top) to C (bottom), columns 1 (back, +Y) to 3 (front, -Y), seen from the crane side.
+Slots: rows A (top) to C (bottom), columns 1 (next to the conveyor, -Y) to 3 (back, +Y), as the PLC counts.
 Every container and puck has its origin at the centre of its underside.
 To move a container with its puck, move `container_<slot>`. To move only the puck, reparent `workpiece_*`.
-
-| Slot | 1 | 2 | 3 |
-|---|---|---|---|
-| A | white | white | red |
-| B | red | red | white |
-| C | blue | blue | blue |
+The colours are the stock of the recorded white order (`STOCK` in the script). Photo 2 shows another stock.
 
 ## Dimensions and sources
 
-Positions are in mm, in the frame of the factory (the frame of the 9 V CAD).
+Positions are in mm, in the frame of the factory.
 
 | Item | Value | Source |
 |---|---|---|
-| Puck | 26 mm diameter, 14 mm high including the lid | fischertechnik parts list (manuals) |
-| NFC tag (ring on top of the puck) | 22 mm diameter | fischertechnik parts list (manuals) |
-| Container (art. 160551) | 29.5 x 29.5 x 17.5 mm, black | fischertechnik parts list (manuals) |
-| Container wall | 1.25 mm | estimate |
-| Bed in the container | 7 mm above its underside, so the puck stands about 3.5 mm above the rim | photo 2 |
-| Rack centre in X | -238.8 | CAD node `HBWBay`: red supports at x -253.8 to -223.8 |
-| Columns, centre in Y | 1: 129.3, 2: 39.3, 3: -50.7 | CAD node `HBWBay`: midway between each pair of supports |
-| Rows, underside of the container in Z | A: 273.6, B: 220.1, C: 160.1 | CAD node `HBWBay`: top of the red strips of the supports |
-| Which colour is in which slot | table above | photo 2 |
-| Puck colours | `puck_white`, `puck_red`, `puck_blue` in `kit.PALETTE` | photo 2 |
+| Puck, diameter | 26 | fischertechnik, name of article 174622 ("Workpiece D26 lower part") |
+| Puck, height | 14 | not official for this puck; the older one (133200) has it, and photo 2 agrees |
+| Puck, edge of the lid | round, 1 mm | photo 2 |
+| Container (art. 160551) | 29.5 x 29.5 x 17.5 | fischertechnik, name of the article |
+| Container, rim and wall of the round well | 1.0 and 0.9 (+-0.2) | photo 2, 7 fold enlarged |
+| Channel through the underside, for the fork | 17.6 wide (+-1), 3.3 high (+-0.4) | photo 2, five containers |
+| Top of the puck above the underside of the container | 18.8 (+-0.6), so 1.3 above the rim | photo 2, five containers |
+| Floor of the container | 4.8 | from the line above, less 14 |
+| Rack centre in X | -238.8 | CAD node `HBWBay` |
+| Columns, centre in Y | 1: -50.7, 2: 39.3, 3: 129.3 | CAD node `HBWBay` |
+| Rows, underside of the container in Z | A: 273.6, B: 220.1, C: 160.1 | CAD node `HBWBay`; photo 2 agrees within 0.6 (mean of a row) |
 
-Each bay has two red supports. Each support is a 5 mm red strip with a 60-degree block on top.
-The blocks leave a 30 mm gap, and the 29.5 mm container stands in it on the strips.
-The 9 V CAD has no containers and no pucks, so nothing is duplicated.
+The channel is open to the crane and to the back. The plate of the fork is 15 mm wide and goes into it.
 
 ## What is simplified or uncertain
 
-- The container is a plain box with a 0.5 mm chamfer. The real one looks slightly tapered and may have slots.
-- The lid is not a separate part. The 14 mm height is taken as including it.
-- The NFC tag is only a shallow groove, in the colour of the puck.
-- One red is used for all red pucks. The red pucks of row B look duller in photo 2.
-- How high the puck sits in the container is read off photo 2, not taken from a drawing.
-- The slot names follow the view of photo 2. They are not yet checked against the numbering of the fischertechnik dashboard.
+- In our photos the containers stand up to 2 mm off the middle of their slot. The model puts them in the middle.
+- The seam between lid and lower part is at an estimated height. The container hides it.
+- The pockets in the corners of the container are 9 mm deep, an estimate.
+- No print is drawn on the lid. Our photos show none.
+- The sides are vertical. No taper can be seen in photo 2.
 
 ## Open points
 
-- Check photos 3 and 5 for a loose puck at the delivery station or the sorting line. None is modelled now.
-- Check the slot numbering against the stock messages of the factory over MQTT.
-- Add the taper and rim of the container.
+- Measure the height of a puck and the floor of a container on site.

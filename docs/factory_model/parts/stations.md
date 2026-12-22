@@ -26,7 +26,6 @@ station of that file its joints and the extras of our station (`docs/camera/mode
 | motors | black cylinder in a red housing | photos 02, 04 |
 | compressors | `compressor` (dark blue) instead of the CAD light blue | photo 05 |
 | lit lamps | white LEDs of the light barriers; green lamp and red front lamp of the camera station | photos 01, 02, 04 |
-| signs | white plate, black text | photos 01, 03, 04 |
 | environment sensor housing | muted mid green (`sensor_green`, #5a9a3a), yellow photoresistor block on top | photo 03 (#406929 in shade) |
 
 Material mapping (`CAD_MATERIALS` and `BY_PART` in `stations.py`), by CAD colour:
@@ -56,43 +55,101 @@ stops the build.
 
 Kept on purpose: `DPSBTSmartController` is, despite its name, the red NFC
 reader housing of the delivery station, which our factory has (photo 03).
-`HBWSensorPole` (node `ENV`) is the environment sensor in front of the warehouse
-conveyor, also in photo 03.
+`HBWSensorPole` (node `ENV`) is the environment sensor. The CAD has it behind the
+warehouse; ours stands in front of the conveyor (photo 01).
+
+## High-bay warehouse, environment sensor and struts
+
+`stations/hbw.py` says what differs from the CAD. Positions in mm. P1, P2, P3 are photos 01 to 03.
+
+| part | ours | source |
+|---|---|---|
+| shelves | as in the CAD: containers at z 273.6, 220.1, 160.1 | P2: mean of each row within 0.6 |
+| head of the crane mast | 4 lower than in the CAD | P1 with P2: 3.2 to 4.6 |
+| limit switches of the fork | 3.5 and 2.5 lower | P2, +-1.5 |
+| belt of the conveyor | two rubber cords, `HBWConveyorCableLeft` and `...Right`, over red wheels and a black drum | P2, web stills |
+| environment sensor | x -238.8 to -193.8, front face y -261, top z 160.6 | P1, cut at the height of the CAD, +-1.2 |
+| front strut | y -126 to -111, 30 further to the front than in the CAD | P1 with P3, +-2.2 |
+| back strut | place of the CAD, girders turned, open to the front | P1, P3 |
+| strut along the aisle | x -59 to -44, y -126 to 114, z 85.6 to 100.6, on top of the two others; open to the top | P1 with P3, +-2 |
+
+Photos 1 and 2 show the crane at the same place, against its switches. With the zeros of `joints.py` this place reads
+travel -4 +-1, lift 8 +-1, and the fork stands 36 behind its place in the CAD. The mast of ours leans about 1 degree to
+the back; the model does not.
 
 ## Cylinder rods
 
-In the CAD, rod and push plate are one mesh with the barrel holder. `split_rods()` cuts each moving rod
-into its own node, a sibling of the CAD node, before `joints.apply()` runs. Origin: on the cylinder
-axis at the front end of the barrel; axes as the CAD node. Measured in the factory frame, mm:
+`stations/cylinders.py` takes the rods out of the barrels (`cylinder_pistons.md`). Origins of the nodes, mm:
 
-| node | cut from | origin | stroke direction | free stroke |
-|---|---|---|---|---|
-| `SLDPistonWhiteRod`, `SLDPistonRedRod`, `SLDPistonBlueRod` | `SLDPistonWhite`, `...Red`, `...Blue` | (395, -156 / -216 / -276, 123.1) | -X (across the belt) | rest pose is retracted (plate at x 358); 24 mm to the chute edge at x 334; the rod guide (x 361..432) allows at most 37 mm |
-| `FeederPistonRod` | `FeederPiston` (turns with `MPOFeederRotor`) | (243, 184, 143.1) | -Y in the turntable pose of the CAD | plate at y 151, turntable edge at y 120: about 31 mm |
-| `MPOOvenDoorRod` | `MPOOvenDoorCompressorCircuit` | (-6, 167, 131), both rod tips in one node | +Z (lifts the door) | the CAD shows only the 6 mm tips above the caps; stroke not measurable, the rods are hidden in the barrels |
+| node | origin | stroke direction | free stroke |
+|---|---|---|---|
+| `SLDPistonWhiteRod`, `SLDPistonRedRod`, `SLDPistonBlueRod` | (395, -156 / -216 / -276, 123.1) | -X (across the belt) | plate at x 358, 24 mm to the edge of the chute at x 334; the cap of the guide axle (x 427) stops at its bearing (x 399) after 28 mm |
+| `FeederPistonRod` | (243, 184, 143.1) | -Y at turntable 0 | plate at y 151, edge of the turntable at y 120: about 31 mm |
+| `MPOOvenDoorRod` | (-6, 167, 131), both rods in one node | +Z (lifts the door) | not measured |
 
-The return spring of the pusher stays with `FeederPiston`, the rear guide caps of the SLD rods with `SLDPiston*`.
+## Multi-processing station (MPO)
 
-## Head of the gripper tower (VGR)
+Drawn by `stations/mpo.py`. The mechanics are those of the CAD. The adapter boards took the place of the 9 V
+controllers, so on our factory some parts stand elsewhere:
 
-The CAD head already has the layout of the 24 V tower, so `stations.py` moves nothing there. Heights are mm
-in the factory frame. Checked against the official picture of the 24 V gripper robot and photo 05:
-
-| part | CAD, z | pictures |
+| part | place on ours | source |
 |---|---|---|
-| frame of the head | 335.6..350.6 | reference for the other rows |
-| gears | on top of the frame | on top of the frame |
-| `VGREncoderMotorVertical` | x 105.7..138.8, top at the frame top | outside the columns, top at the frame top |
-| `VGRMiniSwitchVertical` | body 315.6..330.6, plunger down to 312.6, below a 5 mm red plate | the same stack: red plate, switch body, red plunger |
+| compressor | x 61.2 .. 91.2, y 288.6 .. 354, turned half round, nipple to the oven | photo 2: back end x 60 +-3, y 352 +-3, top 105 +-2; plate pitch 15 mm |
+| saw tower | post x 271.2 .. 286.2, red plate x 241.2 .. 271.2, y 264 .. 294: the CAD mirrored in x 241.2 | photos 1 and 3: plate x 240 .. 270, y 262 .. 293, post up to x 284; +-2 |
+| motor, gear box and saw | 17.5 mm to +X of the CAD, spindle at (249.1, 249.5) | photos 1 and 3 and the video: saw +15, block +17, motor +19; +-2 |
+| block and clip of the ejector valve | a quarter turn round, block at x 286.2 .. 301.2, y 294 .. 309 | photos 1 and 3: clip at (307.3, 300.7, 98), 2 mm from the model |
+| mast of the crane | leans 2.9 degrees to the back, pivot at z 130 | photos 1 and 3: 7.5 mm at z 277, 2.3 mm at z 187; photo 2 agrees |
+| ribbon clamp on the compressor | two red bars on two posts, x 66 .. 81, the ribbon passes at z 129.8 | photo 2: top 132 +-2; web still austro-tec |
+| racks | teeth of module 0.5 instead of 2.4 mm pitch | photo 3: pitch 1.57 mm; web still DAqP 1:04: 1.54 |
 
-The arm meets the head only at the switch. In the CAD pose the profile top of `VGRVerticalArm` is at z 268.3.
-It touches the plunger when it is 44.3 mm higher and the switch body when it is 47.3 mm higher. Photo 05 shows
-the arm about 48 mm (+-1.5) higher than the CAD, so it rests with the plunger pressed. The head allows a CAD
-pose (`cad` of `vgr_lift` in `joints.py`) of 47.3 mm at most; with 49 the arm cuts 1.7 mm into the switch body
-and the red block beside it at the top. The plunger does not move in the model, so the arm covers it at the
-top. Gears and motor are never touched: only the box of the arm with its sign overlaps theirs. Do not move the
-switch up to make room: the red plate is there.
-The arm cuts into the column profiles and the worm at every height; that is how the CAD draws the guides.
+The dark grey of the CAD is black on ours, the hose adapters are white. Of the parts without a node, one red angle
+block at the motor of the turntable now belongs to `MPOFeederStructure`. The others are holders of the 9 V controllers.
+
+Not settled: the exact place of the saw motor in its groove (+-2 mm); the wire that hangs from the crane (cables).
+
+## Camera station (SSC)
+
+`stations/ssc.py` has the colours, `stations/camera_station.py` the joints and what the CAD lacks. Points of cables and
+wires were triangulated in photos 1, 2 and 3 (+-3 mm). There the camera stands at pan 35, tilt -18 (+-3, fitted to its
+corners), not in its home pose:
+
+| part | value |
+|---|---|
+| USB cable | 4 mm, from the back of the camera in an arc (top z 356) to the ferrite; it crosses the tilt joint, so it has `flex_points` like a hose |
+| ferrite | 12.4 mm across, 34 mm long, behind the holder on the tilt motor |
+| bridge | black and red bricks behind the two posts, z 304 .. 319; the round bricks that the CAD puts on top of the posts are its corners (web still austro-tec; height from photos 1 and 3) |
+| grey cylinder on the motor leads | 14 mm across, 24 mm long |
+| red loop under the lens | lead of the end switch of the tilt axis |
+| lamps | green lit, amber and red dark, red front lamp lit |
+
+`pan`, `tilt` and `optical_centre` stand where the CAD puts them; the frames of the real camera confirm them.
+
+Not drawn: the terminal strip with plugs on the side of the tilt motor (photo 3).
+
+## Gripper robot, sorting line and delivery station
+
+`stations/vgr.py`, `sld.py` and `dps.py` say what differs from the CAD. Positions in mm. The dark grey (`666666`) of the
+CAD is black on all three. In the overlays on photos 1 and 3 the edges of the bricks lie about 1 to 2 pixels from the
+model, except for:
+
+| part | ours | source |
+|---|---|---|
+| VGR: pose at rest | against the CAD: arm 47 higher and 5 (+-1) further out, tower turned by 2.9 degrees; all three joints read 0 there | fit on photos 1 to 3 and camera frames (`vgr_detail.md`) |
+| VGR: direction of the arm | the CAD draws it 1.67 degrees off the axis of the factory; it moves along itself, so the node `vgr_extend` is turned | aluminium profiles of the CAD |
+| VGR: sleeves of the worms, shafts of the pinions | red; black | photos 1 to 3 |
+| VGR: red plate on the front end of the arm | not there | photos 1 to 3 |
+| VGR: terminal strips, plugs, wiring, a block at the front of the arm | drawn by `detail_vgr.py` (`vgr_detail.md`) | camera frames, photos |
+| SLD: light barriers across the belt | lamp on the +X side, sensor on the -X side: both turned by 180 degrees about the middle of the belt | photos 1 and 3 |
+| SLD: front left foot of the belt | half a black block on top (x 315 .. 330, y -321 .. -314, z 116 .. 131), no red plate behind it | photo 3, +-1 |
+| SLD: guide axle of an ejector | moves with the rod, its end cap too; the cap stops after 28, which is the range of `sld_eject_*` | CAD |
+| DPS: row of blocks below the output bay | ends at x 226 with a red plate; the red foot stands 15 further to -X | photo 3, +-1 |
+| DPS: window over the colour sensor | mirrors in place of two red plates; the colour is an estimate | photos 1 and 3 |
+
+## Head of the gripper tower
+
+At rest the arm presses the plunger of `VGRMiniSwitchVertical`. The body of the switch would stop it 0.3 mm higher. The
+plunger does not move in the model, so the arm covers it at the top. The arm cuts into the column profiles and the worm
+at every height; that is how the CAD draws the guides.
 
 ## What is simplified or uncertain
 
@@ -102,11 +159,8 @@ The arm cuts into the column profiles and the worm at every height; that is how 
 
 ## Open points
 
-- Pistons inside the barrels are drawn by `parts/detail_mpo_sld.py` (`cylinder_pistons.md`).
 - Oven window: photos 01 and 04 show none (opaque red front panel, open bay below), so nothing is drawn.
 
 - Red under the studio lights: flat tops show pinkish highlights where the photos show a deeper red; `ft_red` (shared) could take a higher roughness (about 0.4).
 
-- Signs: our signs have a yellow frame around the white plate; the CAD plate is one piece.
-- Sign text: the CAD says "Vakuum Gripper Robot", ours "Vacuum Gripper Robot".
 - About 2.9 million triangles; hidden valve internals could be removed.

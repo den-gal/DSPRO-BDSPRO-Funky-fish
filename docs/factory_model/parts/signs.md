@@ -1,41 +1,40 @@
 # SIGNS: name signs of the stations
 
-Each station of our factory has a name sign: a white label in a yellow holder that frames it on all four sides, with bold italic black print.
-The model draws the five signs of this kind (warehouse, gripper robot, delivery station, sorting line, sensor unit) in place of the signs of the 9 V CAD.
+Five stations have a name sign: a yellow plate with a white sticker and bold italic black print. The model draws all five. The CAD has signs of
+another look at the same places; their plates and labels are set to `null` in `stations/nodes.json`, and only the mounts are used.
 
 | | |
 |---|---|
 | Drawn by | `assets/factory_24v/parts/signs.py` |
-| Part file | `factory_models/factory_24v/parts/signs.glb` (the gripper sign is in the VGR part, see below) |
-| Nodes | `SIGNS`, `sign_hbw`, `sign_vgr`, `sign_dps`, `sign_sld`, `sign_ssc`; each has `holder`, `frame_top/bottom/left/right`, `label`, `lettering` |
+| Part file | `factory_models/factory_24v/parts/signs.glb`; the sign of the gripper robot is in `vgr.glb` |
+| Nodes | `SIGNS`, `sign_hbw`, `sign_vgr`, `sign_dps`, `sign_sld`, `sign_ssc`; each has `plate`, two `clip`, `label`, `lettering` |
 
-## The CAD signs are removed
-
-The new signs supersede the CAD signs. `build()` deletes the faces of the CAD nodes `HBWSign`, `VGRSign`, `DPSSign`, `SLDSign` and `MPOSign` (the sensor unit sign in the camera station) that lie in the box of the sign. A node left without faces is removed.
-The black mount under the gripper sign and the post of the sorting line sign are in the same CAD meshes, but they lie outside the box, so they stay.
-Without the CAD (`--no-cad`) nothing is removed.
-This goes against the rule that only `stations.py` and `joints.py` touch the CAD; the coordinator of the model asked for it. The removal is all in `remove_cad_signs()`.
-
-The gripper sign hangs below the CAD node `VGRVerticalArm`, which `joints.py` moves with the joint `vgr_lift`. It goes up and down with the carriage, as on the real robot, and is exported with the VGR part.
-
-The sign of the multi-processing station is a white sticker on the oven beam without yellow. The CAD has it right, so it stays.
+`sign_vgr` hangs on the joint `vgr_lift`, so it goes up and down with the arm. Without the CAD it hangs on `SIGNS`.
+The sign of the multi-processing station is a white sticker on the oven beam. The CAD has it right, so it stays.
 
 ## Dimensions and sources
 
 | item | value | source |
 |---|---|---|
-| Texts | "High-Bay Warehouse", "Vacuum Gripper Robot", "Delivery and Pickup Station", "Sorting Line", "Sensor Unit" | photo 03 (also 01, 04); the CAD spells "Vakuum" |
-| Outline and place | that of the CAD label: 60 x 15 mm (DPS 90 x 15 mm), all facing -Y | CAD nodes above, measured read-only |
-| DPS sign size | 90 mm wide, as in the CAD | photo 03, scaled on the red strut below the sign |
-| Yellow frame | 1.0 mm wide on all four sides, 0.6 mm proud of the label | photos 03 and 04, estimate |
-| Holder | 3 mm deep behind the label | estimate |
-| Print | capital height 3.0 mm, slant 0.22, strokes thickened by 0.22 mm; long texts shrink to 86 % of the label width | photo 03, matched by eye |
+| Plates | 60 x 15 mm, delivery station 90 x 15 mm, 2.2 mm thick | photos 1 and 3: 59.4 x 15.1 and 90.8 x 14.8 measured; thickness is an estimate from photo 2 |
+| Places | those of the CAD signs | corners triangulated in photos 1 and 3, see below |
+| Yellow border | 2.0 mm at the ends, 1.7 mm above and below, round corners of the sticker | photo 3 |
+| Print | capitals 2.7 mm; widths 44.7, 49.0, 59.8, 26.0 and 25.7 mm | photo 3, +-1 |
+
+Middle of the front face, measured minus CAD (mm). The depth (y) of the two signs at the back is good to 4 mm, all else to 1 or 2 mm.
+
+| sign | x | y | z |
+|---|---|---|---|
+| High-Bay Warehouse | +2.3 | +2.2 | -0.8 |
+| Vacuum Gripper Robot (arm at rest) | +1.0 | -0.2 | +0.4 |
+| Delivery and Pickup Station | +0.5 | +1.0 | -1.3 |
+| Sorting Line | -1.1 | +1.3 | -0.3 |
+| Sensor Unit | -0.4 | +5.1 | -2.5 |
 
 ## What is simplified or uncertain
 
-- The print uses Blender's built-in font, slanted and thickened. The real type is a different bold italic sans serif.
-- The holder is a plain box. The clip of the real holder is hidden behind the label and not drawn.
-- In photo 03 the DPS sign may sit about 3 mm lower than the CAD label. That is within the error of the comparison, so the CAD place is kept.
+- The print is the built-in font of Blender, slanted, thickened and stretched. The real type is another bold sans serif.
+- The clips behind the plate are plain boxes.
 
 ## Open points
 

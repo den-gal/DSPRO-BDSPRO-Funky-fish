@@ -27,8 +27,6 @@ import overlay  # noqa: E402
 FIXED_PARTS = {"BASE", "HBW", "MPO", "SLD", "DPS", "PLATE_LINKS"}
 # Frames of the pan-tilt camera that show enough fixed parts. The others are kept to check the result (score.py).
 FRAMES = (11, 12, 14, 15, 16, 17, 19, 21, 22, 23, 25, 26, 28, 29, 32, 34, 35, 37, 38)
-# How the real factory stands when it is idle.
-IDLE = {"vgr_rotate": 0.0, "vgr_extend": 0.0, "vgr_lift": 5.0, "mpo_crane_travel": 193.7}
 # One unit of the reported angle, degrees, may be off by about this much from frame to frame.
 ANGLE_ERROR = 0.33
 
@@ -101,7 +99,7 @@ def main() -> None:
         for name in pictures:
             camera = camera_of(state, name, np.zeros(2))
             scale = min(1600 / camera["W"], 2.6)
-            shots.append({"camera": camera, "scale": scale, "margin": overlay.MARGIN, "out": str(args.work / name), "values": {**IDLE, **values_of(state, name)}})
+            shots.append({"camera": camera, "scale": scale, "margin": overlay.MARGIN, "out": str(args.work / name), "values": {**overlay.at_rest(joints), **values_of(state, name)}})
         overlay.render(shots, parts, joints, args.work, samples=8, places=True)
         seen = {}
         for name, shot in zip(pictures, shots):

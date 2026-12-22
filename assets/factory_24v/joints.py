@@ -21,15 +21,15 @@ Convention, the same as for pan and tilt of the camera station:
 - For a value v, a viewer moves the node from its exported transform by
   (v - rest) along joint_axis_gltf (prismatic, mm) or turns it by (v - rest)
   degrees about joint_axis_gltf through the node origin (revolute,
-  continuous), in the frame of the node itself. The joints made here are
-  not turned in the world, so their axes are those of the whole model.
+  continuous), in the frame of the node itself. The joints made here have
+  the axes of the whole model, but for the few with "turned".
 
 The model is exported in the pose DEFAULT_POSE, not in the pose of the CAD:
 apply() moves every joint there. Lengths of origins are mm in the frame of
 the factory (X to the sorting line, Y to the back, Z up), as in kit.py.
 
-The cylinder rods are separate nodes only because stations.split_rods cut
-them out of the CAD meshes before apply() runs; this module cuts no mesh.
+This module cuts no mesh: stations/cylinders.py has taken rod and barrel of
+each cylinder apart before apply() runs.
 """
 
 import json
@@ -59,6 +59,7 @@ MANUAL = "manual"
 PLC = "PLC of the 24 V factory"
 CAD_GEOMETRY = "CAD geometry"
 ESTIMATE = "estimate"
+MEASURED = "measured in photos of our factory"
 
 AXES = {"+X": (1, 0, 0), "-X": (-1, 0, 0), "+Y": (0, 1, 0), "-Y": (0, -1, 0), "+Z": (0, 0, 1), "-Z": (0, 0, -1)}
 # Blender (x, y, z) is glTF (x, z, -y).
@@ -106,6 +107,10 @@ class Joint:
     default: float  # value of the exported pose
     range_from: str
     note: str  # where zero lies
+    # (joint, ratio): turned by another joint, never set by itself.
+    follows: tuple[str, float] | None = None
+    # How far the node is turned about Z, degrees, where the axis is not one of the factory.
+    turned: float = 0.0
 
     @property
     def unit(self) -> str:
@@ -125,9 +130,14 @@ HBW_ROW_COUNTS = {"A": 400, "B": 1750, "C": 3150}
 HBW_CONVEYOR_COUNTS = (18, 2800)
 HBW_PARK_COUNTS = (600, 3200)
 HBW_SOFT_LIMIT_COUNTS = (7900, 3350)
-# Fork stroke: 76 mm between the switches HBWCraneArmMiniSwitchRetracted (x -433) and
-# HBWCranArmMiniSwitchDeplyed (x -357); the fork has no encoder.
-HBW_FORK_STROKE = 76.0
+# The crane at home, against its switches, in photos 1 and 2 (solved cameras, verify/overlay.py): the CAD draws it
+# 292 (+-1) mm along, 7 (+-1) mm down and with the fork 36.4 mm out. The fork has no encoder; it is out where the
+# CAD presses the switch, 2.4 mm further. It does not come back by the 76 mm between the two switches: other
+# parts of the fork press them, and it would run into its motor.
+HBW_CAD = {"hbw_travel": 292.0, "hbw_lift": 7.0, "hbw_fork": 36.4}
+HBW_FORK_STROKE = 38.8
+# Radius of the drum against that of the wheels, under the cords (CAD).
+HBW_WHEEL_RATIO = 1.40
 
 # VGR, gtyp_VGR: (turn, out, down) in counts.
 VGR_TARGETS = {
@@ -148,40 +158,47 @@ VGR_TARGETS = {
 VGR_LIFT_CAD = 47.0
 
 JOINTS: tuple[Joint, ...] = (
-    # The crane rides on the worm HBWWormGear along Y. The CAD draws the fork (y 127) 2.3 mm short of
-    # column 3 (y 129.3, parts/workpieces.py); column 3 is 290.7 from the PLC.
+    # The crane rides on the worm HBWWormGear along Y.
     Joint("HBW", "hbw_travel", None, ("HBWCraneHorizontal",), "prismatic", (-344.0, 88.0, 83.0), "+Y",
-          (0.0, _mm(HBW_SOFT_LIMIT_COUNTS[0])), 288.4, _mm(HBW_PARK_COUNTS[0]), PLC,
+          (0.0, _mm(HBW_SOFT_LIMIT_COUNTS[0])), HBW_CAD["hbw_travel"], 0.0, PLC,
           "mm from the reference switch at the conveyor end"),
-    # The CAD draws the fork under a container of row A (fork z 254, container 273.6): row A of the PLC.
-    # The PLC rows (52, 54 mm apart) and the conveyor (92.4 below row A) fit the CAD rack and belt to 6 mm.
+    # With this zero the PLC rows bring the plate of the fork 4 and 3 mm below the containers of rows A and B, and
+    # in row C into the channel in the underside of the container (parts/workpieces.py).
     Joint("HBW", "hbw_lift", "hbw_travel", ("HBWCraneVerticalArm",), "prismatic", (-351.0, 78.5, 271.0), "-Z",
-          (0.0, _mm(HBW_SOFT_LIMIT_COUNTS[1])), _mm(HBW_ROW_COUNTS["A"]), _mm(HBW_PARK_COUNTS[1]), PLC,
+          (0.0, _mm(HBW_SOFT_LIMIT_COUNTS[1])), HBW_CAD["hbw_lift"], 0.0, PLC,
           "mm down from the top reference"),
     Joint("HBW", "hbw_fork", "hbw_lift", ("HBWCraneArm",), "prismatic", (-309.0, 113.5, 281.5), "+X",
-          (0.0, HBW_FORK_STROKE), HBW_FORK_STROKE, 0.0, CAD_GEOMETRY,
-          "0 retracted, 76 in the rack or over the belt (spacing of the limit switches)"),
-    # Only the drive roller turns as a body; the belt is drawn into HBWConveyorStructure.
+          (0.0, HBW_FORK_STROKE), HBW_CAD["hbw_fork"], 0.0, MEASURED,
+          "0 retracted, 38.8 in the rack or over the belt"),
+    # The belt is two smooth cords, so nothing of it is seen to move but the drum and the three wheels it turns.
     Joint("HBW", "hbw_belt", None, ("HBWConveyorMainGear",), "continuous", (-201.0, -174.0, 88.0), "+Y",
-          None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt"),
+          None, 0.0, 0.0, CAD_GEOMETRY, "drive drum of the belt"),
+    *(
+        Joint("HBW", name, None, (wheel,), "continuous", (x, -174.0, 168.1), "+Y",
+              None, 0.0, 0.0, CAD_GEOMETRY, "wheel that the cords turn", follows=("hbw_belt", HBW_WHEEL_RATIO))
+        for name, wheel, x in (
+            ("hbw_wheel_end", "HBWConveyorAxeWheelEnd", -141.3),
+            ("hbw_wheel_left", "HBWConveyorAxeWheelStartLeft", -246.3),
+            ("hbw_wheel_right", "HBWConveyorAxeWheelStartRight", -246.3),
+        )
+    ),
     # Axis of the tower: centre of the round faces of VGRRotor and VGRRotorBase. Positive turns
     # counter-clockwise seen from above, front -> right -> back -> left, as the PLC targets run.
     # At 0 the cup points to heading -88.7 deg; the CAD draws it at -91.7.
     Joint("VGR", "vgr_rotate", None, ("VGRRotor",), "revolute", (46.2, -155.9, 93.1), "+Z",
           (0.0, 272.0), -2.9, 0.0, MANUAL + " (270 deg); " + PLC,
           "deg from the reference; delivery in at 1.5, HBW at 270.9"),
-    # The CAD draws the arm against VGRMiniSwitchVertical, but that is not the zero of the PLC: with
-    # the CAD pose as 0, the cup is below the surface at nine PLC targets (oven feeder 41, bins 49,
-    # delivery 45 to 52, HBW conveyor 55 mm). An offset, not a scale: the error does not grow with the
-    # value; the tenth target, reject, does not fit (22 mm). Photo 5 agrees: from its solved camera the
-    # arm rests about 48 mm above the CAD pose. Their mean is 49, but the arm meets the body of the
-    # switch at 47.3 (docs/factory_model/parts/stations.md), so 47. Not measured on the factory.
+    # The CAD draws the arm against VGRMiniSwitchVertical, but that is not the zero of the PLC. On ours the arm rests
+    # at 0 +-0.5 when the CAD pose is 47: three photos and twelve frames of the pan-tilt camera (verify/). At four
+    # targets of a recorded order the frames give 0.0390 +-0.0005 mm per count and 19.70 +-0.10 counts per degree;
+    # single targets are up to 3 mm and 2 degrees off, so ours may have been taught anew.
     Joint("VGR", "vgr_lift", "vgr_rotate", ("VGRVerticalArm",), "prismatic", (68.5, -157.0, 240.0), "-Z",
-          (0.0, 120.0), VGR_LIFT_CAD, VGR_LIFT_CAD, MANUAL + "; zero fitted to the PLC targets",
+          (0.0, 120.0), VGR_LIFT_CAD, 0.0, MANUAL + "; zero measured in photos and frames",
           "mm down from the top reference; the CAD draws 47"),
-    # The CAD draws the arm retracted, against VGRMiniSwitchHorizontal.
+    # At rest our arm stands 5 (+-1) mm further out than the CAD draws it. The arm does not run along the axis of the
+    # factory: in the pose of the CAD it points to heading -91.67 deg, 3.8 mm to the side at full reach.
     Joint("VGR", "vgr_extend", "vgr_lift", ("VGRHorizontalArmStructure",), "prismatic", (32.5, -63.0, 245.5), "-Y",
-          (0.0, 140.0), 0.0, 0.0, MANUAL, "mm out from the reference"),
+          (0.0, 140.0), -5.0, 0.0, MANUAL + "; zero measured in photos and frames", "mm out from the reference", turned=-1.67),
     # The rod tips of the two door cylinders (stations.split_rods) lift with the door.
     Joint("MPO", "mpo_oven_door", None, ("MPOOvenDoor", "MPOOvenDoorRod"), "prismatic", (46.0, 166.5, 133.0), "+Z",
           (0.0, 30.0), 0.0, 0.0, ESTIMATE, "0 closed, as drawn; 30 lets a 14 mm workpiece through"),
@@ -203,17 +220,17 @@ JOINTS: tuple[Joint, ...] = (
     # edge of the turntable (y 120) after about 31 mm. Rides on the turntable, so its axis turns with it.
     Joint("MPO", "mpo_eject", "mpo_turntable", ("FeederPistonRod",), "prismatic", (243.0, 184.0, 143.1), "-Y",
           (0.0, 31.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 31 at the edge of the turntable"),
-    Joint("MPO", "mpo_saw", None, ("MPOSaw",), "continuous", (231.6, 249.5, 171.0), "+Z",
-          None, 0.0, 0.0, CAD_GEOMETRY, "spindle of the saw"),
+    Joint("MPO", "mpo_saw", None, ("MPOSaw",), "continuous", (249.1, 249.5, 171.0), "+Z",
+          None, 0.0, 0.0, MEASURED, "spindle of the saw; ours stands 17.5 mm from its place in the CAD"),
     Joint("MPO", "mpo_belt", None, ("MPOConveyorStartGear",), "continuous", (351.0, 211.5, 100.5), "+X",
           None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt"),
     Joint("SLD", "sld_belt", None, ("SLDConveyorGearDriver",), "continuous", (350.0, 76.5, 100.5), "+X",
           None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt"),
-    # Rods cut free by stations.split_rods. Drawn retracted (plate at x 358); 24 mm bring the plate to
-    # the edge of the chute (x 334), the rod guide (x 361..432) allows 37.
+    # Drawn retracted (plate at x 358); 24 mm bring the plate to the edge of the chute (x 334), and after 28 the cap
+    # of the axle meets its bearing.
     *(
         Joint("SLD", f"sld_eject_{colour.lower()}", None, (f"SLDPiston{colour}Rod",), "prismatic", (395.0, y, 123.1), "-X",
-              (0.0, 37.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 24 at the edge of the chute")
+              (0.0, 28.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 24 at the edge of the chute")
         for colour, y in (("White", -156.0), ("Red", -216.0), ("Blue", -276.0))
     ),
     # Made by camera_station.py; limits measured on our unit (docs/camera/pan_tilt_unit.md), in true degrees.
@@ -224,12 +241,8 @@ JOINTS: tuple[Joint, ...] = (
           (CAMERA_LOW[1], CAMERA_HIGH[1]), 0.0, CAMERA_HOME[1], "measured on our unit", "deg; 0 level, negative down; rest is the home pose"),
 )
 
-# Axes of the real stations whose moving part is one mesh with a fixed part (mesh, why). Empty since
-# stations.split_rods cuts the cylinder rods free; kept so that joints.json keeps its shape.
-BLOCKED: dict[str, tuple[str, str]] = {}
-
-# Belt per degree of the drive roller, mm; roller radius read off the CAD (about 15 mm).
-BELT_MM_PER_DEG = round(15.0 * math.pi / 180.0, 4)
+# Belt per degree of the drive roller, mm; radii read off the CAD.
+BELT_MM_PER_DEG = {name: round(radius * math.pi / 180.0, 4) for name, radius in (("hbw_belt", 14.5), ("mpo_belt", 15.0), ("sld_belt", 15.0))}
 
 # How fast each axis is: speed, acceleration, source; mm/s or deg/s, and that per second. The generator of the
 # timelines and the page read them from joints.json. An encoder motor 24 V does 200 rpm without load (data sheet
@@ -271,6 +284,8 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
     hbw: dict[str, dict[str, float]] = {
         "conveyor": {"hbw_travel": _mm(HBW_CONVEYOR_COUNTS[0]), "hbw_lift": _mm(HBW_CONVEYOR_COUNTS[1]), "hbw_fork": 0.0},
         "park": {"hbw_travel": _mm(HBW_PARK_COUNTS[0]), "hbw_lift": _mm(HBW_PARK_COUNTS[1]), "hbw_fork": 0.0},
+        # Photos 1 and 2 and the frames before and after an order: at home, not where the PLC parks between two moves.
+        "idle": {"hbw_travel": 0.0, "hbw_lift": 0.0, "hbw_fork": 0.0},
     }
     # The fork goes in below the container and lifts it by 370 counts (14.2 mm, PLC pick offset).
     for row, down in HBW_ROW_COUNTS.items():
@@ -281,8 +296,8 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
         for name, (turn, out, down) in VGR_TARGETS.items()
     }
     # Where the arm waits before, between and after its jobs: to the front, in and up. Camera frames 4, 290 and 600 of
-    # order_white_20261130 show it there, and not at "park" of the PLC. The lift is not measured yet.
-    vgr["idle"] = {"vgr_rotate": 0.0, "vgr_extend": 0.0, "vgr_lift": 5.0}
+    # order_white_20261130 show it there, and not at "park" of the PLC. Lift 0 +-0.5: 3 photos and 12 frames.
+    vgr["idle"] = {"vgr_rotate": 0.0, "vgr_extend": 0.0, "vgr_lift": 0.0}
     return {
         "HBW": hbw,
         "VGR": vgr,
@@ -318,6 +333,14 @@ BELT_LINKS = {"mpo_belt": "MPOTrailnodeLinks", "sld_belt": "SLDTrailnodeLinks"}
 _cad_basis: dict[str, Matrix] = {}
 
 
+def _limits(joint: Joint) -> tuple[float, float, str]:
+    if joint.follows is None:
+        return LIMITS[joint.name]
+    leader, ratio = joint.follows
+    speed, acceleration, source = LIMITS[leader]
+    return speed * ratio, acceleration * ratio, f"turned by {leader}; {source}"
+
+
 def table() -> dict:
     """The joints as data for a viewer: what joints.json holds."""
     return {
@@ -337,17 +360,17 @@ def table() -> dict:
                 "range": list(joint.range) if joint.range else None,
                 "rest": joint.default,
                 "range_source": joint.range_from,
-                "speed": LIMITS[joint.name][0],
-                "acceleration": LIMITS[joint.name][1],
-                "speed_source": LIMITS[joint.name][2],
+                "speed": _limits(joint)[0],
+                "acceleration": _limits(joint)[1],
+                "speed_source": _limits(joint)[2],
                 "note": joint.note,
-                **({"belt_mm_per_deg": BELT_MM_PER_DEG} if joint.name.endswith("_belt") else {}),
+                **({"belt_mm_per_deg": BELT_MM_PER_DEG[joint.name]} if joint.name in BELT_MM_PER_DEG else {}),
+                **({"follows": {"joint": joint.follows[0], "ratio": joint.follows[1]}} if joint.follows else {}),
                 **({"links": BELT_LINKS[joint.name]} if joint.name in BELT_LINKS else {}),
             }
             for joint in JOINTS
         ],
         "poses": NAMED_POSES,
-        "blocked": {name: {"mesh": mesh, "why": why} for name, (mesh, why) in BLOCKED.items()},
     }
 
 
@@ -361,9 +384,10 @@ def apply(factory: bpy.types.Object) -> None:
     frame = factory.matrix_world
     for joint in JOINTS:
         if joint.moves:
-            # Made without a parent, the joint is not turned in the world, so its own axes are those of
-            # the factory; adopt keeps that.
+            # Made without a parent, the joint has the axes of the factory (but for turned); adopt keeps that.
             node = kit.empty(joint.name, None, frame @ (Vector(joint.origin) * MM))
+            node.rotation_euler.z = math.radians(joint.turned)
+            bpy.context.view_layer.update()
             kit.adopt(node, bpy.data.objects[joint.parent or joint.station])
             for moved in joint.moves:
                 kit.adopt(bpy.data.objects[moved], node)
@@ -375,8 +399,8 @@ def apply(factory: bpy.types.Object) -> None:
         node["rest"] = joint.default
         if joint.range is not None:
             node["range"] = list(joint.range)
-        if joint.name.endswith("_belt"):
-            node["belt_mm_per_deg"] = BELT_MM_PER_DEG
+        if joint.name in BELT_MM_PER_DEG:
+            node["belt_mm_per_deg"] = BELT_MM_PER_DEG[joint.name]
         node["range_source"] = joint.range_from
         node["note"] = joint.note
         _cad_basis[joint.name] = node.matrix_basis.copy()

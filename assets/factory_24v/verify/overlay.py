@@ -61,6 +61,12 @@ def reference(name: str, rig: dict | None = None) -> tuple[np.ndarray, dict, dic
     return picture, camera, camera.get("joints", {})
 
 
+def at_rest(joints: Path) -> dict[str, float]:
+    """The axes as the factory stands when nothing runs: the pose "idle" of each station."""
+    poses = json.loads(joints.read_text())["poses"]
+    return {joint: value for station in poses.values() for joint, value in (station.get("idle") or station.get("park") or {}).items()}
+
+
 def render(shots: list[dict], parts: Path, joints: Path, work: Path, samples: int = 16, places: bool = False) -> None:
     jobs = work / "jobs.json"
     jobs.write_text(json.dumps({"parts": str(parts), "joints": str(joints), "samples": samples, "shots": shots, "places": places}))
@@ -114,15 +120,14 @@ def main() -> None:
     parser.add_argument("--parts", type=Path, default=REPO_ROOT / "factory_models" / "factory_24v" / "parts")
     parser.add_argument("--joints", type=Path, default=REPO_ROOT / "assets" / "factory_24v" / "joints.json")
     parser.add_argument("--rig", type=Path, help="another pan_tilt.json")
-    parser.add_argument("--set", action="append", default=[], metavar="JOINT=VALUE", help="joint values, on top of the parked factory")
+    parser.add_argument("--set", action="append", default=[], metavar="JOINT=VALUE", help="joint values, on top of the factory at rest")
     parser.add_argument("--crop", help="X0,Y0,X1,Y1 in pixels of the picture")
     parser.add_argument("--width", type=int, default=1100, help="width of one of the four pictures")
     parser.add_argument("--samples", type=int, default=16)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     rig = json.loads(args.rig.read_text()) if args.rig else None
-    poses = json.loads(args.joints.read_text())["poses"]
-    parked = {**poses["HBW"]["park"], **poses["VGR"]["park"]}
+    rest = at_rest(args.joints)
     asked = {name: float(value) for name, value in (item.split("=") for item in args.set)}
     found, shots = {}, []
     for name in args.refs.split(","):
@@ -133,7 +138,7 @@ def main() -> None:
             camera = {**camera, "W": x1 - x0, "H": y1 - y0, "cx": camera["cx"] - x0, "cy": camera["cy"] - y0}
         scale = args.width / camera["W"]
         found[name] = (picture, camera, scale)
-        shots.append({"camera": camera, "scale": scale, "margin": MARGIN, "out": str(args.out / name), "values": {**parked, **values, **asked}})
+        shots.append({"camera": camera, "scale": scale, "margin": MARGIN, "out": str(args.out / name), "values": {**rest, **values, **asked}})
     render(shots, args.parts, args.joints, args.out, args.samples)
     for name, (picture, camera, scale) in found.items():
         look = bend(cv2.imread(str(args.out / f"{name}_look.png"), cv2.IMREAD_UNCHANGED), camera, scale)

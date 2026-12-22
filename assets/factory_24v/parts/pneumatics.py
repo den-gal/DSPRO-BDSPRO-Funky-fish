@@ -1,24 +1,15 @@
-"""PNEUMATICS: the blue hoses between compressors, valves, cylinders and suction cups.
+"""PNEUMATICS: the blue hoses between compressors, valves, cylinders and suction cups, with their elbows and T-pieces.
 
-The 9 V CAD has the compressors, the 3/2-way solenoid valves (art. 77622),
-the cylinders, the blue T-pieces and the suction cups, but no hose. This
-module draws the hoses, plus the three T-pieces the MPO routes need that the
-CAD lacks. It never looks at CAD objects: every end point is a nipple
-position measured once in the CAD (frame of the factory, mm) and written
-here, with the CAD node it belongs to.
+Which nipple feeds which is settled by the air line plans of fischertechnik (Studica booklet 536634, p. 17, 24, 32).
+Where a hose can be seen, its way is triangulated in photos 1, 2 and 3 (+-2 mm) or cut from the frames of the
+pan-tilt camera (+-5 mm). The red clips of the CAD that hold the hoses give the way on the plates. The hoses inside
+the oven follow a web still of the same station from the back (sM57mpzq9pY, 0:45) and are good to about 15 mm.
 
-Valve ports follow photo 5: the hoses on the nipples on top of the valves
-loop up and over to the compressor side (supply), the hoses on the side
-nipples run down to the plate and on to the cylinders (output).
-
-Which valve feeds which cylinder, and the exact path of every loop, are read
-off the photos where visible and otherwise chosen to look plausible and to
-keep clear of the stations (checked with a distance test against the CAD
-meshes, see docs/factory_model/parts/pneumatics.md).
+End points are nipples of the CAD (frame of the factory, mm); this module never looks at CAD objects.
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import bpy
 from mathutils import Vector
@@ -27,19 +18,19 @@ import joints
 import kit
 from kit import FROM_PHOTOS, MM, Point
 
-# fischertechnik hose is 4 x 1 mm (outer x wall).
-HOSE_RADIUS = 2.0
+# Silicone hose 1.8 x 3.8 mm (vendor table).
+HOSE_RADIUS = 1.9
 # The hose slides this far over a nipple; it hides the seam at the tip.
 OVER_NIPPLE = 3.0
 # Straight run out of a nipple before the hose may bend: a stiff hose leaves along the nipple axis.
 LEAD = 9.0
 # Sampling of the centre line and how much it is relaxed (see centre_line).
-SPACING = 2.0
-SMOOTHING = 120
+SPACING = 2.5
+SMOOTHING = 16
 
 PLUS_X, MINUS_X = (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
 PLUS_Y, MINUS_Y = (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)
-UP = (0.0, 0.0, 1.0)
+UP, DOWN = (0.0, 0.0, 1.0), (0.0, 0.0, -1.0)
 
 
 @dataclass(frozen=True)
@@ -56,176 +47,267 @@ class Route:
     name: str
     start: Port
     end: Port
-    via: tuple[Point, ...] = field(default_factory=tuple)
+    via: tuple[Point, ...] = ()
 
 
-# ---- Ports measured in the CAD (node in the comment) ----
+@dataclass(frozen=True)
+class Elbow:
+    """Black elbow 36915 on a white hose adapter: a socket along the adapter, then a thin nipple square to it."""
 
-# SLD (sorting line): compressor at the back of the front plate, three valves, three ejectors.
-SLD_COMPRESSOR = Port((428.8, -22.2, 90.1), MINUS_Y)  # SLDCompressor, outlet nipple
-# Blue T-pieces of the CAD on red brackets: bar along X at Z ~100, black stub on the -X end up to Z 112.6.
-SLD_T1_RIGHT = Port((422.2, -28.4, 100.0), PLUS_X)  # SLDCompressorCircuit, T-piece at Y -28
-SLD_T1_TOP = Port((414.2, -28.4, 112.1), UP)
-SLD_T1_STUB = Port((402.0, -28.4, 112.6), UP)
-SLD_T2_RIGHT = Port((407.2, -88.4, 100.0), PLUS_X)  # SLDCompressorCircuit, T-piece at Y -88
-SLD_T2_TOP = Port((399.2, -88.4, 112.1), UP)
-SLD_T2_STUB = Port((387.5, -88.4, 112.6), UP)
-SLD_VALVE_WHITE_TOP = Port((412.7, -47.0, 111.0), UP)  # SLDCompressorCircuitWhite, valve top nipple
-SLD_VALVE_WHITE_SIDE = Port((438.1, -46.9, 89.3), PLUS_X)  # same valve, side nipple
-SLD_VALVE_RED_TOP = Port((427.7, -92.0, 111.0), UP)  # SLDCompressorCircuitRed
-SLD_VALVE_RED_SIDE = Port((453.1, -91.9, 89.3), PLUS_X)
-SLD_VALVE_BLUE_TOP = Port((397.7, -107.0, 111.0), UP)  # SLDCompressorCircuitBlue
-SLD_VALVE_BLUE_SIDE = Port((423.1, -106.9, 89.3), PLUS_X)
-# Black elbow beside the back end of each ejector cylinder, axis at Z 123.
-SLD_EJECTOR_WHITE = Port((443.7, -139.0, 123.1), PLUS_X)  # SLDCompressorCircuitWhite, elbow
-SLD_EJECTOR_RED = Port((443.7, -199.0, 123.1), PLUS_X)  # SLDCompressorCircuitRed, elbow
-SLD_EJECTOR_BLUE = Port((443.7, -259.0, 123.1), PLUS_X)  # SLDCompressorCircuitBlue, elbow
+    on: Port
+    turn: Point
+    node: str | None = None  # the joint it rides on
 
-# VGR (vacuum gripper robot): compressor and valve at the front right of the base, cylinder
-# pair behind the tower, suction cup under the vertical slide at the end of the arm.
-VGR_COMPRESSOR = Port((136.3, -125.3, 86.1), PLUS_Y)  # VGRCompressor, outlet nipple
-VGR_VALVE_SIDE = Port((111.3, -103.4, 81.6), MINUS_X)  # VGRCompressorCircuit, valve lying on its side
-VGR_VALVE_END = Port((133.0, -78.0, 81.6), PLUS_Y)
-# The back ends of the cylinders sit in a holder block; the hoses leave it upwards.
-VGR_DRIVE_CYLINDER = Port((113.7, 28.0, 90.5), UP)  # VGRCompressorCircuit, back end of the left cylinder
-VGR_VACUUM_CYLINDER = Port((128.7, 28.0, 90.5), UP)  # VGRCompressorCircuit, back end of the right cylinder
-# Photo 3: the hose runs straight down the middle of the slide to the cup; the lead is that run.
-VGR_SUCTION = Port((41.5, -312.5, 188.0), UP, lead=104.0)  # VGRVaccum, top of the suction cup; VGRVerticalCrane top at Z 283
+    @property
+    def corner(self) -> Vector:
+        return Vector(self.on.tip) + ELBOW_CORNER * Vector(self.on.out)
 
-# MPO (multi-processing station).
-MPO_COMPRESSOR = Port((-13.7, 339.7, 91.1), PLUS_Y)  # MPOCompressor, outlet nipple at the back
-# Blue T-pieces of the CAD standing on a bracket, bar along Y at Z ~105, middle leg up to Z 117.
-MPO_TA_BACK = Port((102.7, 234.6, 105.0), PLUS_Y)  # MPOCompressor, T-piece at X 103
-MPO_TA_FRONT = Port((102.7, 218.6, 105.0), MINUS_Y)
-MPO_TA_TOP = Port((102.7, 226.6, 117.1), UP)
-MPO_TB_BACK = Port((111.7, 234.6, 105.0), PLUS_Y)  # MPOCompressor, T-piece at X 112
-MPO_TB_FRONT = Port((111.7, 218.6, 105.0), MINUS_Y)
-MPO_TB_TOP = Port((111.7, 226.6, 117.1), UP)
-# The oven wall stands 12 mm beyond this nipple; the hose has to turn at once.
-MPO_DOOR_VALVE_SIDE = Port((138.1, 210.0, 89.4), PLUS_X, lead=5.0)  # MPOOvenDoorCompressorCircuit, valve
-MPO_DOOR_VALVE_TOP = Port((112.7, 210.1, 110.0), UP)
-MPO_DOOR_CYLINDER_RIGHT = Port((98.7, 173.6, 81.0), PLUS_Y)  # MPOOvenDoorCompressorCircuit, foot of the right door cylinder
-MPO_DOOR_CYLINDER_LEFT = Port((-6.3, 173.6, 81.0), PLUS_Y)  # same, left door cylinder
-MPO_CRANE_VALVE1_SIDE = Port((130.2, 253.0, 89.3), PLUS_Y)  # MPOCraneCompressorCircuit, valve at X 130
-MPO_CRANE_VALVE1_TOP = Port((130.2, 227.6, 110.0), UP)
-MPO_CRANE_VALVE2_SIDE = Port((83.8, 243.1, 89.3), MINUS_X)  # MPOCraneCompressorCircuit, valve at X 106
-MPO_CRANE_VALVE2_TOP = Port((109.2, 243.1, 110.0), UP)
-# The back ends of the crane cylinders sit in a holder; the hoses leave it upwards.
-MPO_DRIVE_CYLINDER = Port((12.0, 196.6, 89.6), UP)  # MPOCraneCompressorCircuit, back of the cylinder at Y 197
-MPO_SECOND_CYLINDER = Port((12.0, 211.6, 89.6), UP)  # MPOCraneCompressorCircuit, back of the cylinder at Y 212
-# Where the vacuum line leaves the cylinder pair is hidden in the photos; taken at the rod end of the second cylinder.
-MPO_VACUUM_CYLINDER = Port((51.0, 211.6, 89.6), UP)  # MPOCraneCompressorCircuit, rod end of the cylinder at Y 212
-# As at the VGR the hose runs straight down the slide to the cup.
-MPO_SUCTION = Port((171.7, 136.7, 185.0), UP, lead=108.0)  # MPOVacuumGripper, top of the cup; MPOVerticalCrane top at Z 280
-MPO_FEEDER_VALVE_SIDE = Port((316.7, 261.0, 89.3), MINUS_X)  # MPOFeederCompressorCircuit, black elbow on the side nipple
-MPO_FEEDER_VALVE_TOP = Port((325.2, 287.6, 110.0), UP)
-MPO_FEEDER_PISTON = Port((243.1, 232.5, 158.1), PLUS_Y)  # FeederPiston, back end of the pusher cylinder
-
-# ---- T-pieces the CAD lacks (drawn here) ----
-# (centre, bar axis); legs leave along the bar both ways and straight up. Placed where the
-# distance test found free space.
-# The door T-piece hangs on its hoses above the crane cylinders, the only free space there.
-MPO_DOOR_TEE = ((40.0, 186.0, 100.0), PLUS_X)
-MPO_SUPPLY_TEE = ((60.0, 335.0, 90.0), PLUS_X)
-TEE_HALF = 8.0
-TEE_LEG = 6.0
+    @property
+    def port(self) -> Port:
+        return Port(tuple(self.corner + ELBOW_ARM * Vector(self.turn)), self.turn, lead=5.0)
 
 
-def tee_ports(centre: Point, bar: Point) -> tuple[Port, Port, Port]:
-    """The three nipple tips of a T-piece: both ends of the bar, then the leg on top."""
-    c, b = Vector(centre), Vector(bar)
-    return (
-        Port(tuple(c + TEE_HALF * b), tuple(b)),
-        Port(tuple(c - TEE_HALF * b), tuple(-b)),
-        Port(tuple(c + Vector((0.0, 0.0, TEE_LEG + 2.0))), UP),
-    )
+@dataclass(frozen=True)
+class Tee:
+    """Blue T-piece 31642. The CAD has four of them; the two that it lacks are drawn here."""
+
+    centre: Point
+    bar: Point
+    leg: Point
+
+    def port(self, way: Point) -> Port:
+        reach = TEE_LEG if way == self.leg else TEE_HALF
+        return Port(tuple(Vector(self.centre) + reach * Vector(way)), way, lead=5.0)
 
 
-DOOR_TEE_RIGHT, DOOR_TEE_LEFT, DOOR_TEE_TOP = tee_ports(*MPO_DOOR_TEE)
-SUPPLY_TEE_RIGHT, SUPPLY_TEE_LEFT, SUPPLY_TEE_TOP = tee_ports(*MPO_SUPPLY_TEE)
+# Shapes read off the CAD (36915_winkelanschluss, 31642_T_stuck).
+ELBOW_OVER, ELBOW_CORNER, ELBOW_ARM = 3.0, 6.0, 9.0
+ELBOW_SOCKET_RADIUS, ELBOW_NIPPLE_RADIUS = 2.5, 1.15
+TEE_HALF, TEE_LEG, TEE_RADIUS = 8.0, 8.0, 2.0
 
-# ---- Routes. Via points are mm in the factory frame; the relaxed curve passes near them. ----
+# --- Sorting line -------------------------------------------------------------------------------------------------
+
+SLD_COMPRESSOR = Port((428.8, -22.3, 90.1), MINUS_Y)
+# Two T-pieces of the CAD with the bar along X; a CAD elbow on the -X end of each turns up.
+SLD_T1_RIGHT = Port((422.2, -28.5, 104.1), PLUS_X, lead=5.0)
+SLD_T1_TOP = Port((414.2, -28.5, 112.1), UP)
+SLD_T1_ELBOW = Port((401.2, -28.5, 112.6), UP)
+SLD_T2_RIGHT = Port((407.2, -88.5, 104.1), PLUS_X, lead=5.0)
+SLD_T2_TOP = Port((399.2, -88.5, 112.1), UP)
+SLD_T2_ELBOW = Port((386.3, -88.5, 112.6), UP)
+SLD_VALVE_WHITE_TOP, SLD_VALVE_WHITE_SIDE = Port((412.7, -47.0, 111.0), UP), Port((438.1, -46.9, 89.3), PLUS_X)
+SLD_VALVE_RED_TOP, SLD_VALVE_RED_SIDE = Port((427.7, -92.0, 111.0), UP), Port((453.1, -91.9, 89.3), PLUS_X)
+SLD_VALVE_BLUE_TOP, SLD_VALVE_BLUE_SIDE = Port((397.7, -107.0, 111.0), UP), Port((423.1, -106.9, 89.3), PLUS_X)
+# Tips of the CAD elbows at the back of the ejector cylinders. Photo 1 shows the hoses leave them towards the belt.
+SLD_EJECTOR_WHITE = Port((432.7, -137.5, 123.1), MINUS_X, lead=5.0)
+SLD_EJECTOR_RED = Port((432.7, -197.5, 123.1), MINUS_X, lead=5.0)
+SLD_EJECTOR_BLUE = Port((432.7, -257.5, 123.1), MINUS_X, lead=5.0)
+SLD_WHITE_OUT, SLD_RED_OUT, SLD_BLUE_OUT = (Elbow(side, MINUS_Y) for side in (SLD_VALVE_WHITE_SIDE, SLD_VALVE_RED_SIDE, SLD_VALVE_BLUE_SIDE))
 
 SLD_ROUTES = (
-    # Photo 5: the supply hoses stand in loops above the valves.
-    Route(
-        "sld_compressor_t1",
-        SLD_COMPRESSOR,
-        SLD_T1_RIGHT,
-        ((440.0, -44.0, 100.0), (456.0, -40.0, 130.0), (450.0, -18.0, 146.0), (436.0, -18.0, 128.0)),
-    ),
-    Route("sld_t1_valve_white", SLD_T1_TOP, SLD_VALVE_WHITE_TOP, ((418.0, -22.0, 150.0), (436.0, -36.0, 160.0), (424.0, -56.0, 146.0))),
-    Route("sld_t1_t2", SLD_T1_STUB, SLD_T2_RIGHT, ((396.0, -40.0, 142.0), (398.0, -66.0, 138.0), (420.0, -78.0, 120.0), (420.0, -86.0, 104.0))),
-    Route("sld_t2_valve_red", SLD_T2_TOP, SLD_VALVE_RED_TOP, ((404.0, -76.0, 148.0), (424.0, -78.0, 156.0), (436.0, -90.0, 140.0))),
-    Route("sld_t2_valve_blue", SLD_T2_STUB, SLD_VALVE_BLUE_TOP, ((378.0, -96.0, 145.0), (386.0, -118.0, 158.0), (402.0, -116.0, 140.0))),
-    # Photo 5: the output hoses drop to the plate, run along it between the ejector posts and climb
-    # to the elbows at the back of the ejectors.
+    Route("sld_compressor_t1", SLD_COMPRESSOR, SLD_T1_RIGHT, ((431.0, -41.0, 97.0), (434.0, -37.0, 105.0))),
+    # Photo 1 and the web still XkQF 4:41: the supply hoses stand in small loops above the valves; ours are lower
+    # than those of the still.
+    Route("sld_t1_valve_white", SLD_T1_TOP, SLD_VALVE_WHITE_TOP, ((415.5, -29.0, 130.0), (414.0, -38.0, 141.0), (412.5, -47.0, 130.0))),
+    Route("sld_t1_t2", SLD_T1_ELBOW, SLD_T2_RIGHT, ((400.0, -32.0, 129.0), (398.0, -53.0, 143.0), (405.0, -77.0, 134.0), (418.0, -88.0, 115.0))),
+    Route("sld_t2_valve_red", SLD_T2_TOP, SLD_VALVE_RED_TOP, ((400.0, -89.0, 130.0), (413.0, -92.0, 141.0), (427.0, -92.5, 131.0))),
+    Route("sld_t2_valve_blue", SLD_T2_ELBOW, SLD_VALVE_BLUE_TOP, ((385.5, -90.0, 130.0), (390.0, -99.0, 141.0), (398.0, -107.5, 131.0))),
+    # Triangulated at the ejectors in photos 1 and 3; between them the hoses run through the clips of the CAD
+    # (x 413.7 at y -163.5; x 398.7 at y -163.5 and -223.5).
     Route(
         "sld_valve_white_ejector",
-        SLD_VALVE_WHITE_SIDE,
+        SLD_WHITE_OUT.port,
         SLD_EJECTOR_WHITE,
-        ((454.0, -60.0, 80.0), (452.0, -100.0, 74.0), (450.0, -120.0, 74.0), (459.0, -130.0, 94.0), (461.0, -137.0, 114.0)),
+        ((446.0, -72.0, 78.0), (446.0, -92.0, 75.5), (440.0, -109.0, 79.0), (429.0, -121.0, 94.0), (420.0, -131.0, 113.0)),
     ),
     Route(
         "sld_valve_red_ejector",
-        SLD_VALVE_RED_SIDE,
+        SLD_RED_OUT.port,
         SLD_EJECTOR_RED,
-        ((463.0, -104.0, 84.0), (445.0, -122.0, 86.0), (429.0, -140.0, 76.0), (428.0, -182.0, 74.0), (445.0, -193.0, 78.0), (459.0, -195.0, 100.0), (461.0, -197.0, 115.0)),
+        (
+            (452.0, -118.0, 78.0),
+            (428.0, -140.0, 75.0),
+            (414.0, -158.0, 76.0),
+            (414.0, -169.0, 76.0),
+            (418.0, -180.0, 80.0),
+            (418.0, -192.0, 100.0),
+            (420.0, -196.5, 114.0),
+        ),
     ),
     Route(
         "sld_valve_blue_ejector",
-        SLD_VALVE_BLUE_SIDE,
+        SLD_BLUE_OUT.port,
         SLD_EJECTOR_BLUE,
-        ((430.0, -116.0, 78.0), (405.0, -128.0, 75.0), (388.0, -148.0, 74.0), (387.0, -200.0, 74.0), (392.0, -236.0, 74.0), (425.0, -246.0, 74.0), (446.0, -251.0, 80.0), (459.0, -255.0, 100.0), (461.0, -257.0, 115.0)),
+        (
+            (421.0, -128.0, 77.0),
+            (404.0, -146.0, 75.0),
+            (398.7, -163.5, 76.0),
+            (398.7, -195.0, 75.0),
+            (398.7, -223.5, 76.0),
+            (404.0, -238.0, 76.0),
+            (413.0, -250.0, 90.0),
+            (418.0, -256.0, 112.0),
+        ),
     ),
 )
+
+# --- Gripper robot ------------------------------------------------------------------------------------------------
+
+VGR_COMPRESSOR = Port((136.3, -125.4, 86.1), PLUS_Y, lead=3.0)
+# The valve lies on its side. The white adapters (photo 3, frame 17) are where the CAD has them.
+VGR_VALVE_TOP, VGR_VALVE_SIDE = Port((111.3, -103.5, 81.6), MINUS_X), Port((133.0, -78.0, 81.6), PLUS_Y)
+# Nipples at the back ends of the two foot cylinders.
+VGR_DRIVE_CYLINDER, VGR_VACUUM_CYLINDER = Port((113.7, 36.5, 96.6), UP), Port((128.7, 36.5, 96.6), UP)
 
 VGR_ROUTES = (
-    Route("vgr_compressor_valve", VGR_COMPRESSOR, VGR_VALVE_SIDE, ((142.0, -104.0, 108.0), (118.0, -120.0, 112.0), (98.0, -112.0, 92.0))),
-    Route("vgr_valve_cylinder", VGR_VALVE_END, VGR_DRIVE_CYLINDER, ((136.0, -58.0, 96.0), (110.0, -40.0, 110.0), (100.0, 0.0, 112.0), (108.0, 22.0, 112.0))),
+    # Photo 3 and frame 17: from the compressor over the valve in one flat loop to the adapter behind it.
+    Route(
+        "vgr_compressor_valve",
+        VGR_COMPRESSOR,
+        VGR_VALVE_TOP,
+        ((135.5, -115.0, 94.5), (131.0, -101.0, 102.0), (120.0, -82.0, 104.0), (105.0, -74.0, 98.0), (94.0, -80.0, 92.0), (92.0, -95.0, 86.0)),
+    ),
+    # Frame 17: under the ribbon to the front ends of the cylinders and in a bow over their back ends.
+    Route(
+        "vgr_valve_cylinder",
+        VGR_VALVE_SIDE,
+        VGR_DRIVE_CYLINDER,
+        ((128.0, -62.0, 80.0), (112.0, -54.0, 77.0), (103.0, -36.0, 75.0), (100.0, -4.0, 77.0), (99.5, 14.0, 88.0), (102.0, 32.0, 103.0)),
+    ),
 )
+
+# --- Multi-processing station -------------------------------------------------------------------------------------
+
+# Nipple of the compressor where stations/mpo.py puts it.
+MPO_COMPRESSOR = Port((76.1, 278.4, 91.1), MINUS_Y, lead=5.0)
+# Air plan: three T-pieces feed the four valves. The CAD has two of them on a red brick; ours is the third, on
+# the free end of that brick.
+MPO_TA = Tee((93.7, 226.5, 109.1), PLUS_Y, UP)
+MPO_TB, MPO_TC = (Tee((x, 226.5, 109.1), PLUS_Y, UP) for x in (102.7, 111.7))
+MPO_DOOR_VALVE_TOP, MPO_DOOR_VALVE_SIDE = Port((112.7, 210.0, 110.0), UP), Port((138.1, 210.0, 89.4), PLUS_X)
+MPO_LOWER_VALVE_TOP, MPO_LOWER_VALVE_SIDE = Port((130.2, 227.5, 110.0), UP), Port((130.2, 252.9, 89.3), PLUS_Y)
+MPO_VACUUM_VALVE_TOP, MPO_VACUUM_VALVE_SIDE = Port((109.2, 243.0, 110.0), UP), Port((83.8, 243.0, 89.3), MINUS_X)
+# The ejector valve stands behind the saw tower (stations/mpo.py turns its holder); the elbow on it is of the CAD.
+MPO_EJECTOR_VALVE_TOP, MPO_EJECTOR_VALVE_SIDE = Port((292.6, 321.8, 110.0), UP), Port((318.0, 321.8, 89.4), PLUS_X)
+MPO_EJECTOR_ELBOW = Port((323.2, 313.3, 89.4), MINUS_Y)
+MPO_DOOR_OUT = Elbow(MPO_DOOR_VALVE_SIDE, MINUS_Y)
+MPO_LOWER_OUT = Elbow(MPO_LOWER_VALVE_SIDE, PLUS_X)
+MPO_VACUUM_OUT = Elbow(MPO_VACUUM_VALVE_SIDE, DOWN)
+MPO_DOOR_TEE = Tee((126.0, 192.0, 77.0), PLUS_X, MINUS_Y)
+# Lower nipples of the two door cylinders; the CAD turns the left cylinder round.
+MPO_DOOR_CYLINDER_RIGHT, MPO_DOOR_CYLINDER_LEFT = Port((98.7, 180.0, 73.1), PLUS_Y, lead=5.0), Port((-6.3, 153.0, 73.1), MINUS_Y, lead=5.0)
+# Back nipples of the vacuum cylinder pair: the valve pushes the one, the other sucks.
+MPO_DRIVE_CYLINDER, MPO_VACUUM_CYLINDER = Port((3.7, 196.5, 96.6), UP), Port((3.7, 211.5, 96.6), UP)
+MPO_EJECTOR_PISTON = Elbow(Port((228.5, 232.5, 143.1), MINUS_X), UP, "mpo_turntable")
 
 MPO_ROUTES = (
-    # Supply: compressor at the back -> T-piece behind the oven -> the CAD T-pieces -> the valves.
-    Route("mpo_compressor_tee", MPO_COMPRESSOR, SUPPLY_TEE_LEFT, ((0.0, 356.0, 92.0), (30.0, 346.0, 91.0))),
-    Route("mpo_tee_ta", SUPPLY_TEE_RIGHT, MPO_TA_BACK, ((100.0, 320.0, 98.0), (112.0, 298.0, 104.0), (106.0, 266.0, 112.0))),
     Route(
-        "mpo_tee_feeder_valve",
-        SUPPLY_TEE_TOP,
-        MPO_FEEDER_VALVE_SIDE,
-        ((70.0, 342.0, 106.0), (110.0, 342.0, 96.0), (200.0, 336.0, 92.0), (270.0, 328.0, 92.0), (283.0, 292.0, 100.0), (294.0, 268.0, 98.0)),
+        "mpo_compressor_ta",
+        MPO_COMPRESSOR,
+        MPO_TA.port(PLUS_Y),
+        ((80.5, 266.0, 97.0), (81.0, 258.0, 125.0), (85.0, 252.0, 146.0), (92.0, 252.0, 134.0), (94.0, 247.0, 114.0)),
     ),
-    Route("mpo_ta_tb", MPO_TA_TOP, MPO_TB_TOP, ((94.0, 224.0, 146.0), (107.0, 218.0, 162.0), (120.0, 224.0, 146.0))),
-    Route("mpo_ta_door_valve", MPO_TA_FRONT, MPO_DOOR_VALVE_SIDE, ((104.0, 198.0, 108.0), (130.0, 197.0, 104.0), (145.0, 203.0, 94.0))),
-    Route("mpo_tb_valve1", MPO_TB_FRONT, MPO_CRANE_VALVE1_SIDE, ((120.0, 198.0, 113.0), (142.0, 206.0, 111.0), (145.0, 238.0, 114.0), (138.0, 246.0, 118.0), (124.0, 262.0, 116.0), (128.0, 280.0, 104.0))),
-    Route("mpo_tb_valve2", MPO_TB_BACK, MPO_CRANE_VALVE2_SIDE, ((114.0, 258.0, 110.0), (100.0, 262.0, 106.0), (82.0, 254.0, 96.0))),
-    # Outputs, inside the oven base: below the oven tray, which fills Y 195-265 from Z 97 up.
     Route(
-        "mpo_valve1_drive",
-        MPO_CRANE_VALVE1_TOP,
+        "mpo_ta_tc",
+        MPO_TA.port(MINUS_Y),
+        MPO_TC.port(MINUS_Y),
+        ((92.0, 205.0, 124.0), (96.0, 202.0, 146.0), (108.0, 202.0, 146.0), (113.0, 205.0, 124.0)),
+    ),
+    Route("mpo_tc_tb", MPO_TC.port(UP), MPO_TB.port(UP), ((116.0, 226.0, 138.0), (107.0, 227.0, 152.0), (98.0, 227.0, 138.0))),
+    Route("mpo_tc_lower_valve", MPO_TC.port(PLUS_Y), MPO_LOWER_VALVE_TOP, ((115.0, 248.0, 118.0), (122.0, 248.0, 140.0), (129.0, 234.0, 142.0))),
+    Route(
+        "mpo_tb_vacuum_valve",
+        MPO_TB.port(PLUS_Y),
+        MPO_VACUUM_VALVE_TOP,
+        ((99.0, 247.0, 116.0), (94.0, 252.0, 132.0), (103.0, 250.0, 142.0), (109.0, 244.5, 132.0)),
+    ),
+    Route(
+        "mpo_tb_door_valve",
+        MPO_TB.port(MINUS_Y),
+        MPO_DOOR_VALVE_TOP,
+        ((101.0, 206.0, 116.0), (100.0, 198.0, 132.0), (107.0, 200.0, 143.0), (112.5, 208.0, 132.0)),
+    ),
+    # Out of the oven behind its post, through the clip at the foot of the CAD tower, up through the clip on the
+    # block of the valve (triangulated 307, 301, 98) and in a loop down to the valve (web still DAqP 1:04).
+    Route(
+        "mpo_ta_ejector_valve",
+        MPO_TA.port(UP),
+        MPO_EJECTOR_VALVE_TOP,
+        (
+            (91.0, 232.0, 136.0),
+            (80.0, 246.0, 138.0),
+            (78.0, 258.0, 116.0),
+            (100.0, 261.0, 98.0),
+            (132.0, 259.0, 90.0),
+            (152.0, 256.5, 85.0),
+            (180.0, 256.5, 77.0),
+            (204.0, 256.5, 77.0),
+            (245.0, 257.0, 76.0),
+            (288.0, 260.0, 77.0),
+            (304.0, 272.0, 81.0),
+            (307.0, 290.0, 90.0),
+            (307.5, 301.0, 98.0),
+            (309.0, 303.0, 121.0),
+            (304.0, 311.0, 141.0),
+            (294.0, 320.0, 135.0),
+        ),
+    ),
+    Route(
+        "mpo_vacuum_valve_cylinder",
+        MPO_VACUUM_OUT.port,
         MPO_DRIVE_CYLINDER,
-        ((128.0, 212.0, 128.0), (115.0, 196.0, 118.0), (90.0, 195.0, 104.0), (70.0, 194.0, 100.0), (40.0, 195.0, 102.0), (16.0, 196.0, 101.0)),
+        (
+            (74.0, 238.0, 73.5),
+            (60.0, 228.0, 73.0),
+            (32.0, 227.0, 73.0),
+            (9.0, 226.0, 77.0),
+            (-15.0, 222.0, 82.0),
+            (-18.0, 208.0, 100.0),
+            (-7.0, 197.5, 114.0),
+        ),
     ),
+    Route("mpo_door_valve_tee", MPO_DOOR_OUT.port, MPO_DOOR_TEE.port(PLUS_X), ((143.0, 193.0, 82.0),)),
+    Route("mpo_door_tee_right", MPO_DOOR_TEE.port(MINUS_X), MPO_DOOR_CYLINDER_RIGHT, ((103.0, 192.0, 75.0),)),
+    # Frame 6 and photo 1: along the front edge of the plate, through three clips of the CAD.
     Route(
-        "mpo_valve2_second",
-        MPO_CRANE_VALVE2_TOP,
-        MPO_SECOND_CYLINDER,
-        ((98.0, 236.0, 124.0), (92.0, 220.0, 116.0), (85.0, 204.0, 104.0), (50.0, 202.0, 102.0), (20.0, 205.0, 101.0)),
+        "mpo_door_tee_left",
+        MPO_DOOR_TEE.port(MINUS_Y),
+        MPO_DOOR_CYLINDER_LEFT,
+        (
+            (127.0, 166.0, 77.0),
+            (128.0, 151.5, 77.0),
+            (121.0, 141.0, 77.0),
+            (100.0, 139.0, 77.0),
+            (80.0, 137.5, 77.0),
+            (41.0, 136.5, 77.0),
+            (20.0, 137.5, 77.0),
+            (0.0, 136.5, 76.0),
+            (-6.5, 142.0, 74.0),
+        ),
     ),
-    Route("mpo_door_valve_tee", MPO_DOOR_VALVE_TOP, DOOR_TEE_TOP, ((106.0, 200.0, 126.0), (85.0, 190.0, 116.0), (55.0, 186.0, 114.0))),
-    Route("mpo_door_tee_right", DOOR_TEE_RIGHT, MPO_DOOR_CYLINDER_RIGHT, ((72.0, 188.0, 100.0), (92.0, 188.0, 98.0), (98.0, 186.0, 94.0))),
-    Route("mpo_door_tee_left", DOOR_TEE_LEFT, MPO_DOOR_CYLINDER_LEFT, ((12.0, 188.0, 98.0), (-2.0, 190.0, 90.0))),
 )
 
-ROUTES = SLD_ROUTES + VGR_ROUTES + MPO_ROUTES
+ELBOWS = {
+    "elbow_sld_white": SLD_WHITE_OUT,
+    "elbow_sld_red": SLD_RED_OUT,
+    "elbow_sld_blue": SLD_BLUE_OUT,
+    "elbow_mpo_door": MPO_DOOR_OUT,
+    "elbow_mpo_lower": MPO_LOWER_OUT,
+    "elbow_mpo_vacuum": MPO_VACUUM_OUT,
+    "elbow_mpo_ejector": MPO_EJECTOR_PISTON,
+}
+TEES = {"tee_mpo_supply": MPO_TA, "tee_mpo_door": MPO_DOOR_TEE}
 
-# ---- Hoses that move with the joints of the stations (docs/factory_model/joints.md) ----
+# --- Hoses that move with the joints of the stations (docs/factory_model/joints.md) --------------------------------
+
+# The pose of the factory in photos 1, 2 and 3; every point of a moving hose is given where it is in this pose. The
+# lift is measured on photo 2: the underside of the arm is 6 mm higher than at 5.
+PHOTO_POSE = {"vgr_rotate": 0.0, "vgr_extend": 0.0, "vgr_lift": 0.0, "mpo_crane_travel": 193.7}
 
 
 @dataclass(frozen=True)
 class FlexPoint:
-    """A control point of a moving hose: the node of the model it rides with, and where it is, in mm in
-    the factory frame with the stations in the pose of the CAD (joints.Joint.cad)."""
+    """A control point of a moving hose: the node of the model it rides with, and where it is in PHOTO_POSE, mm."""
 
     node: str
     at: Point
@@ -239,74 +321,101 @@ def lead_end(port: Port) -> Point:
     return tuple(Vector(port.tip) + port.lead * Vector(port.out))
 
 
+def riding(node: str, *points: Point) -> tuple[FlexPoint, ...]:
+    return tuple(FlexPoint(node, point) for point in points)
+
+
 # A viewer redraws these hoses every frame as a Catmull-Rom tube through the current world positions of
 # the points (extras flex_points, flex_radius_mm on the hose node). The drawing in the part file is the
-# same curve at the default pose. Points on a station node stay; points on a joint node move with it.
-# The first two and the last two points of a hose are the run over the nipple and the straight lead.
+# same curve at the default pose.
 
-# Photo 3: from the cup the hose runs straight up through the slide and swings in a wide circle to
-# the left. The loop hangs from the arm (vgr_extend), beside it, never under it: the arm goes down by
-# up to 120 mm. From there the hose runs back along the left side of the arm (vgr_lift), past the left
-# side of the tower (vgr_rotate) and down behind it to the cylinder pair on the base (VGR). Every point
-# that rides on the arm stays 190 mm or more above the plate, so it clears the plate at full stroke.
+# From the foot cylinder through two clips to the front, under the turntable and up through its axis, so a turn of the
+# tower only twists the hose (photos 1 and 3). Behind the tower a free bow up to the arm, along the underside of the
+# arm in three clips, and one loop beside the head, whose top it enters (photos 2 and 3).
 VGR_VACUUM_FLEX = (
-    FlexPoint("VGR", over_nipple(VGR_VACUUM_CYLINDER)),
-    FlexPoint("VGR", lead_end(VGR_VACUUM_CYLINDER)),
-    FlexPoint("VGR", (110.0, 0.0, 125.0)),
-    # Outside the circle the back of the arm sweeps when it turns and goes down (radius about 140).
-    FlexPoint("VGR", (75.0, 12.0, 140.0)),
-    # In the gap between the two posts of the left tower column, 38 mm from the axis: a turn of the
-    # tower moves it little, so the hose winds round the axis instead of being dragged round the tower.
-    FlexPoint("vgr_rotate", (8.0, -155.0, 170.0)),
-    FlexPoint("vgr_lift", (-8.0, -165.0, 215.0)),
-    FlexPoint("vgr_extend", (-12.0, -235.0, 215.0)),
-    FlexPoint("vgr_extend", (-32.0, -298.0, 232.0)),
-    FlexPoint("vgr_extend", (-30.0, -308.0, 278.0)),
-    FlexPoint("vgr_extend", (8.0, -312.0, 312.0)),
-    FlexPoint("vgr_extend", lead_end(VGR_SUCTION)),
-    FlexPoint("vgr_extend", over_nipple(VGR_SUCTION)),
+    *riding("VGR", over_nipple(VGR_VACUUM_CYLINDER), lead_end(VGR_VACUUM_CYLINDER)),
+    *riding("VGR", (120.0, 45.0, 109.0), (104.0, 41.0, 108.0), (93.0, 24.0, 93.0), (95.0, -4.0, 77.0), (95.0, -30.0, 76.0)),
+    *riding(
+        "VGR", (98.0, -58.5, 77.0), (104.0, -92.0, 79.0), (111.0, -118.0, 79.0), (112.5, -137.0, 77.0), (105.0, -160.0, 75.0), (90.0, -170.0, 74.0)
+    ),
+    *riding("VGR", (66.0, -166.0, 74.0), (50.0, -158.0, 78.0), (46.2, -155.9, 95.0)),
+    *riding("vgr_rotate", (45.0, -158.0, 118.0), (36.0, -178.0, 150.0), (21.0, -178.0, 182.0)),
+    *riding("vgr_lift", (3.0, -80.0, 217.0), (12.0, -61.0, 231.0), (26.0, -62.0, 247.0), (41.0, -76.0, 262.0)),
+    *riding("vgr_lift", (46.0, -88.0, 265.0), (46.0, -164.5, 265.0), (46.0, -248.0, 265.0)),
+    *riding("vgr_lift", (41.0, -278.0, 252.0)),
+    *riding("vgr_extend", (8.0, -322.0, 251.0), (-14.0, -331.0, 268.0), (-20.0, -335.0, 295.0), (-13.0, -330.0, 322.0), (5.0, -322.0, 339.0)),
+    *riding("vgr_extend", (28.0, -315.0, 339.0), (45.0, -314.0, 332.0), (50.0, -313.5, 318.0), (50.0, -313.0, 280.0)),
+    *riding("vgr_extend", (49.7, -313.0, 243.0), (49.7, -313.0, 232.0)),
 )
 
-# Photos 1 and 2: out of the oven base, up behind the oven, a large loop above the gripper crane
-# (mpo_crane_travel) and straight down the slide to the cup (mpo_crane_lower). The loop points on the
-# crane stay in front of the camera station (y < 159), so the loop clears it at every crane position.
+# Both hoses of the crane leave the oven through slots of its black roof (frames 1 to 3) and share the clip on top of
+# the crane cylinder. The hose of the cup comes from the cylinder pair at the foot of the oven, hangs in a clip under
+# the roof (web still DAqP 1:04), and ends in a wide loop on the front of the crane.
 MPO_VACUUM_FLEX = (
-    FlexPoint("MPO", over_nipple(MPO_VACUUM_CYLINDER)),
-    FlexPoint("MPO", lead_end(MPO_VACUUM_CYLINDER)),
-    FlexPoint("MPO", (5.0, 216.0, 103.0)),
-    FlexPoint("MPO", (-30.0, 242.0, 128.0)),
-    FlexPoint("MPO", (-22.0, 305.0, 160.0)),
-    FlexPoint("MPO", (40.0, 338.0, 190.0)),
-    FlexPoint("MPO", (150.0, 330.0, 225.0)),
-    FlexPoint("MPO", (205.0, 250.0, 280.0)),
-    FlexPoint("mpo_crane_travel", (214.0, 132.0, 334.0)),
-    FlexPoint("mpo_crane_travel", (196.0, 102.0, 330.0)),
-    FlexPoint("mpo_crane_lower", (172.0, 128.0, 310.0)),
-    FlexPoint("mpo_crane_lower", lead_end(MPO_SUCTION)),
-    FlexPoint("mpo_crane_lower", over_nipple(MPO_SUCTION)),
+    *riding("MPO", over_nipple(MPO_VACUUM_CYLINDER), lead_end(MPO_VACUUM_CYLINDER)),
+    *riding("MPO", (7.0, 211.0, 125.0), (13.0, 209.0, 155.0), (20.0, 202.0, 180.0), (36.0, 196.0, 189.0), (58.0, 197.0, 186.0), (88.0, 199.0, 184.0)),
+    *riding(
+        "MPO",
+        (116.0, 190.0, 184.0),
+        (127.0, 172.0, 192.0),
+        (129.0, 166.0, 206.0),
+        (131.0, 166.0, 218.0),
+        (137.0, 166.0, 231.0),
+        (150.0, 166.0, 247.0),
+    ),
+    *riding("mpo_crane_travel", (219.0, 144.0, 275.5), (239.0, 127.0, 272.0), (244.0, 112.0, 272.0), (249.0, 97.0, 269.5), (258.0, 83.0, 259.0)),
+    *riding("mpo_crane_travel", (269.0, 76.0, 245.0), (279.0, 79.0, 229.0), (280.0, 85.0, 219.0), (275.0, 97.0, 214.0), (268.5, 114.0, 214.0)),
+    *riding("mpo_crane_travel", (259.0, 131.0, 218.0)),
+    *riding("mpo_crane_lower", (250.0, 139.0, 216.0), (243.0, 141.0, 206.0), (241.5, 141.0, 192.0)),
 )
-
-# Photo 1: the small loop from the feeder valve over to the pusher on the turntable. It comes down over
-# the axis of the turntable, so that half a turn winds it round the axis instead of pulling it across.
-MPO_FEEDER_FLEX = (
-    FlexPoint("MPO", over_nipple(MPO_FEEDER_VALVE_TOP)),
-    FlexPoint("MPO", lead_end(MPO_FEEDER_VALVE_TOP)),
-    FlexPoint("MPO", (328.0, 293.0, 155.0)),
-    FlexPoint("MPO", (312.0, 300.0, 205.0)),
-    FlexPoint("MPO", (292.0, 276.0, 228.0)),
-    FlexPoint("mpo_turntable", (268.0, 212.0, 238.0)),
-    FlexPoint("mpo_turntable", (244.0, 214.0, 230.0)),
-    FlexPoint("mpo_turntable", (246.0, 250.0, 198.0)),
-    FlexPoint("mpo_turntable", lead_end(MPO_FEEDER_PISTON)),
-    FlexPoint("mpo_turntable", over_nipple(MPO_FEEDER_PISTON)),
+# From its valve through the clip on the front beam of the oven to the other slot; behind the crane one upright loop
+# back to the elbow of the cylinder that lowers the cup.
+MPO_LOWER_FLEX = (
+    *riding("MPO", over_nipple(MPO_LOWER_OUT.port), lead_end(MPO_LOWER_OUT.port)),
+    *riding(
+        "MPO",
+        (147.0, 256.0, 108.0),
+        (143.0, 246.0, 128.0),
+        (128.0, 212.0, 146.0),
+        (114.0, 183.0, 154.0),
+        (124.0, 184.0, 170.0),
+        (128.5, 182.0, 190.0),
+    ),
+    *riding("MPO", (128.7, 181.5, 206.0), (131.0, 181.0, 217.0), (137.0, 179.5, 230.0), (150.0, 177.0, 247.0)),
+    *riding("mpo_crane_travel", (219.0, 148.0, 277.0), (240.5, 129.5, 273.0), (250.0, 115.0, 272.0), (259.0, 107.0, 276.0), (257.0, 101.0, 288.0)),
+    *riding("mpo_crane_travel", (250.0, 99.0, 301.0), (244.0, 108.0, 310.0), (241.0, 122.0, 310.0), (239.5, 134.0, 304.0), (240.0, 142.0, 293.0)),
+    *riding("mpo_crane_travel", (241.0, 146.0, 280.0), (241.4, 147.0, 263.5)),
+)
+# From the valve behind the saw tower forward over the plate, up through the hole in the middle of the turntable and
+# in a small arch to the back of the pusher (frame 12, photos 1 and 3).
+MPO_EJECTOR_FLEX = (
+    *riding("MPO", over_nipple(MPO_EJECTOR_ELBOW), lead_end(MPO_EJECTOR_ELBOW)),
+    *riding(
+        "MPO",
+        (318.0, 285.0, 86.0),
+        (311.0, 258.0, 76.0),
+        (307.0, 239.0, 74.0),
+        (296.0, 228.5, 74.0),
+        (262.0, 228.0, 74.0),
+        (248.0, 214.0, 76.0),
+        (241.2, 191.0, 97.0),
+    ),
+    *riding("mpo_turntable", (239.0, 195.5, 116.0), (232.0, 192.5, 131.0), (222.5, 187.0, 143.0), (219.0, 203.0, 153.0), (220.5, 220.0, 160.0)),
+    *riding("mpo_turntable", lead_end(MPO_EJECTOR_PISTON.port), over_nipple(MPO_EJECTOR_PISTON.port)),
 )
 
 # hose node name: (group, control points)
 FLEX_HOSES: dict[str, tuple[str, tuple[FlexPoint, ...]]] = {
     "hose_vgr_vacuum": ("HOSES_VGR", VGR_VACUUM_FLEX),
     "hose_mpo_vacuum": ("HOSES_MPO", MPO_VACUUM_FLEX),
-    "hose_mpo_feeder_piston": ("HOSES_MPO", MPO_FEEDER_FLEX),
+    "hose_mpo_lower": ("HOSES_MPO", MPO_LOWER_FLEX),
+    "hose_mpo_ejector": ("HOSES_MPO", MPO_EJECTOR_FLEX),
 }
+
+# Red clips 35969 under the arm of the gripper, which the CAD lacks (photo 2: y -88, -164.5, -248).
+ARM_CLIPS = tuple(point for point in VGR_VACUUM_FLEX if point.at[2] == 265.0)
+# Outline of the clip as in the CAD: 14.4 across, 7.5 along the hose. The foot reaches the arm, 5.7 above the hose.
+CLIP_ACROSS, CLIP_ALONG, CLIP_FOOT_TOP = 14.4, 7.5, 5.7
 
 
 def path_of(route: Route) -> list[Point]:
@@ -336,8 +445,8 @@ def centre_line(route: Route) -> list[Vector]:
     A Catmull-Rom curve through hand-placed points kinks where the points are
     unevenly spaced. Relaxing the sampled curve (each point moves halfway to
     the mean of its neighbours, SMOOTHING times) spreads every bend over about
-    SPACING * sqrt(SMOOTHING) mm, which keeps the bend radius near the 15 mm a
-    4 x 1 hose takes. The run over each nipple and its straight lead stay fixed.
+    SPACING * sqrt(SMOOTHING) mm, which keeps the bend radius near the 15 mm that
+    the hose takes. The run over each nipple and its straight lead stay fixed.
     """
     given = [Vector(point) for point in path_of(route)]
     curve, where = kit._spline(given, SPACING / 2)
@@ -353,9 +462,11 @@ def centre_line(route: Route) -> list[Vector]:
     head = math.ceil((OVER_NIPPLE + route.start.lead) / SPACING)
     tail = math.ceil((OVER_NIPPLE + route.end.lead) / SPACING)
     for _ in range(SMOOTHING):
-        line = line[:head] + [
-            0.5 * line[index] + 0.25 * (line[index - 1] + line[index + 1]) for index in range(head, len(line) - tail)
-        ] + line[len(line) - tail :]
+        line = (
+            line[:head]
+            + [0.5 * line[index] + 0.25 * (line[index - 1] + line[index + 1]) for index in range(head, len(line) - tail)]
+            + line[len(line) - tail :]
+        )
     return line
 
 
@@ -386,55 +497,67 @@ def centripetal_spline(points: list[Vector], step: float) -> list[Vector]:
     return out
 
 
-# A joint node is made unturned at its origin, with the stations in the pose of the CAD (joints.apply).
-JOINT_ORIGINS = {joint.name: joint.origin for joint in joints.JOINTS if joint.moves}
-
-
-def flex_local(factory: bpy.types.Object, point: FlexPoint) -> Vector:
-    """The point in the frame of its node, mm. Fixed to that node, so the same in every pose."""
-    origin = JOINT_ORIGINS.get(point.node)
-    if origin is not None:
-        return Vector(point.at) - Vector(origin)
-    node = bpy.data.objects[point.node]
-    return (node.matrix_world.inverted() @ factory.matrix_world @ (Vector(point.at) * MM)) / MM
-
-
-def flex_now(factory: bpy.types.Object, node_name: str, local: Vector) -> Vector:
-    """Where a point fixed to a node is now, mm in the factory frame."""
-    node = bpy.data.objects[node_name]
-    return (factory.matrix_world.inverted() @ node.matrix_world @ (local * MM)) / MM
-
-
 def draw_flex(factory: bpy.types.Object, groups: dict[str, bpy.types.Object]) -> None:
-    joints_made = all(name in bpy.data.objects for name in JOINT_ORIGINS)
-    for name, (group, points) in FLEX_HOSES.items():
-        if not joints_made:
-            # A build without the stations has no joints: draw the hose as in the CAD.
+    if any(joint not in bpy.data.objects for joint in PHOTO_POSE):
+        # A build without the stations has no joints: the hose as in the photos.
+        for name, (group, points) in FLEX_HOSES.items():
             drawn = [tuple(point) for point in centripetal_spline([Vector(point.at) for point in points], SPACING)]
             kit.tube(name, groups[group], drawn, HOSE_RADIUS, "hose_blue", step=SPACING)
-            continue
-        locals_ = [flex_local(factory, point) for point in points]
-        now = [flex_now(factory, point.node, local) for point, local in zip(points, locals_)]
-        drawn = [tuple(point) for point in centripetal_spline(now, SPACING)]
-        hose = kit.tube(name, groups[group], drawn, HOSE_RADIUS, "hose_blue", step=SPACING)
+        return
+    to_mm = factory.matrix_world.inverted()
+    joints.pose(PHOTO_POSE)
+    # Where each point is in the frame of its node, m: the same in every pose.
+    places = {
+        name: [bpy.data.objects[point.node].matrix_world.inverted() @ factory.matrix_world @ (Vector(point.at) * MM) for point in points]
+        for name, (_, points) in FLEX_HOSES.items()
+    }
+    joints.pose({})
+    for name, (group, points) in FLEX_HOSES.items():
+        now = [to_mm @ bpy.data.objects[point.node].matrix_world @ place / MM for point, place in zip(points, places[name])]
+        hose = kit.tube(name, groups[group], [tuple(point) for point in centripetal_spline(now, SPACING)], HOSE_RADIUS, "hose_blue", step=SPACING)
         hose["flex_radius_mm"] = HOSE_RADIUS
         # ID properties take no mixed lists, so each point is a small record.
-        hose["flex_points"] = [
-            {"node": point.node, "mm": [round(value, 2) for value in local]} for point, local in zip(points, locals_)
-        ]
+        hose["flex_points"] = [{"node": point.node, "mm": [round(value / MM, 2) for value in place]} for point, place in zip(points, places[name])]
 
 
-def draw_tee(name: str, parent: bpy.types.Object, centre: Point, bar: Point) -> None:
-    c, b = Vector(centre), Vector(bar)
-    kit.cylinder(name + "_bar", parent, tuple(c - TEE_HALF * b), tuple(c + TEE_HALF * b), 2.2, "ft_blue", segments=12)
-    kit.cylinder(name + "_leg", parent, tuple(c), tuple(c + Vector((0.0, 0.0, TEE_LEG + 2.0))), 2.0, "ft_blue", segments=12)
+def draw_elbow(name: str, parent: bpy.types.Object, elbow: Elbow, origin: Vector) -> None:
+    corner, out, turn = elbow.corner - origin, Vector(elbow.on.out), Vector(elbow.turn)
+    start = Vector(elbow.on.tip) - ELBOW_OVER * out - origin
+    kit.cylinder(f"{name}_socket", parent, tuple(start), tuple(corner), ELBOW_SOCKET_RADIUS, "ft_black", segments=14)
+    kit.cylinder(
+        f"{name}_corner",
+        parent,
+        tuple(corner - 0.01 * out),
+        tuple(corner + ELBOW_NIPPLE_RADIUS * out),
+        ELBOW_SOCKET_RADIUS,
+        "ft_black",
+        segments=14,
+        end_radius=ELBOW_NIPPLE_RADIUS,
+    )
+    kit.cylinder(f"{name}_nipple", parent, tuple(corner), tuple(corner + ELBOW_ARM * turn), ELBOW_NIPPLE_RADIUS, "ft_black", segments=10)
+
+
+def draw_tee(name: str, parent: bpy.types.Object, tee: Tee) -> None:
+    centre, bar, leg = Vector(tee.centre), Vector(tee.bar), Vector(tee.leg)
+    kit.cylinder(f"{name}_bar", parent, tuple(centre - TEE_HALF * bar), tuple(centre + TEE_HALF * bar), TEE_RADIUS, "ft_blue", segments=12)
+    kit.cylinder(f"{name}_leg", parent, tuple(centre), tuple(centre + TEE_LEG * leg), TEE_RADIUS, "ft_blue", segments=12)
+
+
+def draw_arm_clip(name: str, parent: bpy.types.Object, hose: Point) -> None:
+    """A clip round a hose along Y, its foot up against the arm."""
+    x, y, z = hose
+    half = CLIP_ALONG / 2
+    kit.box(f"{name}_foot", parent, (x - CLIP_ACROSS / 2, y - half, z + 2.6), (x + CLIP_ACROSS / 2, y + half, z + CLIP_FOOT_TOP), "ft_red", bevel=0.4)
+    ring = [(x + 3.1 * math.cos(angle), y, z + 3.1 * math.sin(angle)) for angle in (math.pi * (0.25 - 1.5 * step / 12) for step in range(13))]
+    for index, shift in enumerate((-half + 1.2, 0.0, half - 1.2)):
+        kit.tube(f"{name}_ring_{index}", parent, [(px, py + shift, pz) for px, py, pz in ring], 1.2, "ft_red", sides=6)
 
 
 def build(factory: bpy.types.Object) -> None:
     pneumatics = kit.group(
         "PNEUMATICS",
         factory,
-        FROM_PHOTOS + "; hose ends on nipples measured in the 9 V CAD; hose 4 x 1 mm (data sheet); routes are examples, not a piping plan",
+        FROM_PHOTOS.split(";")[0] + "; circuits from the air line plans of fischertechnik; hose ends on nipples of the 9 V CAD; hose 1.8 x 3.8 mm",
     )
     groups = {}
     for station, routes in (("SLD", SLD_ROUTES), ("VGR", VGR_ROUTES), ("MPO", MPO_ROUTES)):
@@ -442,6 +565,17 @@ def build(factory: bpy.types.Object) -> None:
         for route in routes:
             kit.tube(f"hose_{route.name}", hoses, [tuple(point) for point in centre_line(route)], HOSE_RADIUS, "hose_blue", step=SPACING)
     draw_flex(factory, groups)
-    tees = kit.group("TEE_PIECES", pneumatics, "T-pieces the CAD lacks; shape of the fischertechnik blue T-piece, size estimated")
-    draw_tee("tee_mpo_door", tees, *MPO_DOOR_TEE)
-    draw_tee("tee_mpo_supply", tees, *MPO_SUPPLY_TEE)
+    fittings = kit.group("HOSE_FITTINGS", pneumatics, "elbows 36915 and T-pieces 31642 the CAD lacks; shape of those it has")
+    for name, tee in TEES.items():
+        draw_tee(name, fittings, tee)
+    origins = {joint.name: Vector(joint.origin) for joint in joints.JOINTS if joint.moves}
+    for name, elbow in ELBOWS.items():
+        rides = elbow.node is not None and elbow.node in bpy.data.objects
+        draw_elbow(name, bpy.data.objects[elbow.node] if rides else fittings, elbow, origins[elbow.node] if rides else Vector())
+    if "vgr_lift" in bpy.data.objects:
+        joints.pose(PHOTO_POSE)
+        arm = bpy.data.objects["vgr_lift"]
+        for index, clip in enumerate(ARM_CLIPS):
+            place = arm.matrix_world.inverted() @ factory.matrix_world @ (Vector(clip.at) * MM) / MM
+            draw_arm_clip(f"vgr_arm_clip_{index}", arm, tuple(place))
+        joints.pose({})
