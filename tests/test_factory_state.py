@@ -1,6 +1,7 @@
 """The state of the factory during orders: the same steps as in the recordings of the real one."""
 
 import csv
+import itertools
 import json
 from pathlib import Path
 
@@ -83,6 +84,20 @@ def test_the_states_change_when_the_real_ones_do() -> None:
         for (time, state), (then, real) in zip(begun, recorded):
             assert state == real
             assert abs(time - then) < 21, f"{station} {state}: {time} and {then}"
+
+
+@pytest.mark.parametrize("slot", PLANS)
+def test_no_state_is_too_short_to_be_seen(slot: str) -> None:
+    """The factory is asked every 2 s. A shorter state would be told in one order and not in the next."""
+    for colour, plan in PLANS[slot].items():
+        for station, seen in modelled(plan).items():
+            changes = [
+                time
+                for (time, state), (_, before) in zip(seen[1:], seen)
+                if state != before
+            ]
+            for begin, end in itertools.pairwise(changes):
+                assert end - begin > 2.1, f"{slot} {colour} {station} from {begin}"
 
 
 def test_the_delivery_is_occupied_until_the_piece_is_taken_away() -> None:

@@ -17,15 +17,16 @@ from settings import REPO_ROOT
 ORDERS_FILE = REPO_ROOT / "assets" / "factory_24v" / "timelines" / "orders.json"
 
 # (moment of the movement, seconds after it, station, what it reports from then on). The seconds are
-# from the recordings: there a station needs a while to finish that the model does not show.
+# from the recordings: there a station needs a while to finish that the model does not show. They also keep
+# every state longer than the 2 s between two questions, so that each one is told, as in the recordings.
 STATION_STEPS: tuple[tuple[str, float, str, StationState], ...] = (
     ("hbw_start", 0.0, "hbw", StationState(BUSY)),
     ("vgr_start", 0.0, "vgr", StationState(BUSY)),
     ("container_out", 0.0, "hbw", StationState(BUSY, active=True)),
     ("container_at_gripper", 0.0, "hbw", StationState(READY, active=True)),
-    ("puck_taken", 0.0, "hbw", StationState(BUSY)),
-    ("puck_taken", 0.0, "mpo", StationState(BUSY)),
-    ("container_leaves", 0.0, "vgr", StationState(BUSY, active=True, target="mpo")),
+    ("puck_taken", 2.0, "hbw", StationState(BUSY)),
+    ("puck_taken", 2.0, "mpo", StationState(BUSY)),
+    ("puck_taken", 7.5, "vgr", StationState(BUSY, active=True, target="mpo")),
     ("puck_in_oven", 0.0, "mpo", StationState(BUSY, active=True)),
     ("hbw_parked", 0.0, "hbw", IDLE),
     ("vgr_leaves_oven", 0.0, "vgr", StationState(BUSY)),

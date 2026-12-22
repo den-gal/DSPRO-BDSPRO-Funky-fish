@@ -61,6 +61,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, Protocol
 
 from factory_io.camera.cam_frame import CAM_TOPIC
 from factory_io.camera.model_view import ModelView
@@ -266,9 +267,9 @@ def positive_seconds(text: str) -> float:
     return seconds
 
 
-def argument_parser() -> argparse.ArgumentParser:
+def argument_parser(description: str | None = __doc__) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        description=description, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
         "--instant",
@@ -349,13 +350,21 @@ def viewer_port_from_arguments(arguments: list[str]) -> int | None:
     return DEFAULT_PORT if port is None and args.model_view else port
 
 
-def show_true_pose(
-    camera: MockCamera, poses: LatestFeed, stop: threading.Event
+def show_state(
+    camera: MockCamera,
+    factory: Station | None,
+    poses: LatestFeed,
+    stop: threading.Event,
 ) -> None:
-    """Hand the true pose to the page until stop is set."""
+    """Hand the true pose, and what the factory does, to the page until stop is set."""
     while not stop.wait(VIEW_INTERVAL_S):
         poses.update(
-            position_event(camera.true_position(), generate_ts(), TRUE_POSE_SOURCE)
+            position_event(
+                camera.true_position(),
+                generate_ts(),
+                TRUE_POSE_SOURCE,
+                factory=factory.view() if factory is not None else None,
+            )
         )
 
 
@@ -395,29 +404,26 @@ def frame_kind(frames: FrameSource) -> str:
     return "nearest recorded pose"
 
 
-def main() -> int:
-    delay = delay_from_arguments(sys.argv[1:])
-    start = start_from_arguments(sys.argv[1:])
-    frames, frame_interval_s = frames_from_arguments(sys.argv[1:])
-    viewer_port = viewer_port_from_arguments(sys.argv[1:])
+class Station(Protocol):
+    """What run_mock() needs of a factory around the camera: mock_factory.MockFactory."""
+
+    def run(self, host: str, port: int, stop: threading.Event) -> None: ...
+    def view(self) -> dict[str, Any]: ...
+    def handle_page(self, request: dict[str, Any]) -> str: ...
+
+
+def run_mock(
+    arguments: list[str], factory_of: Callable[[MockCamera], Station] | None = None
+) -> int:
+    """Run the camera, alone or in the factory that factory_of puts it in, until it is stopped."""
+    delay = delay_from_arguments(arguments)
+    start = start_from_arguments(arguments)
+    frames, frame_interval_s = frames_from_arguments(arguments)
+    viewer_port = viewer_port_from_arguments(arguments)
     model_view = frames if isinstance(frames, ModelView) else None
     host, port = mock_factory_broker()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
-    print(
-        f"mock camera on {host}:{port}: commands on {PTU_COMMAND_TOPIC}, position on {PTU_POSITION_TOPIC}",
-        flush=True,
-    )
-    print(f"starts at {start if start is not None else 'home'}", flush=True)
-    print(
-        f"latency {delay.latency_s[0]} to {delay.latency_s[1]} s ({delay.latency_distribution}), pan {delay.pan_speed_deg_per_s} deg/s, tilt {delay.tilt_speed_deg_per_s} deg/s (None: at once)",
-        flush=True,
-    )
-    if frames is not None:
-        print(
-            f"frames on {CAM_TOPIC} every {frame_interval_s} s, {frame_kind(frames)}",
-            flush=True,
-        )
     poses, pictures = LatestFeed(), LatestFeed()
 
     def show_frame(payload: str) -> None:
@@ -432,30 +438,56 @@ def main() -> int:
         frame_interval_s=frame_interval_s,
         on_frame=show_frame if viewer_port is not None else None,
     )
+    factory = factory_of(camera) if factory_of is not None else None
+    name = "mock camera" if factory is None else "mock factory"
+
+    print(f"{name} on {host}:{port}", flush=True)
+    if factory is not None:
+        print("orders on f/o/order; states, stock and order on f/i/#", flush=True)
+    print(
+        f"camera: commands on {PTU_COMMAND_TOPIC}, position on {PTU_POSITION_TOPIC}, starts at {start if start is not None else 'home'}",
+        flush=True,
+    )
+    print(
+        f"latency {delay.latency_s[0]} to {delay.latency_s[1]} s ({delay.latency_distribution}), pan {delay.pan_speed_deg_per_s} deg/s, tilt {delay.tilt_speed_deg_per_s} deg/s (None: at once)",
+        flush=True,
+    )
+    if frames is not None:
+        print(
+            f"frames on {CAM_TOPIC} every {frame_interval_s} s, {frame_kind(frames)}",
+            flush=True,
+        )
     try:
         if viewer_port is not None:
-            server = page_server(viewer_port, poses, pictures, model_view)
+            server = page_server(
+                viewer_port,
+                poses,
+                pictures,
+                model_view,
+                factory.handle_page if factory is not None else None,
+            )
             # Daemon threads: the page and its feed end with the camera.
             threading.Thread(target=server.serve_forever, daemon=True).start()
             threading.Thread(
-                target=show_true_pose, args=(camera, poses, stop), daemon=True
+                target=show_state, args=(camera, factory, poses, stop), daemon=True
             ).start()
             print(
-                f"3D model on http://localhost:{viewer_port}, turned from the state of the mock camera",
+                f"3D model on http://localhost:{viewer_port}/factory, moved from the state of the {name}",
                 flush=True,
             )
             if model_view is not None:
-                print(
-                    f"no frames until http://localhost:{viewer_port}/factory is open in a browser",
-                    flush=True,
-                )
-        camera.run(host, port, stop)
+                print("no frames until that page is open in a browser", flush=True)
+        (camera if factory is None else factory).run(host, port, stop)
     except KeyboardInterrupt:
         return 0
     except (ValueError, OSError, RuntimeError) as error:
-        print(f"mock camera: {error}", file=sys.stderr)
+        print(f"{name}: {error}", file=sys.stderr)
         return 1
     return 0
+
+
+def main() -> int:
+    return run_mock(sys.argv[1:])
 
 
 if __name__ == "__main__":

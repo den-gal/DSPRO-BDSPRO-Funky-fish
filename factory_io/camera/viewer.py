@@ -28,9 +28,10 @@ import os
 import shutil
 import sys
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 from urllib.parse import unquote, urlsplit
 
 import paho.mqtt.client as mqtt
@@ -75,6 +76,10 @@ DEFAULT_PORT = 8137
 KEEPALIVE_INTERVAL_S = 15.0
 # How long a page that draws the camera picture is kept waiting for the next one.
 PICTURE_REQUEST_S = 10.0
+# What somebody clicked on the page of a mock factory, as JSON.
+REQUEST_PATH = "/request"
+# Does it; why not, or ''.
+PageHandler = Callable[[dict[str, Any]], str]
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -119,8 +124,13 @@ def position_event(
     ts: object,
     source: str = PTU_POSITION_TOPIC,
     units: tuple[float, float] | None = None,
+    factory: dict[str, Any] | None = None,
 ) -> str:
-    """The JSON the page reads for one pose. source is what the page says it follows."""
+    """The JSON the page reads for one pose. source is what the page says it follows.
+
+    factory is what the factory does, for a page that shows a mock factory. It comes with the pose because a
+    browser opens only six connections to one server, over all pages, and each stream takes one for good.
+    """
     pan, tilt = units if units is not None else position.to_units()
     return json.dumps(
         {
@@ -131,6 +141,7 @@ def position_event(
             "ts": ts,
             "source": source,
         }
+        | ({"factory": factory} if factory is not None else {})
     )
 
 
@@ -203,10 +214,12 @@ def make_server(
     factory_dir: Path = FACTORY_MODEL_DIR,
     timelines_dir: Path = TIMELINES_DIR,
     model_view: ModelView | None = None,
+    handle_page: PageHandler | None = None,
 ) -> ThreadingHTTPServer:
     """The HTTP server for the pages, the models, three.js and the streams of poses and frames, on loopback.
 
-    With model_view the factory page also draws the picture of the camera.
+    With model_view the factory page also draws the picture of the camera. With handle_page it can ask for
+    something, for example an order; without, it only shows.
     """
     three_root = three_dir.resolve()
     factory_root = factory_dir.resolve()
@@ -256,6 +269,16 @@ def make_server(
             return inside(three_root, path.removeprefix("/three/"))
         return None
 
+    def answer_request(body: bytes) -> str:
+        """Why something the page asked for is not possible; '' if it is done."""
+        if handle_page is None:
+            return "this page only shows the factory"
+        try:
+            request = json.loads(body)
+        except ValueError:
+            request = None
+        return handle_page(request) if isinstance(request, dict) else "no request"
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             path = unquote(urlsplit(self.path).path)
@@ -273,23 +296,24 @@ def make_server(
         def do_POST(self) -> None:
             page = self.headers.get(PAGE_HEADER)
             length = self.headers.get("Content-Length", "")
-            if self.path != PICTURE_PATH:
+            if self.path not in (PICTURE_PATH, REQUEST_PATH):
                 self.send_error(404)
             elif not page or not length.isdecimal():
                 self.send_error(400)
             elif int(length) > LARGEST_PICTURE_BYTES:
                 self.send_error(413)
             else:
-                picture = self.rfile.read(int(length))
+                body = self.rfile.read(int(length))
                 # An answer and not an error status, which every browser would log as a fault of the page.
-                answer = (
-                    model_view.exchange(page, picture, PICTURE_REQUEST_S)
-                    if model_view is not None
-                    else "none"
-                )
+                if self.path == REQUEST_PATH:
+                    answer = answer_request(body)
+                elif model_view is not None:
+                    answer = model_view.exchange(page, body, PICTURE_REQUEST_S)
+                else:
+                    answer = "none"
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
-                self.send_header("Content-Length", str(len(answer)))
+                self.send_header("Content-Length", str(len(answer.encode())))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 try:
@@ -384,6 +408,7 @@ def page_server(
     feed: LatestFeed,
     frames: LatestFeed,
     model_view: ModelView | None = None,
+    handle_page: PageHandler | None = None,
 ) -> ThreadingHTTPServer:
     """make_server with the three.js and the model of this checkout; the error says what is missing."""
     three_dir = Path(setting("THREE_JS_DIR"))
@@ -392,7 +417,15 @@ def page_server(
         raise FileNotFoundError(
             f"{model} is missing; build it with assets/factory_24v/build.py"
         )
-    return make_server(feed, port, three_dir, model, frames, model_view=model_view)
+    return make_server(
+        feed,
+        port,
+        three_dir,
+        model,
+        frames,
+        model_view=model_view,
+        handle_page=handle_page,
+    )
 
 
 def main() -> int:
