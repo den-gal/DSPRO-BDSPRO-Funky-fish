@@ -157,8 +157,11 @@ time. A frame with the piece at the spot settled it at once.
 - Two of three deliveries were started after the piece had been inserted,
   so only the white delivery shows a piece arriving at the input, and that
   one from the older pose.
-- No failure case was recorded (dropped piece, empty stock, station
-  error).
+- One failure was recorded without being noticed (2026-12-22, from the
+  frames): in the BLUE order the piece gets stuck behind the colour sensor of the
+  sorting line. The line gives up after 30 s. A hand moves the piece 117, 123 and
+  136 s after the start of the warehouse. So the times of BLUE from the sorting
+  line on are not those of a normal order. In WHITE and RED nobody touches it.
 
 ## Open points
 

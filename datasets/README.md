@@ -13,15 +13,15 @@ moving it and committing it.
 | `given/Idle` | factory idle | 2026-09-30 | 3 min 29 s | NES | CSV | no |
 | `given/RawMaterialDelivery` | two raw workpieces stocked | 2026-09-30 | 5 min 53 s | NES | CSV | no |
 | `given/TwoOrdersComplete` | RED and WHITE order, back to back | 2026-09-30 | 10 min 18 s | NES | CSV | no |
-| `recorded/idle_long_20261026` | factory idle | 2026-10-26 | 24 min 40 s | NES | JSONL | no |
+| `recorded/idle_long_20261026` | nothing moves, but not a normal idle: the warehouse reports code 4 (error) and the gripper 2 (busy) all the time | 2026-10-26 | 24 min 40 s | NES | JSONL | no |
 | `recorded/order_white_20261130` | one WHITE order, camera following | 2026-11-30 | 3 min | Python | JSONL | 622 |
 | `recorded/order_blue_20261130` | one BLUE order, complete | 2026-11-30 | 3 min 35 s | mosquitto_sub | CSV | no |
 | `recorded/order_blue_dropped_20261102` | one BLUE order, workpiece dropped | 2026-11-02 | 4 min 5 s | mosquitto_sub | CSV | no |
-| `recorded/errors/empty_buck_white` | error during a run | 2026-11-23 | 1 min 30 s | NES | JSONL | 176 |
-| `recorded/errors/no_bucket_white` | error during a run | 2026-11-23 | 1 min 9 s | NES | JSONL | 135 |
-| `recorded/errors/sorting_line_error` | error during a run | 2026-11-23 | 9 min 11 s | NES | JSONL | 1045 |
-| `recorded/errors/sorting_line_issue` | error during a run | 2026-11-23 | 2 min 26 s | NES | JSONL | 281 |
-| `recorded/errors/color_recognition_failure` | error during a run | 2026-11-23 | 3 min 41 s | NES | JSONL | 425 |
+| `recorded/errors/empty_buck_white` | WHITE order, container without a piece: the oven reports code 4 | 2026-11-23 | 1 min 30 s | NES | JSONL | 176 |
+| `recorded/errors/no_bucket_white` | WHITE order, no container in the slot: the warehouse reports code 4 after 45 s | 2026-11-23 | 1 min 9 s | NES | JSONL | 135 |
+| `recorded/errors/sorting_line_error` | WHITE order that the sorting line gives up after 30 s and that is delivered later, then a RED one that never reaches it | 2026-11-23 | 9 min 11 s | NES | JSONL | 1045 |
+| `recorded/errors/sorting_line_issue` | the RED order of `sorting_line_error` once more, see below | 2026-11-23 | 2 min 26 s | NES | JSONL | 281 |
+| `recorded/errors/color_recognition_failure` | RED order; the messages are those of a normal order | 2026-11-23 | 3 min 41 s | NES | JSONL | 425 |
 | `camera/poses` | camera sweep, factory idle | 2026-11-30 | 49 poses | Python | JSONL | 49 |
 
 Durations of the recorded sets are from the first to the last station-state
@@ -81,10 +81,20 @@ Every set can be replayed onto a broker
 (`uv run python -m factory_io.sim.replay datasets/given/Idle --host localhost`);
 limits are listed in `factory_io/README.md`.
 
+## What to know before using a set
+
+- **Code 4 on `f/i/state/*` is an error.** It is in `empty_buck_white`,
+  `no_bucket_white` and `idle_long`. The errors of the sorting line have no
+  code: it is busy for 30 s, gives up and is ready again without a piece.
+- **`recorded/errors/sorting_line_issue` is a second recording of the last
+  2 min 26 s of `sorting_line_error`**: all its station states are in the
+  other one, with the same time stamps. Do not put one into training and
+  the other into test.
+- **For a normal idle** use `given/Idle`, not `idle_long`.
+- What each state and time in a normal order is:
+  `factory_state/order_plan.py`, `uv run python -m experiments.step_times.measure`.
+
 ## Open points
 
-- `recorded/errors/sorting_line_issue` (13:08 to 13:10) lies entirely inside
-  the time window of `recorded/errors/sorting_line_error` (13:01 to 13:10) on
-  the same day. Whether they are two incidents or one recorded twice is not
-  settled.
-- The error sets have no written description of what went wrong in each.
+- What went wrong in the error sets is read from their messages; nobody wrote
+  it down. In `color_recognition_failure` the messages show nothing.
