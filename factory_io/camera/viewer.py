@@ -46,6 +46,8 @@ FACTORY_PAGE_FILE = Path(__file__).with_name("factory.html")
 SHARED_SCRIPT = Path(__file__).with_name("station_pose.js")
 # The joint rule and the timeline player of the factory page.
 PLAYER_SCRIPT = Path(__file__).with_name("joint_player.js")
+# The modules of the factory page.
+PAGE_SCRIPTS_DIR = Path(__file__).with_name("page")
 # The manifest of the factory's parts; its file entries are relative to FACTORY_MODEL_DIR.
 # The two places of the factory model: how it is made, and the files it is made into.
 FACTORY_ASSETS_DIR = REPO_ROOT / "assets" / "factory_24v"
@@ -221,6 +223,8 @@ def make_server(
             return SHARED_SCRIPT
         if path == "/joint_player.js":
             return PLAYER_SCRIPT
+        if path.startswith("/page/") and path.endswith(".js"):
+            return inside(PAGE_SCRIPTS_DIR.resolve(), path.removeprefix("/page/"))
         if path == "/camera_station.glb":
             return served_model
         if path == "/factory/assembly.json":

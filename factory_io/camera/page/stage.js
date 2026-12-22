@@ -1,0 +1,364 @@
+// @ts-check
+// The scene, its lights, the eye, and when a picture is drawn. One scene: the picture of the station's
+// camera is a second camera on it, and any other view would be one more.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/** @typedef {{ position: THREE.Vector3, target: THREE.Vector3 }} View */
+
+// A placeholder like the one of factory_io/sim/room_view.py: no document gives the field of view of the lens.
+const LENS_HORIZONTAL_FOV_DEG = 60;
+const FRAME_ASPECT = 4 / 3;
+// Where the eye stands for the first view, as seen from the target: in front of
+// the tray at the height of a standing person, like photo 1 of
+// assets/factory_24v/studio.py ("front"), in glTF axes.
+const FRONT_DIRECTION = new THREE.Vector3(-0.02, 1.0, 1.28).normalize();
+const FLIGHT_S = 0.9;
+// Below this frame rate while moving, ambient occlusion waits until the view stands still.
+const SLOW_FRAME_MS = 34;
+// Background and the fog that hides where the floor ends: one colour, so the floor has no horizon.
+const STUDIO = new THREE.Color(0xcdd0d4);
+// High from the left and a little from the back: the shadows fall towards the
+// person at the front of the tray, where they can be seen, and the fronts still get light.
+const KEY_DIRECTION = new THREE.Vector3(-0.8, 1.6, -0.25).normalize();
+// Lines drawn over the model go on layer 1: the eye sees them, the camera of the station does not.
+const OVERLAY_LAYER = 1;
+
+export class Stage {
+  /**
+   * @param {HTMLElement} side the panel at the left, which takes room from the picture
+   * @param {HTMLElement} top the strip at the top, which does so too
+   * @param {HTMLElement} lensBox the empty box over which the view of the station's camera is drawn
+   */
+  constructor(side, top, lensBox) {
+    this.side = side;
+    this.top = top;
+    this.lensBox = lensBox;
+    this.lensShown = false;
+    this.occlusion = true;
+    /** Everything of the factory hangs here. */
+    this.loaded = new THREE.Group();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = renderer;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Khronos PBR Neutral keeps the hue of a base colour: ACES pushes the red of the blocks towards orange, AgX towards pink.
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Drawing the shadow map is a second pass over the whole model; it only changes when something moves.
+    renderer.shadowMap.autoUpdate = false;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    this.scene = scene;
+    scene.background = STUDIO;
+    scene.fog = new THREE.Fog(STUDIO, 4, 12);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // The room gives soft light from all sides; the key light gives shape and shadows.
+    scene.environmentIntensity = 0.6;
+    scene.add(this.loaded);
+
+    const key = new THREE.DirectionalLight(0xfff3e4, 2.2);
+    this.key = key;
+    key.castShadow = true;
+    key.shadow.mapSize.set(4096, 4096);
+    key.shadow.bias = -0.0002;
+    key.shadow.normalBias = 0.0008;
+    scene.add(key, key.target);
+    // A cool light from behind draws the outlines of the black parts against the floor.
+    const rim = new THREE.DirectionalLight(0xdfe8ff, 0.7);
+    rim.position.set(0.6, 0.8, -1.2);
+    scene.add(rim);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({ color: 0xbfc2c6, roughness: 0.92 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    // Just under Y = 0, where the model stands, so that the tray does not flicker into the floor.
+    floor.position.y = -0.0005;
+    floor.receiveShadow = true;
+    scene.add(floor);
+    this.floor = floor;
+    /** What needs drawing before the big picture; it may use the canvas. @type {(() => void) | null} */
+    this.beforeDraw = null;
+    /** @type {number | null} */
+    this.isolated = null;
+    this.lights = [key, rim];
+
+    const eye = new THREE.PerspectiveCamera(35, 1, 0.02, 30);
+    this.eye = eye;
+    eye.layers.enable(OVERLAY_LAYER);
+    eye.position.set(-0.12, 1.05, 1.3);
+    const controls = new OrbitControls(eye, renderer.domElement);
+    this.controls = controls;
+    controls.target.set(-0.1, 0.05, 0.02);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.screenSpacePanning = true;
+    controls.zoomToCursor = true;
+    controls.minDistance = 0.08;
+    controls.maxDistance = 6;
+    // Under the floor there is nothing to see.
+    controls.maxPolarAngle = THREE.MathUtils.degToRad(88);
+    controls.update();
+    /** Whether the user has taken the eye; until then the page may frame the factory. */
+    this.userMoved = false;
+    controls.addEventListener('start', () => { this.userMoved = true; this.flight = null; });
+
+    this.lens = new THREE.PerspectiveCamera(
+      THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(LENS_HORIZONTAL_FOV_DEG / 2)) / FRAME_ASPECT)),
+      FRAME_ASPECT, 0.01, 20,
+    );
+    /** @type {THREE.LineSegments | null} */
+    this.overlay = null;
+
+    // Multisampled, because the composer's targets do not get the antialiasing of the canvas.
+    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    this.composer = composer;
+    composer.addPass(new RenderPass(scene, eye));
+    const gtao = new GTAOPass(scene, eye, 1, 1);
+    this.gtao = gtao;
+    // Metres: the gaps between fischertechnik blocks are a few millimetres, a station some centimetres.
+    gtao.updateGtaoMaterial({ radius: 0.035, distanceExponent: 1.5, thickness: 0.02, scale: 1.1, samples: 16 });
+    gtao.updatePdMaterial({ radius: 6, samples: 16 });
+    gtao.blendIntensity = 0.9;
+    composer.addPass(gtao);
+    composer.addPass(new OutputPass());
+
+    /** @type {{ from: View, to: View, elapsed: number } | null} */
+    this.flight = null;
+    this.dirty = true;
+    this.lastMotionAt = 0;
+    this.occlusionDrawn = false;
+    this.occlusionWhileMoving = true;
+    this.slowFrames = 0;
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  resize() {
+    const { innerWidth: width, innerHeight: height } = window;
+    this.renderer.setSize(width, height);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(width, height);
+    this.eye.aspect = width / height;
+    // The middle of the picture is the middle of the free space, not of the window.
+    const right = this.side.getBoundingClientRect().right / 2;
+    const down = this.top.getBoundingClientRect().bottom / 4;
+    this.eye.setViewOffset(width, height, -right, -down, width, height);
+    this.eye.updateProjectionMatrix();
+    this.invalidate();
+  }
+
+  /** The next frame draws, although nothing moves. */
+  invalidate() { this.dirty = true; }
+
+  /** Draw once more after the frame that is drawn now. */
+  invalidateNext() { requestAnimationFrame(() => this.invalidate()); }
+
+  /** The big picture shows only what is on this layer; null shows everything. @param {number | null} layer */
+  isolate(layer) {
+    this.isolated = layer;
+    this.eye.layers.set(layer ?? 0);
+    if (layer === null) this.eye.layers.enable(OVERLAY_LAYER);
+    // The shadow map is drawn with the layers of the eye, so a hidden station casts none.
+    this.shadowsChanged();
+  }
+
+  shadowsChanged() {
+    this.renderer.shadowMap.needsUpdate = true;
+    this.invalidate();
+  }
+
+  /** The key light's shadow covers exactly this box, so its texels stay as small as they can. @param {THREE.Box3} box */
+  fitShadow(box) {
+    if (box.isEmpty()) return;
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    this.key.target.position.copy(sphere.center);
+    this.key.position.copy(sphere.center).addScaledVector(KEY_DIRECTION, sphere.radius * 3);
+    const camera = this.key.shadow.camera;
+    camera.left = camera.bottom = -sphere.radius;
+    camera.right = camera.top = sphere.radius;
+    camera.near = sphere.radius;
+    camera.far = sphere.radius * 5;
+    camera.updateProjectionMatrix();
+    this.shadowsChanged();
+  }
+
+  /** @param {boolean} on */
+  setOcclusion(on) {
+    this.occlusion = on;
+    // Give it a new chance on a page that was too slow before.
+    this.occlusionWhileMoving = true;
+    this.slowFrames = 0;
+    this.invalidate();
+  }
+
+  /** @param {boolean} on */
+  setShadows(on) { this.key.castShadow = on; this.shadowsChanged(); }
+
+  /** @param {number} value */
+  setExposure(value) { this.renderer.toneMappingExposure = value; this.invalidate(); }
+
+  // --- The camera of the station ---
+
+  /** Puts the second camera where the lens of the station is. @param {THREE.Object3D} mount */
+  mountLens(mount) {
+    mount.add(this.lens);
+    // Short: a long pyramid crosses half the factory and hides more than it shows.
+    const far = 0.12;
+    const halfWidth = far * Math.tan(THREE.MathUtils.degToRad(LENS_HORIZONTAL_FOV_DEG / 2));
+    const halfHeight = halfWidth / FRAME_ASPECT;
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * halfWidth, y * halfHeight, -far));
+    /** @type {THREE.Vector3[]} */
+    const points = [];
+    corners.forEach((corner, i) => points.push(new THREE.Vector3(), corner, corner, corners[(i + 1) % 4]));
+    // The optical axis goes on to show where the camera points.
+    points.push(new THREE.Vector3(), new THREE.Vector3(0, 0, -0.5));
+    this.overlay = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(points),
+      new THREE.LineBasicMaterial({ color: 0x1565c0, toneMapped: false, fog: false }),
+    );
+    this.overlay.layers.set(OVERLAY_LAYER);
+    mount.add(this.overlay);
+  }
+
+  /** @param {boolean} on */
+  showLens(on) {
+    this.lensShown = on;
+    if (this.overlay) this.overlay.visible = on;
+    this.invalidate();
+  }
+
+  // --- Moving the eye ---
+
+  /** Eye and target that show box whole, looked at from direction.
+   * @param {THREE.Box3} box @param {THREE.Vector3} direction @param {number} margin @returns {View} */
+  viewOfBox(box, direction, margin = 1.1) {
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const halfFov = THREE.MathUtils.degToRad(this.eye.fov / 2);
+    const fitFov = Math.min(halfFov, Math.atan(Math.tan(halfFov) * this.eye.aspect));
+    const distance = Math.max(this.controls.minDistance * 2, margin * sphere.radius / Math.sin(fitFov));
+    return { target: sphere.center.clone(), position: sphere.center.clone().addScaledVector(direction.clone().normalize(), distance) };
+  }
+
+  /** @param {THREE.Box3} box @param {boolean} animated */
+  lookAtWhole(box, animated) {
+    if (box.isEmpty()) return;
+    // A tray is wide and flat: its bounding sphere is much higher than it, so less margin than for a station.
+    this.flyTo(this.viewOfBox(box, FRONT_DIRECTION, 0.7), animated);
+  }
+
+  /** A station is seen from where the eye is now, but from above enough to look into it.
+   * @param {THREE.Box3} box @param {boolean} animated */
+  lookAtStation(box, animated = true) {
+    const direction = this.eye.position.clone().sub(this.controls.target).normalize();
+    const elevation = THREE.MathUtils.clamp(Math.asin(direction.y), THREE.MathUtils.degToRad(25), THREE.MathUtils.degToRad(60));
+    const flat = new THREE.Vector3(direction.x, 0, direction.z);
+    if (flat.lengthSq() < 1e-6) flat.set(0, 0, 1);
+    flat.normalize().multiplyScalar(Math.cos(elevation));
+    this.flyTo(this.viewOfBox(box, flat.setY(Math.sin(elevation))), animated);
+  }
+
+  /** @param {View} view @param {boolean} animated */
+  flyTo(view, animated = true) {
+    if (!animated) {
+      this.eye.position.copy(view.position);
+      this.controls.target.copy(view.target);
+      this.controls.update();
+      this.flight = null;
+      this.invalidate();
+      return;
+    }
+    this.flight = { from: { position: this.eye.position.clone(), target: this.controls.target.clone() }, to: view, elapsed: 0 };
+  }
+
+  /** @param {number} seconds */
+  stepFlight(seconds) {
+    const flight = this.flight;
+    if (!flight) return false;
+    flight.elapsed += seconds;
+    const t = Math.min(1, flight.elapsed / FLIGHT_S);
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    this.eye.position.lerpVectors(flight.from.position, flight.to.position, eased);
+    this.controls.target.lerpVectors(flight.from.target, flight.to.target, eased);
+    if (t === 1) this.flight = null;
+    return true;
+  }
+
+  // --- Drawing ---
+
+  /** A picture of the scene by another camera into a canvas of the page. @param {HTMLCanvasElement} canvas
+   * @param {THREE.Camera} camera @param {number} size of the picture on the page, px */
+  drawInto(canvas, camera, size) {
+    const { renderer } = this;
+    // The shadow map belongs to the big picture: a camera that sees one station would draw it with that alone.
+    const waiting = renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.needsUpdate = false;
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, size, size);
+    renderer.setViewport(0, 0, size, size);
+    renderer.render(this.scene, camera);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    renderer.shadowMap.needsUpdate = waiting;
+    const pixels = Math.round(size * renderer.getPixelRatio());
+    const from = renderer.domElement;
+    // The viewport counts from the bottom of the canvas, drawImage from the top.
+    canvas.getContext('2d')?.drawImage(from, 0, from.height - pixels, pixels, pixels, 0, 0, canvas.width, canvas.height);
+  }
+
+  /** @param {boolean} withOcclusion */
+  draw(withOcclusion) {
+    this.beforeDraw?.();
+    this.gtao.enabled = withOcclusion;
+    this.composer.render();
+    if (!this.lensShown || !this.overlay) return;
+    // The view of the station's camera goes into the canvas where the empty box lies over it.
+    const { renderer, lensBox } = this;
+    const box = lensBox.getBoundingClientRect();
+    const left = box.left + lensBox.clientLeft;
+    const bottom = window.innerHeight - (box.top + lensBox.clientTop + lensBox.clientHeight);
+    renderer.setScissorTest(true);
+    renderer.setScissor(left, bottom, lensBox.clientWidth, lensBox.clientHeight);
+    renderer.setViewport(left, bottom, lensBox.clientWidth, lensBox.clientHeight);
+    renderer.render(this.scene, this.lens);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  }
+
+  /** One frame: moves the eye, and draws if there is something new. @param {number} seconds @param {boolean} modelMoved */
+  frame(seconds, modelMoved) {
+    let moving = this.stepFlight(seconds);
+    // update() is true while the damping still carries the eye along.
+    moving = this.controls.update() || moving || modelMoved;
+    // The eye moving leaves the shadows as they are; the model moving does not.
+    if (modelMoved) this.renderer.shadowMap.needsUpdate = true;
+    const now = performance.now();
+    if (moving) {
+      // Judged on frames that had occlusion; once too slow, it waits for the eye to stop.
+      if (this.occlusion && this.occlusionWhileMoving && now - this.lastMotionAt < 100) {
+        this.slowFrames = seconds * 1000 > SLOW_FRAME_MS ? this.slowFrames + 1 : 0;
+        if (this.slowFrames > 10) this.occlusionWhileMoving = false;
+      }
+      this.lastMotionAt = now;
+      this.occlusionDrawn = this.occlusion && this.occlusionWhileMoving;
+    } else if (this.dirty || (this.occlusion && !this.occlusionDrawn && now - this.lastMotionAt > 250)) {
+      this.occlusionDrawn = this.occlusion;
+    } else {
+      return;
+    }
+    // First, so that something asked for while drawing is not lost.
+    this.dirty = false;
+    this.draw(this.occlusionDrawn);
+  }
+}

@@ -1,8 +1,14 @@
+// @ts-check
 // The pose of the camera station, shared by the page of the station alone
 // (viewer.html) and the page of the whole factory (factory.html): the joint
 // contract of the model, the stream of poses, the address that fixes a pose,
 // and the stream of frames. The scene, the lights and the layout stay with each page.
 import * as THREE from 'three';
+
+/** What /events sends. @typedef {{ pan_deg: number, tilt_deg: number, pan?: number, tilt?: number, ts?: string, source?: string }} PoseEvent */
+/** @typedef {{ node: THREE.Object3D, rest: THREE.Quaternion }} CameraJoint */
+/** @typedef {{ pan: CameraJoint, tilt: CameraJoint }} CameraJoints */
+/** @typedef {{ text: string, stale: boolean }} FeedState */
 
 // The position feed jumps from one pose to the next and never shows the way
 // between. The model turns at this speed so that a jump reads as a movement;
@@ -18,12 +24,14 @@ const TILT_AXIS = new THREE.Vector3(1, 0, 0);
 
 // The file stores a joint at the angle of its extras "rest" (degrees), not at 0: the factory is drawn
 // with the camera turned the way ours stands. This is the rotation of the node at angle 0.
+/** @param {THREE.Object3D} node @param {THREE.Vector3} axis */
 function atZero(node, axis) {
   const rest = node.userData.rest ?? 0;
   return node.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, THREE.MathUtils.degToRad(-rest)));
 }
 
 // The two joints below root, with the rotation they have at pan 0 and tilt 0; null if root has no camera station.
+/** @param {THREE.Object3D} root @returns {CameraJoints | null} */
 export function findJoints(root) {
   const pan = root.getObjectByName('pan');
   const tilt = root.getObjectByName('tilt');
@@ -36,12 +44,14 @@ export function findJoints(root) {
 
 const turn = new THREE.Quaternion();
 
+/** @param {CameraJoints | null} joints @param {{ pan: number, tilt: number }} pose */
 export function applyPose(joints, pose) {
   if (!joints) return;
   joints.pan.node.quaternion.copy(joints.pan.rest).multiply(turn.setFromAxisAngle(PAN_AXIS, THREE.MathUtils.degToRad(pose.pan)));
   joints.tilt.node.quaternion.copy(joints.tilt.rest).multiply(turn.setFromAxisAngle(TILT_AXIS, THREE.MathUtils.degToRad(pose.tilt)));
 }
 
+/** @param {number} current @param {number} goal @param {number} maxStep */
 function approach(current, goal, maxStep) {
   const delta = goal - current;
   return Math.abs(delta) <= maxStep ? goal : current + Math.sign(delta) * maxStep;
@@ -50,14 +60,17 @@ function approach(current, goal, maxStep) {
 // Follows /events. onPose gets every reported pose for the numbers on the
 // page; step(seconds) moves the shown pose towards it and says whether it moved.
 // ?pan=30&tilt=-20 starts at a fixed pose without a feed, for a look at the model alone.
+/** @param {(pose: PoseEvent) => void} onPose */
 export function followPose(onPose) {
   const follower = {
     target: { pan: 0, tilt: 0 },
     shown: { pan: 0, tilt: 0 },
     // What the pose comes from; the mock camera can feed the page without the broker.
     source: 'i/ptu/pos',
+    /** @type {number | null} */
     lastEventAt: null,
     fixedFromAddress: false,
+    /** @param {number} seconds */
     step(seconds) {
       const maxStep = DISPLAY_SPEED_DEG_PER_S * seconds;
       const before = follower.shown.pan + ',' + follower.shown.tilt;
@@ -66,6 +79,7 @@ export function followPose(onPose) {
       return follower.shown.pan + ',' + follower.shown.tilt !== before;
     },
     // What the page says about the feed; null until the first event or a fixed pose.
+    /** @returns {FeedState | null} */
     state() {
       if (follower.lastEventAt === null) return follower.fixedFromAddress ? { text: 'Fixed pose from the address', stale: false } : null;
       const age = performance.now() - follower.lastEventAt;
@@ -75,6 +89,7 @@ export function followPose(onPose) {
     },
   };
 
+  /** @param {PoseEvent} pose */
   function take(pose) {
     if (pose.source) follower.source = pose.source;
     follower.target.pan = pose.pan_deg;
@@ -100,8 +115,11 @@ export function followPose(onPose) {
 }
 
 // Follows /frames into the <img> image; state() says how old the latest frame is.
+/** @param {HTMLImageElement} image */
 export function followFrames(image) {
+  /** @type {number | null} */
   let lastFrameAt = null;
+  /** @type {string | null} */
   let lastFrameTs = null;
   new EventSource('/frames').onmessage = (message) => {
     const frame = JSON.parse(message.data);
@@ -110,6 +128,7 @@ export function followFrames(image) {
     lastFrameTs = frame.ts ? String(frame.ts).slice(11, 23) : null;
   };
   return {
+    /** @returns {FeedState | null} */
     state() {
       if (lastFrameAt === null) return null;
       const age = performance.now() - lastFrameAt;
@@ -121,8 +140,9 @@ export function followFrames(image) {
 }
 
 // The numbers of one reported pose, for the elements with these ids that a page has.
+/** @param {PoseEvent} pose */
 export function showPoseNumbers(pose) {
-  const show = (id, text) => { const element = document.getElementById(id); if (element) element.textContent = text; };
+  const show = (/** @type {string} */ id, /** @type {string} */ text) => { const element = document.getElementById(id); if (element) element.textContent = text; };
   show('pan', pose.pan_deg.toFixed(1) + ' deg');
   show('tilt', pose.tilt_deg.toFixed(1) + ' deg');
   show('raw-pan', pose.pan === undefined ? '-' : pose.pan.toFixed(4));
@@ -131,6 +151,7 @@ export function showPoseNumbers(pose) {
 }
 
 // Writes a state() result into element; leaves it alone while there is nothing to say.
+/** @param {HTMLElement} element @param {FeedState | null} state */
 export function showState(element, state) {
   if (!state) return;
   element.classList.toggle('stale', state.stale);

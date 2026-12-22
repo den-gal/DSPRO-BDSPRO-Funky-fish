@@ -1,6 +1,8 @@
 import gzip
 import http.client
 import json
+import posixpath
+import re
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -293,7 +295,7 @@ def test_serves_the_factory_page_its_manifest_and_its_parts(served: Served) -> N
     status, content_type, page = get(port, "/factory")
     assert status == 200
     assert content_type.startswith("text/html")
-    assert b"/factory/assembly.json" in page
+    assert b"/page/main.js" in page
     status, content_type, manifest = get(port, "/factory/assembly.json")
     assert status == 200
     assert content_type == "application/json"
@@ -308,8 +310,8 @@ def test_both_pages_get_the_shared_pose_code(served: Served) -> None:
     assert status == 200
     assert content_type.startswith("text/javascript")
     assert b"export function followPose" in script
-    for page in ("/", "/factory"):
-        assert b"/station_pose.js" in get(port, page)[2], page
+    assert b"/station_pose.js" in get(port, "/")[2]
+    assert b"../station_pose.js" in get(port, "/page/main.js")[2]
 
 
 def test_tells_the_size_of_a_part_without_sending_it(served: Served) -> None:
@@ -390,7 +392,26 @@ def test_the_factory_page_gets_the_player(served: Served) -> None:
     assert status == 200
     assert content_type.startswith("text/javascript")
     assert b"export class Player" in script
-    assert b"/joint_player.js" in get(served.port, "/factory")[2]
+    assert b"../joint_player.js" in get(served.port, "/page/main.js")[2]
+
+
+def test_serves_every_module_the_page_imports(served: Served) -> None:
+    waiting, seen = ["/page/main.js"], set[str]()
+    while waiting:
+        path = waiting.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        status, content_type, script = get(served.port, path)
+        assert (status, content_type.split(";")[0]) == (200, "text/javascript"), path
+        for name in re.findall(r"^import .* from '(\..*)';$", script.decode(), re.MULTILINE):
+            waiting.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), name)))
+    assert {"/joint_player.js", "/station_pose.js", "/page/drive.js"} <= seen
+
+
+def test_serves_only_scripts_of_the_page_directory(served: Served) -> None:
+    for path in ("/page/check.sh", "/page/../viewer.py", "/page/%2e%2e/viewer.js", "/page/missing.js"):
+        assert get(served.port, path)[0] == 404, path
 
 
 def test_compresses_parts_for_a_browser_that_takes_gzip(served: Served) -> None:

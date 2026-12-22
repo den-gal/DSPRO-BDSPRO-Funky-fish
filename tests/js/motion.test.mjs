@@ -1,0 +1,208 @@
+// The motion of the factory page without the page: targets, station moves, and the way between a timeline
+// and targets. Run by tests/test_factory_page.py, or: node --test tests/js/motion.test.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { Drive, LIMITS } from '../../factory_io/camera/page/drive.js';
+import { Movers, idleMoves, movesOf } from '../../factory_io/camera/page/moves.js';
+import { Motion } from '../../factory_io/camera/page/motion.js';
+import { valueAt } from '../../factory_io/camera/page/track.js';
+
+const FILE = JSON.parse(readFileSync(new URL('../../assets/factory_24v/joints.json', import.meta.url)));
+const FRAME = 1 / 60;
+
+/** Joints and a timeline without a scene. */
+class FakeJoints {
+  constructor(file) { this.values = new Map(file.joints.map((joint) => [joint.name, joint.rest])); }
+  has(name) { return this.values.has(name); }
+  value(name) { return this.values.get(name); }
+  setJoint(name, value) {
+    if (this.values.get(name) === value) return false;
+    this.values.set(name, value);
+    return true;
+  }
+}
+function fakePlayer(joints, tracks, duration) {
+  return {
+    duration, tracks: Object.entries(tracks), timeline: { tracks, duration },
+    setState(t, skip) { for (const [name, track] of Object.entries(tracks)) if (!skip?.has(name)) joints.setJoint(name, valueAt(track, t)); },
+  };
+}
+/** Steps until done() and checks that no joint ever jumps; returns the seconds. */
+function runUntil(motion, done, limit = 60, look = () => {}) {
+  const before = new Map(motion.joints.values);
+  let seconds = 0;
+  while (!done()) {
+    assert.ok(seconds < limit, 'did not get there in ' + limit + ' s');
+    motion.step(FRAME);
+    seconds += FRAME;
+    for (const spec of FILE.joints) {
+      if (spec.kind === 'continuous') continue;
+      const value = motion.joints.value(spec.name);
+      const way = Math.abs(value - before.get(spec.name));
+      const top = (LIMITS[spec.name]?.speed ?? 40) * 2.01 * FRAME;
+      assert.ok(way <= top, `${spec.name} jumps by ${way}`);
+      assert.ok(value >= spec.range[0] && value <= spec.range[1], `${spec.name} = ${value} is out of range`);
+      before.set(spec.name, value);
+    }
+    look();
+  }
+  return seconds;
+}
+
+test('a joint reaches its target exactly, without passing it, at any frame time', () => {
+  for (const frame of [1 / 144, 1 / 60, 0.1]) {
+    const drive = new Drive(FILE.joints);
+    drive.aim({ vgr_rotate: 177.2 });
+    let last = 0;
+    for (let t = 0; t < 20 && !drive.settled(['vgr_rotate']); t += frame) {
+      drive.step(frame);
+      assert.ok(drive.value('vgr_rotate') >= last && drive.value('vgr_rotate') <= 177.2 + 0.05);
+      last = Math.min(drive.value('vgr_rotate'), 177.2);
+    }
+    assert.equal(drive.value('vgr_rotate'), 177.2);
+  }
+});
+
+test('a new target on the way changes the speed smoothly', () => {
+  const drive = new Drive(FILE.joints);
+  drive.aim({ hbw_travel: 300 });
+  for (let i = 0; i < 120; i++) drive.step(FRAME);
+  const { speed, acceleration } = LIMITS.hbw_travel;
+  assert.ok(drive.axis('hbw_travel').velocity > speed * 0.99);
+  drive.aim({ hbw_travel: 0 });
+  let velocity = drive.axis('hbw_travel').velocity;
+  while (!drive.settled(['hbw_travel'])) {
+    drive.step(FRAME);
+    const now = drive.axis('hbw_travel').velocity;
+    assert.ok(Math.abs(now - velocity) <= acceleration * FRAME * 1.5, 'the speed jumps');
+    velocity = now;
+  }
+  assert.equal(drive.value('hbw_travel'), 0);
+});
+
+test('targets stay in range, and a mistake is an error', () => {
+  const drive = new Drive(FILE.joints);
+  drive.aim({ vgr_lift: 999 });
+  assert.equal(drive.axis('vgr_lift').target, 120);
+  assert.throws(() => drive.aim({ vgr_lfit: 1 }), /no joint/);
+  assert.throws(() => drive.aim({ vgr_lift: NaN }), /no target/);
+  assert.throws(() => drive.aim({ sld_belt: 1 }), /spin/);
+  assert.throws(() => drive.spin('vgr_lift', 1), /aim/);
+});
+
+test('a belt runs up, runs on and runs down', () => {
+  const drive = new Drive(FILE.joints);
+  drive.spin('sld_belt', 150);
+  for (let i = 0; i < 120; i++) drive.step(FRAME);
+  assert.ok(Math.abs(drive.axis('sld_belt').velocity - 150) < 1e-6);
+  drive.hold('sld_belt');
+  for (let i = 0; i < 120; i++) drive.step(FRAME);
+  assert.deepEqual(drive.step(FRAME), []);
+});
+
+test('the gripper turns only when it is up and in', () => {
+  const joints = new FakeJoints(FILE);
+  const motion = new Motion(FILE, joints, null);
+  const turnsClear = () => {
+    if (Math.abs(motion.drive.axis('vgr_rotate').velocity) > 0.01) {
+      assert.ok(joints.value('vgr_lift') <= 5.01 && joints.value('vgr_extend') <= 0.01);
+    }
+  };
+  for (const name of ['gripper mpo', 'gripper hbw', 'gripper dps_out']) {
+    motion.run(name);
+    runUntil(motion, () => !motion.movers.busy, 60, turnsClear);
+  }
+  assert.equal(joints.value('vgr_rotate'), FILE.poses.VGR.dps_out.vgr_rotate);
+});
+
+test('idle can interrupt every named move at any moment and ends at rest', () => {
+  for (const name of Object.keys(movesOf(FILE))) {
+    for (const after of [0.3, 1.7, 5]) {
+      const joints = new FakeJoints(FILE);
+      const motion = new Motion(FILE, joints, null);
+      motion.run(name);
+      for (let t = 0; t < after; t += FRAME) motion.step(FRAME);
+      motion.idle();
+      runUntil(motion, () => !motion.movers.busy);
+      runUntil(motion, () => motion.drive.settled(FILE.joints.filter((joint) => joint.station !== 'SSC').map((joint) => joint.name)));
+      for (const [joint, value] of Object.entries(FILE.poses.VGR.park)) assert.equal(joints.value(joint), value);
+      for (const [joint, value] of Object.entries(FILE.poses.HBW.park)) assert.equal(joints.value(joint), value);
+      assert.equal(joints.value('mpo_oven_door'), 0);
+    }
+  }
+});
+
+test('the oven door is open while the feeder is out', () => {
+  const joints = new FakeJoints(FILE);
+  const motion = new Motion(FILE, joints, null);
+  const clear = () => assert.ok(joints.value('mpo_oven_feeder') === 0 || joints.value('mpo_oven_door') === 30);
+  motion.run('oven open');
+  runUntil(motion, () => !motion.movers.busy, 60, clear);
+  motion.idle();
+  runUntil(motion, () => !motion.movers.busy, 60, clear);
+});
+
+test('stations work at the same time, and waiting moves run faster', () => {
+  const slow = new Motion(FILE, new FakeJoints(FILE), null);
+  slow.run('crane slot_A1');
+  slow.run('gripper mpo');
+  slow.step(FRAME);
+  assert.deepEqual([...slow.movers.queues.keys()], ['HBW', 'VGR']);
+  const alone = runUntil(slow, () => slow.movers.queues.get('HBW') === undefined);
+  const behind = new Motion(FILE, new FakeJoints(FILE), null);
+  behind.run('crane slot_A1');
+  behind.run('crane slot_C3', { wait: true });
+  // Steps begun after the second move is known are at twice the pace.
+  behind.run('crane slot_A1');
+  behind.run('crane slot_C3', { wait: true });
+  const seconds = runUntil(behind, () => !behind.movers.busy);
+  assert.ok(seconds < alone * 2);
+});
+
+test('from the timeline to targets and back without a jump', () => {
+  const joints = new FakeJoints(FILE);
+  const tracks = { vgr_rotate: [[0, 0], [10, 200]], hbw_travel: [[0, 23.1], [10, 290, 'ease']], sld_belt: [[0, 0], [10, 1000]] };
+  const motion = new Motion(FILE, joints, fakePlayer(joints, tracks, 20));
+  motion.playing = true;
+  for (let t = 0; t < 4; t += FRAME) motion.step(FRAME);
+  const at = motion.time;
+  motion.idle();
+  assert.equal(motion.mode, 'targets');
+  assert.ok(motion.drive.axis('vgr_rotate').velocity > 0, 'it goes on from the speed it had');
+  runUntil(motion, () => !motion.movers.busy);
+  assert.equal(motion.time, at, 'the timeline waits');
+  motion.play();
+  assert.equal(motion.mode, 'returning');
+  runUntil(motion, () => motion.mode === 'timeline');
+  assert.ok(Math.abs(joints.value('vgr_rotate') - valueAt(tracks.vgr_rotate, at)) < 0.6);
+  motion.step(FRAME);
+  assert.ok(motion.time > at);
+  motion.idle();
+  motion.seek(10);
+  motion.step(FRAME);
+  assert.equal(joints.value('vgr_rotate'), 200);
+});
+
+test('the real camera keeps pan and tilt in every mode', () => {
+  const joints = new FakeJoints(FILE);
+  const motion = new Motion(FILE, joints, fakePlayer(joints, { pan: [[0, 0], [10, 80]] }, 10));
+  motion.followCamera({ pan: 10, tilt: -20 });
+  motion.playing = true;
+  motion.step(FRAME);
+  assert.equal(joints.value('pan'), 10);
+  motion.followCamera({ pan: 40, tilt: -20 });
+  runUntil(motion, () => joints.value('pan') === 40);
+  motion.idle();
+  motion.followCamera({ pan: -30, tilt: -20 });
+  runUntil(motion, () => joints.value('pan') === -30 && !motion.movers.busy);
+});
+
+test('every idle move names joints of its own station', () => {
+  const movers = new Movers(new Drive(FILE.joints), FILE.joints);
+  for (const { station, steps } of idleMoves(FILE)) {
+    for (const step of steps) {
+      for (const name of Object.keys({ ...step.aim, ...step.spin })) assert.ok(movers.jointsOf.get(station).includes(name), `${station} ${name}`);
+    }
+  }
+});

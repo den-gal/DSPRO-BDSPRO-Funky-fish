@@ -12,16 +12,51 @@
   .panel { background: var(--panel); backdrop-filter: blur(8px); border-radius: 10px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12); }
   #side { top: 12px; left: 12px; width: 17.5em; overflow-x: hidden; max-height: calc(100% - 24px); overflow-y: auto; padding: 12px 14px; box-sizing: border-box; }
   h1 { font-size: 15px; margin: 0 0 6px; letter-spacing: 0.02em; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+  summary { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; cursor: pointer; padding: 10px 0 6px; }
+  summary:hover { color: var(--accent); }
   #pose { display: grid; grid-template-columns: auto 1fr; gap: 0 1em; font-size: 18px; font-weight: 600; }
   #pose span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
   #state, #frame-state { margin-top: 4px; color: var(--muted); }
   #state.stale, #frame-state.stale { color: #b3261e; }
-  #stations { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  #stations { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
   button { font: inherit; padding: 4px 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); cursor: pointer; }
   button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   button:disabled { color: #a9afb5; cursor: default; }
-  #overview { grid-column: span 4; }
+  #overview { grid-column: span 2; }
+  /* One button folds every panel away; it stays, or there would be no way back without the key. */
+  #panels { top: 12px; right: 12px; padding: 6px 12px; z-index: 10; }
+  body.bare .panel:not(#loading), body.bare #camera { display: none; }
+  #widgets { top: 12px; left: calc(50% + 8.75em); transform: translateX(-50%); display: flex; gap: 4px; padding: 8px 10px 6px; max-width: calc(100vw - 38em); overflow-x: auto; box-sizing: border-box; }
+  #widgets[hidden] { display: none; }
+  #widgets button { border: 0; background: none; display: grid; justify-items: center; padding: 0 5px; line-height: 1.25; }
+  #widgets canvas { width: 92px; height: 92px; border-radius: 50%; border: 4px solid #9fcfae; background: #cdd0d4; transition: transform 0.15s; }
+  #widgets button:hover canvas { transform: scale(1.05); }
+  #widgets [data-state=busy] canvas { border-color: #e9c33c; }
+  #widgets [data-state=occupied] canvas { border-color: #6ea6ec; }
+  #widgets .focused canvas { box-shadow: 0 0 0 3px var(--accent); }
+  #widgets span { margin-top: 4px; font-weight: 600; }
+  #widgets small { color: #2e7d4a; }
+  #widgets [data-state=busy] small { color: #a87900; }
+  #widgets [data-state=occupied] small { color: #2f6fc4; }
+  #order { top: 52px; right: 12px; padding: 4px 34px 4px 12px; max-width: 17em; }
+  #order[hidden] { display: none; }
+  #order summary { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); padding: 4px 0; }
+  #order-close { position: absolute; top: 5px; right: 6px; width: 24px; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; }
+  #order-stations { padding: 2px 0 6px; }
+  #order-stations div { display: flex; align-items: center; gap: 8px; }
+  #order-stations i { width: 9px; height: 9px; border-radius: 50%; }
+  #order-stations span:last-child { margin-left: auto; color: var(--muted); }
+  #order-note { color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); padding: 5px 0 4px; }
+  #rack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 6px; }
+  #rack button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 0; }
+  #rack button.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #rack i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(27, 31, 36, 0.35); box-sizing: border-box; }
+  #rack-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #moves { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #moves .wide { grid-column: span 2; }
+  #moves-note, #rack-note { color: var(--muted); margin-top: 6px; }
+  #all-parts { border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-bottom: 4px; }
+  label[hidden] { display: none !important; }
   label { display: flex; align-items: center; gap: 6px; padding: 1px 0; cursor: pointer; }
   label input[type=range] { flex: 1; }
   #parts label { justify-content: space-between; }
@@ -65,18 +100,48 @@
   <h1>Factory</h1>
   <div id="pose"><span>Pan</span><span id="pan">-</span><span>Tilt</span><span id="tilt">-</span></div>
   <div id="state">Waiting for i/ptu/pos</div>
-  <h2>Go to</h2>
-  <div id="stations">
-    <button id="overview">Front view</button>
-  </div>
-  <h2>View</h2>
-  <label><input type="checkbox" id="show-lens" checked> Camera view</label>
-  <label><input type="checkbox" id="ao" checked> Ambient occlusion</label>
-  <label><input type="checkbox" id="shadows" checked> Shadows</label>
-  <label>Exposure <input type="range" id="exposure" min="0.4" max="2" step="0.05" value="1"></label>
-  <h2>Parts</h2>
-  <div id="parts"></div>
+  <details open>
+    <summary>Look at</summary>
+    <div id="stations">
+      <button id="overview">Whole factory</button>
+    </div>
+  </details>
+  <details id="rack-block">
+    <summary>Fill the rack</summary>
+    <div id="rack"></div>
+    <div id="rack-actions"><button id="rack-shuffle">Shuffle</button><button id="rack-reset">Reset</button></div>
+    <div id="rack-note">Click two places to swap them.</div>
+  </details>
+  <details id="moves-block" hidden>
+    <summary>Try a move</summary>
+    <div id="moves"></div>
+    <div id="moves-note">A new move may interrupt the last one. Play goes back to the order.</div>
+  </details>
+  <details>
+    <summary>Display</summary>
+    <label id="widgets-toggle" hidden><input type="checkbox" id="show-widgets" checked> Station views</label>
+    <label id="order-toggle" hidden><input type="checkbox" id="show-order" checked> Order status</label>
+    <label><input type="checkbox" id="show-lens" checked> What the camera sees</label>
+    <label title="Darker corners and gaps; turn it off if the picture is slow"><input type="checkbox" id="ao" checked> Soft shading</label>
+    <label title="Turn them off if the picture is slow"><input type="checkbox" id="shadows" checked> Shadows</label>
+    <label>Brightness <input type="range" id="exposure" min="0.4" max="2" step="0.05" value="1"></label>
+  </details>
+  <details>
+    <summary>Show or hide parts</summary>
+    <label id="all-parts"><input type="checkbox" id="every-part" checked> All parts</label>
+    <div id="parts"></div>
+  </details>
   <div id="notice"></div>
+</div>
+<button id="panels" class="fixed" title="Key H">Hide controls</button>
+<div id="widgets" class="panel fixed" hidden></div>
+<div id="order" class="panel fixed" hidden>
+  <details>
+    <summary id="order-now"></summary>
+    <div id="order-stations"></div>
+    <div id="order-note">States are recorded. The moves between them are a model.</div>
+  </details>
+  <button id="order-close" title="Hide; Display brings it back">&times;</button>
 </div>
 <div id="camera">
   <div id="lens-block">
@@ -99,568 +164,6 @@
   <div id="loading-text">Reading the list of parts</div>
   <div id="bar"><div></div></div>
 </div>
-<script type="module">
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { applyPose, findJoints, followFrames, followPose, showPoseNumbers, showState } from '/station_pose.js';
-import { Hoses, Joints, Player } from '/joint_player.js';
-
-const STATIONS = {
-  HBW: 'High-bay warehouse',
-  VGR: 'Vacuum gripper robot',
-  DPS: 'Delivery and pickup station',
-  MPO: 'Multi-processing station with oven',
-  SLD: 'Sorting line with colour detection',
-  SSC: 'Sensor station with the camera',
-  PLC: 'PLC',
-};
-// The part that holds the nodes pan, tilt and optical_centre (docs/camera/model.md).
-const CAMERA_PART = 'SSC';
-// The part whose box is "the factory" for the first view; the stations stand on it.
-const TRAY_PART = 'BASE';
-// A placeholder like the one of factory_io/sim/room_view.py: no document gives the field of view of the lens.
-const LENS_HORIZONTAL_FOV_DEG = 60;
-const FRAME_ASPECT = 4 / 3;
-// Where the eye stands for the first view, as seen from the target: in front of
-// the tray at the height of a standing person, like photo 1 of
-// assets/factory_24v/studio.py ("front"), in glTF axes.
-const FRONT_DIRECTION = new THREE.Vector3(-0.02, 1.0, 1.28).normalize();
-const FLIGHT_S = 0.9;
-// Below this frame rate while moving, ambient occlusion waits until the view stands still.
-const SLOW_FRAME_MS = 34;
-// Background and the fog that hides where the floor ends: one colour, so the floor has no horizon.
-const STUDIO = new THREE.Color(0xcdd0d4);
-const query = new URLSearchParams(location.search);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-// Khronos PBR Neutral keeps the hue of a base colour: ACES pushes the red of the blocks towards orange, AgX towards pink.
-renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// Drawing the shadow map is a second pass over 3 million triangles; it only changes when something moves.
-renderer.shadowMap.autoUpdate = false;
-document.body.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = STUDIO;
-scene.fog = new THREE.Fog(STUDIO, 4, 12);
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-// The room gives soft light from all sides; the key light gives shape and shadows.
-scene.environmentIntensity = 0.6;
-
-const key = new THREE.DirectionalLight(0xfff3e4, 2.2);
-// High from the left and a little from the back: the shadows fall towards the
-// person at the front of the tray, where they can be seen, and the fronts still get light.
-const KEY_DIRECTION = new THREE.Vector3(-0.8, 1.6, -0.25).normalize();
-key.castShadow = true;
-key.shadow.mapSize.set(4096, 4096);
-key.shadow.bias = -0.0002;
-key.shadow.normalBias = 0.0008;
-scene.add(key, key.target);
-// A cool light from behind draws the outlines of the black parts against the floor.
-const rim = new THREE.DirectionalLight(0xdfe8ff, 0.7);
-rim.position.set(0.6, 0.8, -1.2);
-scene.add(rim);
-
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(40, 40),
-  new THREE.MeshStandardMaterial({ color: 0xbfc2c6, roughness: 0.92 }),
-);
-floor.rotation.x = -Math.PI / 2;
-// Just under Y = 0, where the model stands, so that the tray does not flicker into the floor.
-floor.position.y = -0.0005;
-floor.receiveShadow = true;
-scene.add(floor);
-
-// Lines drawn over the model go on layer 1: the eye sees them, the camera of the station does not.
-const OVERLAY_LAYER = 1;
-const eye = new THREE.PerspectiveCamera(35, 1, 0.02, 30);
-eye.layers.enable(OVERLAY_LAYER);
-eye.position.set(-0.12, 1.05, 1.3);
-const controls = new OrbitControls(eye, renderer.domElement);
-controls.target.set(-0.1, 0.05, 0.02);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.screenSpacePanning = true;
-controls.zoomToCursor = true;
-controls.minDistance = 0.08;
-controls.maxDistance = 6;
-// Under the floor there is nothing to see.
-controls.maxPolarAngle = THREE.MathUtils.degToRad(88);
-controls.update();
-
-const lens = new THREE.PerspectiveCamera(
-  THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(LENS_HORIZONTAL_FOV_DEG / 2)) / FRAME_ASPECT)),
-  FRAME_ASPECT, 0.01, 20,
-);
-
-// Multisampled, because the composer's targets do not get the antialiasing of the canvas.
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, eye));
-const gtao = new GTAOPass(scene, eye, 1, 1);
-// Metres: the gaps between fischertechnik blocks are a few millimetres, a station some centimetres.
-gtao.updateGtaoMaterial({ radius: 0.035, distanceExponent: 1.5, thickness: 0.02, scale: 1.1, samples: 16 });
-gtao.updatePdMaterial({ radius: 6, samples: 16 });
-gtao.blendIntensity = 0.9;
-composer.addPass(gtao);
-composer.addPass(new OutputPass());
-
-function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(window.innerWidth, window.innerHeight);
-  eye.aspect = window.innerWidth / window.innerHeight;
-  // The middle of the picture is the middle of the space right of the side panel, not of the window.
-  const shift = document.getElementById('side').getBoundingClientRect().right / 2;
-  eye.setViewOffset(window.innerWidth, window.innerHeight, -shift, 0, window.innerWidth, window.innerHeight);
-  eye.updateProjectionMatrix();
-  invalidate();
-}
-
-// --- What is drawn, and when -------------------------------------------------
-
-let dirty = true;
-let lastMotionAt = 0;
-let occlusionShown = false;
-let occlusionWhileMoving = true;
-let slowFrames = 0;
-function invalidate() { dirty = true; }
-function shadowsChanged() { renderer.shadowMap.needsUpdate = true; invalidate(); }
-window.addEventListener('resize', resize);
-resize();
-
-const lensElement = document.getElementById('lens');
-const lensWanted = () => document.getElementById('show-lens').checked && lensMount !== null;
-
-function draw(withOcclusion) {
-  gtao.enabled = withOcclusion;
-  composer.render();
-  if (lensWanted()) {
-    // The view of the station's camera goes into the canvas where the empty #lens box lies over it.
-    const box = lensElement.getBoundingClientRect();
-    const left = box.left + lensElement.clientLeft;
-    const bottom = window.innerHeight - (box.top + lensElement.clientTop + lensElement.clientHeight);
-    renderer.setScissorTest(true);
-    renderer.setScissor(left, bottom, lensElement.clientWidth, lensElement.clientHeight);
-    renderer.setViewport(left, bottom, lensElement.clientWidth, lensElement.clientHeight);
-    renderer.render(scene, lens);
-    renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
-  }
-}
-
-// --- Parts -------------------------------------------------------------------
-
-const parts = new Map();
-const loaded = new THREE.Group();
-scene.add(loaded);
-let joints = null;
-let lensMount = null;
-let userMoved = false;
-controls.addEventListener('start', () => { userMoved = true; flight = null; });
-
-function megabytes(bytes) { return bytes < 1e6 ? Math.ceil(bytes / 1e3) + ' kB' : (bytes / 1e6).toFixed(1) + ' MB'; }
-
-function listPart(part) {
-  const row = document.createElement('label');
-  row.innerHTML = '<input type="checkbox" checked disabled><span></span><span class="size"></span>';
-  row.querySelector('span').textContent = part.name;
-  row.title = part.file + (part.drawn_by ? ', drawn by ' + part.drawn_by : '');
-  const box = row.querySelector('input');
-  box.addEventListener('change', () => {
-    if (part.object) part.object.visible = box.checked;
-    shadowsChanged();
-  });
-  document.getElementById('parts').appendChild(row);
-  part.row = row;
-}
-
-function showPartState(part, text, className = '') {
-  const size = part.row.querySelector('.size');
-  size.textContent = text;
-  size.className = 'size ' + className;
-}
-
-function boxOf(names) {
-  const box = new THREE.Box3();
-  for (const name of names) {
-    const part = parts.get(name);
-    if (part?.box) box.union(part.box);
-  }
-  return box;
-}
-
-// The key light's shadow covers exactly what is loaded, so its texels stay as small as they can.
-function fitShadow() {
-  const box = boxOf(parts.keys());
-  if (box.isEmpty()) return;
-  const sphere = box.getBoundingSphere(new THREE.Sphere());
-  key.target.position.copy(sphere.center);
-  key.position.copy(sphere.center).addScaledVector(KEY_DIRECTION, sphere.radius * 3);
-  const camera = key.shadow.camera;
-  camera.left = camera.bottom = -sphere.radius;
-  camera.right = camera.top = sphere.radius;
-  camera.near = sphere.radius;
-  camera.far = sphere.radius * 5;
-  camera.updateProjectionMatrix();
-  shadowsChanged();
-}
-
-function addCameraOverlay(mount) {
-  // Short: a long pyramid crosses half the factory and hides more than it shows.
-  const far = 0.12;
-  const halfWidth = far * Math.tan(THREE.MathUtils.degToRad(LENS_HORIZONTAL_FOV_DEG / 2));
-  const halfHeight = halfWidth / FRAME_ASPECT;
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * halfWidth, y * halfHeight, -far));
-  const points = [];
-  corners.forEach((corner, i) => points.push(new THREE.Vector3(), corner, corner, corners[(i + 1) % 4]));
-  // The optical axis goes on to show where the camera points.
-  points.push(new THREE.Vector3(), new THREE.Vector3(0, 0, -0.5));
-  const lines = new THREE.LineSegments(
-    new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({ color: 0x1565c0, toneMapped: false, fog: false }),
-  );
-  lines.layers.set(OVERLAY_LAYER);
-  mount.add(lines);
-  return lines;
-}
-
-let overlay = null;
-
-function placePart(part, gltf) {
-  const object = new THREE.Group();
-  // Not the part's name: that belongs to the root node in its file, which hand-overs and hoses address.
-  object.name = 'part ' + part.name;
-  object.position.fromArray(part.translation ?? [0, 0, 0]);
-  object.quaternion.fromArray(part.rotation ?? [0, 0, 0, 1]);
-  object.add(gltf.scene);
-  object.traverse((node) => {
-    if (node.isMesh) {
-      node.castShadow = true;
-      node.receiveShadow = true;
-    }
-  });
-  object.visible = part.row.querySelector('input').checked;
-  loaded.add(object);
-  object.updateMatrixWorld(true);
-  part.object = object;
-  part.box = new THREE.Box3().setFromObject(object);
-
-  if (part.name === CAMERA_PART) {
-    joints = findJoints(object);
-    lensMount = object.getObjectByName('optical_centre') ?? null;
-    if (lensMount) {
-      lensMount.add(lens);
-      overlay = addCameraOverlay(lensMount);
-      overlay.visible = document.getElementById('show-lens').checked;
-    }
-    document.getElementById('lens-block').hidden = !lensMount || !document.getElementById('show-lens').checked;
-    // With joints.json the camera follows the joint rule, once every part is there.
-    if (!jointSpec) applyPose(joints, pose.shown);
-  }
-  const button = document.querySelector(`#stations button[data-part="${part.name}"]`);
-  if (button) button.disabled = false;
-  if (part.name === TRAY_PART && !userMoved) frameFront(false);
-  fitShadow();
-}
-
-async function loadParts() {
-  const loading = document.getElementById('loading');
-  const text = document.getElementById('loading-text');
-  const bar = document.querySelector('#bar div');
-  const notice = document.getElementById('notice');
-
-  const response = await fetch('/factory/assembly.json');
-  if (!response.ok) {
-    text.textContent = 'No list of parts: assets/factory_24v/assembly.json is missing';
-    return;
-  }
-  const manifest = await response.json();
-  const jointResponse = await fetch('/factory/joints.json');
-  jointSpec = jointResponse.ok ? await jointResponse.json() : null;
-  for (const entry of manifest.parts) {
-    const part = { ...entry, url: '/factory/' + entry.file, bytes: null };
-    parts.set(part.name, part);
-    listPart(part);
-  }
-
-  // The sizes first, so that the light parts appear at once and the heavy stations last.
-  await Promise.all([...parts.values()].map(async (part) => {
-    const head = await fetch(part.url, { method: 'HEAD' }).catch(() => null);
-    if (head?.ok) part.bytes = Number(head.headers.get('Content-Length'));
-  }));
-  const missing = [...parts.values()].filter((part) => part.bytes === null);
-  for (const part of missing) showPartState(part, 'missing', 'missing');
-  const queue = [...parts.values()].filter((part) => part.bytes !== null).sort((a, b) => a.bytes - b.bytes);
-  const total = queue.reduce((sum, part) => sum + part.bytes, 0);
-  for (const part of queue) showPartState(part, megabytes(part.bytes));
-
-  // The server sends the web-weight parts of optimise.sh where they exist; those are meshopt-compressed.
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  let done = 0;
-  const failed = [];
-  for (const [index, part] of queue.entries()) {
-    text.textContent = `Loading ${part.name} (${index + 1} of ${queue.length}), ${megabytes(done)} of ${megabytes(total)}`;
-    showPartState(part, '0 %', 'loading');
-    try {
-      const gltf = await loader.loadAsync(part.url, (progress) => {
-        bar.style.width = (100 * (done + progress.loaded) / total).toFixed(1) + '%';
-        showPartState(part, Math.round(100 * progress.loaded / part.bytes) + ' %', 'loading');
-      });
-      placePart(part, gltf);
-      showPartState(part, megabytes(part.bytes));
-      part.row.querySelector('input').disabled = false;
-    } catch (error) {
-      console.error(part.name, error);
-      failed.push(part);
-      showPartState(part, 'failed', 'missing');
-    }
-    done += part.bytes;
-    bar.style.width = (100 * done / total).toFixed(1) + '%';
-    // Parsing a station blocks the page for a moment; let it draw what is there before the next one.
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  }
-
-  const absent = [...missing.map((part) => part.name + ' (' + part.file + ' missing)'), ...failed.map((part) => part.name + ' (' + part.file + ' unreadable)')];
-  notice.textContent = absent.length ? 'Not shown: ' + absent.join(', ') : '';
-  text.textContent = `${queue.length - failed.length} of ${parts.size} parts, ${megabytes(total)}` + (absent.length ? `; ${absent.length} not shown` : '');
-  if (!userMoved) frameFront(false);
-  const station = query.get('station');
-  if (station && parts.get(station)?.box) flyTo(viewOfBox(parts.get(station).box, eye.position.clone().sub(controls.target)), false);
-  const animationProblems = await startJoints();
-  if (animationProblems.length) notice.textContent = (notice.textContent ? notice.textContent + '. ' : '') + animationProblems.join(', ');
-  if (!absent.length || player) setTimeout(() => loading.classList.add('done'), 1500);
-  // For a headless browser that takes a screenshot: everything that will be drawn is there.
-  document.body.dataset.loaded = 'true';
-}
-
-// --- Joints and timeline -----------------------------------------------------
-
-let jointSpec = null;
-let factoryJoints = null;
-let hoses = null;
-let player = null;
-let playing = false;
-let time = 0;
-let shownTime = null;
-let cameraWasLive = null;
-const CAMERA_JOINTS = new Set(['pan', 'tilt']);
-// The live pose (or one fixed in the address) drives the camera; without it, the timeline does.
-const cameraIsLive = () => pose.lastEventAt !== null || pose.fixedFromAddress;
-
-function poseCamera() {
-  if (factoryJoints?.has('pan')) {
-    const moved = factoryJoints.setJoint('pan', pose.shown.pan);
-    return factoryJoints.setJoint('tilt', pose.shown.tilt) || moved;
-  }
-  applyPose(joints, pose.shown);
-  return true;
-}
-
-// Joints once every part is loaded, then the timeline of ?timeline=NAME; what is missing for them.
-async function startJoints() {
-  const problems = [];
-  if (!jointSpec) return problems;
-  factoryJoints = new Joints(jointSpec, loaded);
-  if (factoryJoints.missing.length) problems.push('joints not in the model: ' + factoryJoints.missing.join(', '));
-  hoses = new Hoses(loaded);
-  problems.push(...hoses.problems);
-  poseCamera();
-  hoses.update();
-  shadowsChanged();
-  const name = query.get('timeline');
-  if (!name) return problems;
-  const response = await fetch('/timelines/' + encodeURIComponent(name) + '.json');
-  if (!response.ok) return [...problems, 'no timeline ' + name];
-  player = new Player(await response.json(), factoryJoints, loaded, loaded);
-  problems.push(...player.problems);
-  const scrub = document.getElementById('scrub');
-  scrub.max = player.duration;
-  time = Math.min(Number(query.get('t') ?? 0), player.duration);
-  playing = query.get('play') !== '0';
-  document.getElementById('transport').hidden = false;
-  document.getElementById('play').textContent = playing ? 'Pause' : 'Play';
-  return problems;
-}
-
-document.getElementById('play').addEventListener('click', () => {
-  if (!player) return;
-  if (!playing && time >= player.duration) time = 0;
-  playing = !playing;
-  document.getElementById('play').textContent = playing ? 'Pause' : 'Play';
-});
-document.getElementById('scrub').addEventListener('input', (event) => { time = Number(event.target.value); });
-
-// Advances the clock of the timeline and puts the model at it; true if anything moved.
-function stepTimeline(seconds) {
-  if (!player) return false;
-  if (playing) {
-    time += seconds * Number(document.getElementById('speed').value);
-    if (time >= player.duration) {
-      if (document.getElementById('loop').checked) {
-        time %= player.duration;
-      } else {
-        time = player.duration;
-        playing = false;
-        document.getElementById('play').textContent = 'Play';
-      }
-    }
-  }
-  const live = cameraIsLive();
-  if (time === shownTime && live === cameraWasLive) return false;
-  player.setState(time, live ? CAMERA_JOINTS : null);
-  shownTime = time;
-  cameraWasLive = live;
-  document.getElementById('scrub').value = time;
-  document.getElementById('clock').textContent = time.toFixed(1) + ' / ' + player.duration.toFixed(1) + ' s';
-  return true;
-}
-
-// --- Moving the eye ----------------------------------------------------------
-
-let flight = null;
-
-// Eye and target that show box whole, looked at from direction.
-function viewOfBox(box, direction, margin = 1.1) {
-  const sphere = box.getBoundingSphere(new THREE.Sphere());
-  const halfFov = THREE.MathUtils.degToRad(eye.fov / 2);
-  const fitFov = Math.min(halfFov, Math.atan(Math.tan(halfFov) * eye.aspect));
-  const distance = Math.max(controls.minDistance * 2, margin * sphere.radius / Math.sin(fitFov));
-  return { target: sphere.center.clone(), position: sphere.center.clone().addScaledVector(direction.clone().normalize(), distance) };
-}
-
-function frameFront(animated) {
-  const box = boxOf([TRAY_PART]);
-  if (box.isEmpty()) return;
-  // A tray is wide and flat: its bounding sphere is much higher than it, so less margin than for a station.
-  flyTo(viewOfBox(box, FRONT_DIRECTION, 0.7), animated);
-}
-
-// A station is seen from where the eye is now, but from above enough to look into it.
-function stationDirection() {
-  const direction = eye.position.clone().sub(controls.target).normalize();
-  const elevation = THREE.MathUtils.clamp(Math.asin(direction.y), THREE.MathUtils.degToRad(25), THREE.MathUtils.degToRad(60));
-  const flat = new THREE.Vector3(direction.x, 0, direction.z);
-  if (flat.lengthSq() < 1e-6) flat.set(0, 0, 1);
-  flat.normalize().multiplyScalar(Math.cos(elevation));
-  return flat.setY(Math.sin(elevation));
-}
-
-function flyTo(view, animated = true) {
-  if (!animated) {
-    eye.position.copy(view.position);
-    controls.target.copy(view.target);
-    controls.update();
-    flight = null;
-    invalidate();
-    return;
-  }
-  flight = { from: { position: eye.position.clone(), target: controls.target.clone() }, to: view, elapsed: 0 };
-}
-
-function stepFlight(seconds) {
-  if (!flight) return false;
-  flight.elapsed += seconds;
-  const t = Math.min(1, flight.elapsed / FLIGHT_S);
-  const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  eye.position.lerpVectors(flight.from.position, flight.to.position, eased);
-  controls.target.lerpVectors(flight.from.target, flight.to.target, eased);
-  if (t === 1) flight = null;
-  return true;
-}
-
-const stationButtons = document.getElementById('stations');
-for (const [name, title] of Object.entries(STATIONS)) {
-  const button = document.createElement('button');
-  button.textContent = name;
-  button.title = title;
-  button.dataset.part = name;
-  button.disabled = true;
-  button.addEventListener('click', () => {
-    const part = parts.get(name);
-    if (part?.box) flyTo(viewOfBox(part.box, stationDirection()));
-  });
-  stationButtons.appendChild(button);
-}
-document.getElementById('overview').addEventListener('click', () => frameFront(true));
-
-// --- Settings ----------------------------------------------------------------
-
-const lensToggle = document.getElementById('show-lens');
-const occlusionToggle = document.getElementById('ao');
-const shadowToggle = document.getElementById('shadows');
-const exposure = document.getElementById('exposure');
-if (query.get('ao') === '0') occlusionToggle.checked = false;
-if (query.get('lens') === '0') lensToggle.checked = false;
-if (query.has('exposure')) exposure.value = query.get('exposure');
-renderer.toneMappingExposure = Number(exposure.value);
-
-lensToggle.addEventListener('change', () => {
-  document.getElementById('lens-block').hidden = !lensToggle.checked || !lensMount;
-  if (overlay) overlay.visible = lensToggle.checked;
-  invalidate();
-});
-occlusionToggle.addEventListener('change', () => { occlusionWhileMoving = true; slowFrames = 0; invalidate(); });
-shadowToggle.addEventListener('change', () => { key.castShadow = shadowToggle.checked; shadowsChanged(); });
-exposure.addEventListener('input', () => { renderer.toneMappingExposure = Number(exposure.value); invalidate(); });
-lensElement.addEventListener('click', () => { document.getElementById('camera').classList.toggle('large'); invalidate(); });
-document.getElementById('lens-block').hidden = true;
-
-// --- Pose and frames ---------------------------------------------------------
-
-const pose = followPose(showPoseNumbers);
-const frames = followFrames(document.getElementById('frame'));
-
-const clock = new THREE.Clock();
-renderer.setAnimationLoop(() => {
-  const seconds = Math.min(clock.getDelta(), 0.1);
-  let moving = stepFlight(seconds);
-  // update() is true while the damping still carries the eye along.
-  moving = controls.update() || moving;
-  // The eye moving leaves the shadows as they are; the model moving does not.
-  let modelMoved = pose.step(seconds) && (cameraIsLive() || !player) && poseCamera();
-  modelMoved = stepTimeline(seconds) || modelMoved;
-  if (modelMoved) hoses?.update();
-  if (modelMoved) {
-    renderer.shadowMap.needsUpdate = true;
-    moving = true;
-  }
-  showState(document.getElementById('state'), pose.state());
-  showState(document.getElementById('frame-state'), frames.state());
-
-  const now = performance.now();
-  const occlusion = occlusionToggle.checked;
-  if (moving) {
-    // Judged on frames that had occlusion; once too slow, it waits for the eye to stop.
-    if (occlusion && occlusionWhileMoving && now - lastMotionAt < 100) {
-      slowFrames = seconds * 1000 > SLOW_FRAME_MS ? slowFrames + 1 : 0;
-      if (slowFrames > 10) occlusionWhileMoving = false;
-    }
-    lastMotionAt = now;
-    draw(occlusion && occlusionWhileMoving);
-    occlusionShown = occlusion && occlusionWhileMoving;
-    dirty = false;
-  } else if (dirty || (occlusion && !occlusionShown && now - lastMotionAt > 250)) {
-    draw(occlusion);
-    occlusionShown = occlusion;
-    dirty = false;
-  }
-});
-
-loadParts().catch((error) => {
-  console.error(error);
-  document.getElementById('loading-text').textContent = 'Loading failed: ' + error.message;
-});
-</script>
+<script type="module" src="/page/main.js"></script>
 </body>
 </html>

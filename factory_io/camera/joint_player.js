@@ -1,3 +1,4 @@
+// @ts-check
 // The joints of the factory model and the timelines that move them
 // (docs/factory_model/joints.md, docs/factory_model/animation.md).
 //
@@ -6,6 +7,17 @@
 // therefore gives the same picture as playing up to there, and a live source
 // can later set joints through the same setJoint().
 import * as THREE from 'three';
+import { valueAt } from './page/track.js';
+
+/** @import { JointSpec, JointsFile, Key, Timeline } from './page/formats.js' */
+/** @typedef {{ position: THREE.Vector3, quaternion: THREE.Quaternion }} Place */
+/** @typedef {{ links: THREE.Object3D[], rest: Place[], pitch: number }} Chain */
+/** @typedef {JointSpec & { object: THREE.Object3D, axis: THREE.Vector3, restPosition: THREE.Vector3, restQuaternion: THREE.Quaternion, value: number, chain: Chain | null }} Joint */
+/** A hand-over; what is null at first is worked out by prepare().
+ * @typedef {{ time: number, node: THREE.Object3D, parent: THREE.Object3D, belt: string | null, atMm?: [number, number, number], slide: number,
+ *   local: THREE.Matrix4 | null, slideFrom: THREE.Vector3, beltAt: number, beltStep: THREE.Vector3 }} Event */
+/** @typedef {{ holder: THREE.Object3D, local: THREE.Vector3 }} Anchor */
+/** @typedef {{ node: THREE.Object3D, tube: THREE.Mesh, anchors: Anchor[], radius: number, points: THREE.Vector3[] | null }} Hose */
 
 const AXES = {
   '+X': new THREE.Vector3(1, 0, 0), '-X': new THREE.Vector3(-1, 0, 0),
@@ -15,10 +27,38 @@ const AXES = {
 const UP = new THREE.Vector3(0, 1, 0);
 const MM = 0.001;
 
+// The links of a belt in the order of the loop (their names end in their number), and where each is at rest.
+/** @param {THREE.Object3D | undefined} group @returns {Chain | null} */
+function chainOf(group) {
+  if (!group || group.children.length < 3) return null;
+  const number = (/** @type {THREE.Object3D} */ node) => Number(/(\d+)$/.exec(node.name)?.[1] ?? 0);
+  const links = [...group.children].sort((a, b) => number(a) - number(b));
+  const rest = links.map((node) => ({ position: node.position.clone(), quaternion: node.quaternion.clone() }));
+  return { links, rest, pitch: rest[0].position.distanceTo(rest[1].position) };
+}
+
+// Moves every link along the loop: it goes to where the links ahead of it are at rest.
+/** @param {Chain} chain @param {number} metres */
+function runChain({ links, rest, pitch }, metres) {
+  const count = links.length;
+  const steps = metres / pitch;
+  const whole = Math.floor(steps);
+  const share = steps - whole;
+  links.forEach((node, i) => {
+    const from = rest[(((i + whole) % count) + count) % count];
+    const to = rest[(((i + whole + 1) % count) + count) % count];
+    node.position.lerpVectors(from.position, to.position, share);
+    node.quaternion.slerpQuaternions(from.quaternion, to.quaternion, share);
+  });
+}
+
 // The joints of joints.json that are in the scene below root, each able to take a value.
 export class Joints {
+  /** @param {JointsFile} spec @param {THREE.Object3D} root */
   constructor(spec, root) {
+    /** @type {Map<string, Joint>} */
     this.byName = new Map();
+    /** @type {string[]} */
     this.missing = [];
     for (const joint of spec.joints) {
       const node = root.getObjectByName(joint.node);
@@ -26,66 +66,57 @@ export class Joints {
       // The file says in which pose it was exported; joints.json may be of a newer build.
       const rest = node.userData.rest ?? joint.rest;
       this.byName.set(joint.name, {
-        ...joint, node, rest,
+        ...joint, object: node, rest,
         axis: AXES[joint.axis_gltf],
         restPosition: node.position.clone(),
         restQuaternion: node.quaternion.clone(),
         value: rest,
+        chain: joint.links ? chainOf(root.getObjectByName(joint.links)) : null,
       });
     }
   }
 
+  /** @param {string} name */
   has(name) { return this.byName.has(name); }
 
+  /** @param {string} name */
+  value(name) { return this.byName.get(name)?.value ?? 0; }
+
   // The joint rule of joints.md: from the exported transform, in the node's own frame. True if it moved.
+  /** @param {string} name @param {number} value */
   setJoint(name, value) {
     const joint = this.byName.get(name);
     if (!joint || joint.value === value) return false;
     joint.value = value;
     const delta = value - joint.rest;
     if (joint.kind === 'prismatic') {
-      joint.node.position.copy(joint.axis).applyQuaternion(joint.restQuaternion).multiplyScalar(delta * MM).add(joint.restPosition);
+      joint.object.position.copy(joint.axis).applyQuaternion(joint.restQuaternion).multiplyScalar(delta * MM).add(joint.restPosition);
     } else {
-      joint.node.quaternion.copy(joint.restQuaternion).multiply(new THREE.Quaternion().setFromAxisAngle(joint.axis, THREE.MathUtils.degToRad(delta)));
+      joint.object.quaternion.copy(joint.restQuaternion).multiply(new THREE.Quaternion().setFromAxisAngle(joint.axis, THREE.MathUtils.degToRad(delta)));
     }
+    if (joint.chain) runChain(joint.chain, delta * (joint.belt_mm_per_deg ?? 0) * MM);
     return true;
   }
 
   // Where the top of a belt goes in the world when its roller turns by one degree, in metres.
+  /** @param {string} name */
   beltStep(name) {
     const joint = this.byName.get(name);
     if (!joint?.belt_mm_per_deg) return null;
-    const axis = joint.axis.clone().applyQuaternion(joint.node.getWorldQuaternion(new THREE.Quaternion()));
+    const axis = joint.axis.clone().applyQuaternion(joint.object.getWorldQuaternion(new THREE.Quaternion()));
     return axis.cross(UP).normalize().multiplyScalar(joint.belt_mm_per_deg * MM);
   }
-}
-
-function eased(u) { return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }
-
-// Value of a track [[t, value, "ease"?], ...] at time t: the first value before it, the last after it.
-export function valueAt(track, t) {
-  if (t <= track[0][0]) return track[0][1];
-  const last = track[track.length - 1];
-  if (t >= last[0]) return last[1];
-  let low = 0;
-  let high = track.length - 1;
-  while (high - low > 1) {
-    const middle = (low + high) >> 1;
-    if (track[middle][0] <= t) low = middle; else high = middle;
-  }
-  const [t0, v0] = track[low];
-  const [t1, v1, ease] = track[high];
-  const u = (t - t0) / (t1 - t0);
-  return v0 + (v1 - v0) * (ease === 'ease' ? eased(u) : u);
 }
 
 // A timeline on the joints and the workpieces below root. carrier is where
 // a piece on a belt hangs while the belt carries it (the factory's root).
 export class Player {
+  /** @param {Timeline} timeline @param {Joints} joints @param {THREE.Object3D} root @param {THREE.Object3D} carrier */
   constructor(timeline, joints, root, carrier) {
     this.timeline = timeline;
     this.joints = joints;
     this.duration = timeline.duration;
+    /** @type {string[]} */
     this.problems = [];
     this.tracks = Object.entries(timeline.tracks).filter(([name]) => {
       if (joints.has(name)) return true;
@@ -93,8 +124,9 @@ export class Player {
       return false;
     });
     this.carrier = carrier;
+    /** @type {Event[]} */
     this.events = [];
-    for (const [time, nodeName, parentName, atMm] of timeline.attach ?? []) {
+    for (const [time, nodeName, parentName, atMm, slide] of timeline.attach ?? []) {
       const node = root.getObjectByName(nodeName);
       const belt = joints.beltStep(parentName) ? parentName : null;
       const parent = belt ? carrier : root.getObjectByName(parentName);
@@ -102,18 +134,23 @@ export class Player {
         this.problems.push(`hand-over at ${time} s: no ${node ? parentName : nodeName}`);
         continue;
       }
-      this.events.push({ time, node, parent, belt, atMm });
+      this.events.push({
+        time, node, parent, belt, atMm, slide: atMm && slide ? Math.max(slide, 0) : 0,
+        local: null, slideFrom: new THREE.Vector3(), beltAt: 0, beltStep: new THREE.Vector3(),
+      });
     }
     this.events.sort((a, b) => a.time - b.time);
+    /** Where each piece is before its first hand-over. @type {Map<THREE.Object3D, { parent: THREE.Object3D, matrix: THREE.Matrix4 }>} */
     this.pieces = new Map();
     for (const event of this.events) {
-      if (!this.pieces.has(event.node)) {
-        this.pieces.set(event.node, { parent: event.node.parent, matrix: event.node.matrix.clone(), shown: null });
+      if (!this.pieces.has(event.node) && event.node.parent) {
+        this.pieces.set(event.node, { parent: event.node.parent, matrix: event.node.matrix.clone() });
       }
     }
     this.prepare();
   }
 
+  /** @param {number} t @param {Set<string>} [skip] */
   setJoints(t, skip) {
     let moved = false;
     for (const [name, track] of this.tracks) {
@@ -134,16 +171,20 @@ export class Player {
       this.carrier.updateMatrixWorld(true);
       event.node.updateWorldMatrix(true, false);
       world.copy(event.node.matrixWorld);
-      if (event.atMm) world.setPosition(event.atMm[0] * MM, event.atMm[1] * MM, event.atMm[2] * MM);
       event.parent.updateWorldMatrix(true, false);
-      event.local = event.parent.matrixWorld.clone().invert().multiply(world);
+      const toHolder = event.parent.matrixWorld.clone().invert();
+      // Where the slide starts, as seen from the holder: the place the piece has at the hand-over.
+      if (event.slide) event.slideFrom = new THREE.Vector3().setFromMatrixPosition(toHolder.clone().multiply(world));
+      if (event.atMm) world.setPosition(event.atMm[0] * MM, event.atMm[1] * MM, event.atMm[2] * MM);
+      event.local = toHolder.multiply(world);
       if (event.belt) {
         event.beltAt = valueAt(this.timeline.tracks[event.belt] ?? [[0, 0]], event.time);
-        event.beltStep = this.joints.beltStep(event.belt);
+        event.beltStep = this.joints.beltStep(event.belt) ?? event.beltStep;
       }
     }
   }
 
+  /** @param {THREE.Object3D} node @param {THREE.Object3D} parent @param {THREE.Matrix4} matrix */
   place(node, parent, matrix) {
     if (node.parent !== parent) parent.add(node);
     node.matrix.copy(matrix);
@@ -151,29 +192,39 @@ export class Player {
   }
 
   // The piece where its last hand-over up to t put it.
+  /** @param {THREE.Object3D} node @param {number} t */
   show(node, t) {
+    /** @type {Event | null} */
     let holder = null;
     for (const event of this.events) {
       if (event.time > t) break;
       // A hand-over without local is the one prepare() is working out right now.
       if (event.node === node && event.local) holder = event;
     }
-    if (!holder) {
+    if (!holder?.local) {
       const piece = this.pieces.get(node);
-      this.place(node, piece.parent, piece.matrix);
+      if (piece) this.place(node, piece.parent, piece.matrix);
       return;
     }
-    if (!holder.belt) {
+    const sliding = holder.slide && t < holder.time + holder.slide;
+    if (!holder.belt && !sliding) {
       this.place(node, holder.parent, holder.local);
       return;
     }
-    const turned = valueAt(this.timeline.tracks[holder.belt], t) - holder.beltAt;
+    const position = new THREE.Vector3().setFromMatrixPosition(holder.local);
+    if (sliding) {
+      // A piece that slides down a chute starts slowly and gains speed.
+      const u = (t - holder.time) / holder.slide;
+      position.lerpVectors(holder.slideFrom, position, u * u);
+    }
+    if (holder.belt) position.addScaledVector(holder.beltStep, valueAt(this.timeline.tracks[holder.belt], t) - holder.beltAt);
     const carried = holder.local.clone();
-    carried.setPosition(new THREE.Vector3().setFromMatrixPosition(holder.local).addScaledVector(holder.beltStep, turned));
+    carried.setPosition(position);
     this.place(node, holder.parent, carried);
   }
 
   // Everything where it is at time t. skip: joints that another source drives (the live camera pose).
+  /** @param {number} t @param {Set<string>} [skip] */
   setState(t, skip) {
     t = Math.min(Math.max(t, 0), this.duration);
     this.setJoints(t, skip);
@@ -188,17 +239,23 @@ export class Player {
 // which would tear when the axes move (docs/factory_model/parts/pneumatics.md).
 // At the exported pose the tube is the exported mesh: both are the same curve.
 export class Hoses {
+  /** @param {THREE.Object3D} root */
   constructor(root) {
-    this.hoses = [];
+    /** @type {THREE.Object3D[]} */
+    const nodes = [];
+    /** @type {string[]} */
     this.problems = [];
     root.traverse((node) => {
       const points = node.userData.flex_points;
-      if (Array.isArray(points) && points.length >= 2) this.hoses.push(node);
+      if (Array.isArray(points) && points.length >= 2) nodes.push(node);
     });
-    this.hoses = this.hoses.map((node) => this.flexible(node, root)).filter(Boolean);
+    /** @type {Hose[]} */
+    this.hoses = nodes.flatMap((node) => this.flexible(node, root) ?? []);
   }
 
+  /** @param {THREE.Object3D} node @param {THREE.Object3D} root @returns {Hose | null} */
   flexible(node, root) {
+    /** @type {Anchor[]} */
     const anchors = [];
     for (const point of node.userData.flex_points) {
       const holder = root.getObjectByName(point.node);
@@ -210,15 +267,16 @@ export class Hoses {
       // Blender (x, y, z) is glTF (x, z, -y).
       anchors.push({ holder, local: new THREE.Vector3(x, z, -y).multiplyScalar(MM) });
     }
-    let material = null;
-    node.traverse((child) => { if (!material && child.isMesh) material = child.material; });
-    const tube = new THREE.Mesh(new THREE.BufferGeometry(), material ?? new THREE.MeshStandardMaterial({ color: 0x1e5aa8 }));
+    /** @type {THREE.Mesh[]} */
+    const meshes = [];
+    node.traverse((child) => { if (child instanceof THREE.Mesh) meshes.push(child); });
+    const tube = new THREE.Mesh(new THREE.BufferGeometry(), meshes[0]?.material ?? new THREE.MeshStandardMaterial({ color: 0x1e5aa8 }));
     tube.name = node.name + '_flex';
     tube.castShadow = true;
     tube.receiveShadow = true;
     // The tube is built in world coordinates, so it hangs where the world is.
     tube.matrixAutoUpdate = false;
-    node.parent.add(tube);
+    (node.parent ?? root).add(tube);
     node.visible = false;
     return { node, tube, anchors, radius: (node.userData.flex_radius_mm ?? 2) * MM, points: null };
   }
@@ -231,12 +289,15 @@ export class Hoses {
         holder.updateWorldMatrix(true, false);
         return local.clone().applyMatrix4(holder.matrixWorld);
       });
-      const same = hose.points && points.every((point, i) => point.distanceToSquared(hose.points[i]) < 1e-12);
+      const before = hose.points;
+      const same = before && points.every((point, i) => point.distanceToSquared(before[i]) < 1e-12);
       if (same) continue;
       hose.points = points;
       // The tube's parent may sit anywhere; its own matrix undoes that so the points stay world points.
-      hose.tube.parent.updateWorldMatrix(true, false);
-      hose.tube.matrix.copy(hose.tube.parent.matrixWorld).invert();
+      const holder = hose.tube.parent;
+      if (!holder) continue;
+      holder.updateWorldMatrix(true, false);
+      hose.tube.matrix.copy(holder.matrixWorld).invert();
       hose.tube.matrixWorldNeedsUpdate = true;
       const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
       hose.tube.geometry.dispose();
