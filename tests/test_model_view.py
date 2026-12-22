@@ -1,7 +1,6 @@
 """The picture of the mock camera that an open factory page draws: who asks whom, and for how long it counts."""
 
 import http.client
-import io
 import json
 import threading
 import time
@@ -11,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageStat
 
-from factory_io.camera.cam_frame import FRAME_SIZE, decode_cam_frame
+from factory_io.camera.cam_frame import FRAME_SIZE, decode_cam_frame, encode_cam_frame
 from factory_io.camera.model_view import (
     LARGEST_PICTURE_BYTES,
     PAGE_HEADER,
@@ -29,18 +28,14 @@ from factory_io.sim.mock_camera import (
 SOMEWHERE = PtuPosition(10, -30)
 
 
-def jpeg(colour: str = "red") -> bytes:
-    data = io.BytesIO()
-    Image.new("RGB", FRAME_SIZE, colour).save(data, format="JPEG")
-    return data.getvalue()
+def jpeg(colour: str = "red") -> str:
+    return encode_cam_frame(Image.new("RGB", FRAME_SIZE, colour))
 
 
 def in_background(view: ModelView, page: str) -> tuple[threading.Thread, list[str]]:
     """A page that waits until a picture is wanted; its answer comes into the list."""
     answers: list[str] = []
-    thread = threading.Thread(
-        target=lambda: answers.append(view.exchange(page, b"", 5))
-    )
+    thread = threading.Thread(target=lambda: answers.append(view.exchange(page, "", 5)))
     thread.start()
     # The page has to be the one that waits before the test goes on.
     deadline = time.monotonic() + 5
@@ -74,7 +69,7 @@ def test_a_fast_page_answers_the_same_request() -> None:
     view = ModelView()
 
     def draw() -> None:
-        picture = b""
+        picture = ""
         while view.exchange("a", picture, 1) == "draw":
             picture = jpeg()
 
@@ -89,7 +84,7 @@ def test_a_fast_page_answers_the_same_request() -> None:
 def test_the_page_opened_last_draws_and_the_one_before_it_stops() -> None:
     view = ModelView()
     old, answers = in_background(view, "old")
-    assert view.exchange("new", b"", 0) == "wait"
+    assert view.exchange("new", "", 0) == "wait"
     old.join(5)
     assert answers == ["replaced"]
     # Two pages can show two factories; their pictures must not alternate.
@@ -99,8 +94,13 @@ def test_the_page_opened_last_draws_and_the_one_before_it_stops() -> None:
 
 def test_what_is_no_jpeg_is_not_published() -> None:
     view = ModelView()
-    view.exchange("a", b"<html>", 0)
-    assert view(SOMEWHERE) is None
+    for text in (
+        "<html>",
+        "data:text/html;base64,/9j/A",
+        "data:image/jpeg;base64,/9j/<b>",
+    ):
+        view.exchange("a", text, 0)
+        assert view(SOMEWHERE) is None
 
 
 @pytest.fixture
@@ -133,7 +133,7 @@ def test_a_page_hands_its_picture_over(served: tuple[ModelView, int]) -> None:
     view, port = served
     # Wanted before the page asks, so it is told to draw at once.
     view(SOMEWHERE)
-    assert post(port, jpeg(), {PAGE_HEADER: "a"}) == (200, "draw")
+    assert post(port, jpeg().encode(), {PAGE_HEADER: "a"}) == (200, "draw")
     assert view(SOMEWHERE) is not None
 
 
@@ -142,7 +142,7 @@ def test_a_request_that_no_page_of_ours_sends_is_refused(
 ) -> None:
     view, port = served
     # A browser lets a foreign site send a plain POST here, but not one with a header of ours.
-    assert post(port, jpeg(), {})[0] == 400
+    assert post(port, jpeg().encode(), {})[0] == 400
     too_much = {PAGE_HEADER: "a", "Content-Length": str(LARGEST_PICTURE_BYTES + 1)}
     assert post(port, b"", too_much)[0] == 413
     assert view(SOMEWHERE) is None

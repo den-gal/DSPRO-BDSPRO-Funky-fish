@@ -11,7 +11,7 @@ A slow page gives fewer pictures, no page gives none. Then i/cam is silent, as w
 camera is off.
 """
 
-import base64
+import re
 import threading
 from typing import Literal
 
@@ -23,7 +23,8 @@ PICTURE_PATH = "/camera_picture"
 PAGE_HEADER = "X-Factory-Page"
 # Far more than a frame needs: those of the real camera have 6 to 15 kB, ours about 25 kB.
 LARGEST_PICTURE_BYTES = 1 << 20
-JPEG_START = b"\xff\xd8\xff"
+# The "data" of an i/cam message: a JPEG begins with these letters in base64.
+PICTURE = re.compile(r"data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+={0,2}")
 
 # How long the mock camera waits for the picture it has just asked for. A page with a graphics card
 # answers within this; a later picture goes out with the next frame. It is short because
@@ -42,7 +43,7 @@ class ModelView:
         self._wait_s = wait_s
         self._changed = threading.Condition()
         self._wanted = False
-        self._picture: bytes | None = None
+        self._picture: str | None = None
         # The page that draws: the one opened last. Two open pages can show two different factories.
         self.page: str | None = None
         self._former_pages: set[str] = set()
@@ -57,12 +58,13 @@ class ModelView:
             self._changed.notify_all()
             self._changed.wait_for(lambda: self._picture is not None, self._wait_s)
             picture, self._picture = self._picture, None
-        if picture is None:
-            return None
-        return "data:image/jpeg;base64," + base64.b64encode(picture).decode("ascii")
+        return picture
 
-    def exchange(self, page: str, picture: bytes, timeout_s: float) -> Answer:
-        """Take the picture of a page, if it has one, and tell it when to draw the next."""
+    def exchange(self, page: str, picture: str, timeout_s: float) -> Answer:
+        """Take the picture of a page, if it has one, and tell it when to draw the next.
+
+        picture is the data URI of an i/cam message, or ''.
+        """
         with self._changed:
             if page in self._former_pages:
                 return "replaced"
@@ -72,7 +74,7 @@ class ModelView:
                 self.page = page
                 self._picture = None
                 self._changed.notify_all()
-            if picture.startswith(JPEG_START):
+            if PICTURE.fullmatch(picture):
                 self._picture = picture
                 self._changed.notify_all()
             self._changed.wait_for(lambda: self._wanted or self.page != page, timeout_s)

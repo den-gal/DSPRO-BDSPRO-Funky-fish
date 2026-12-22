@@ -307,10 +307,11 @@ def make_server(
                 # An answer and not an error status, which every browser would log as a fault of the page.
                 if self.path == REQUEST_PATH:
                     answer = answer_request(body)
-                elif model_view is not None:
-                    answer = model_view.exchange(page, body, PICTURE_REQUEST_S)
-                else:
+                elif model_view is None:
                     answer = "none"
+                else:
+                    picture = body.decode("ascii", "replace")
+                    answer = model_view.exchange(page, picture, PICTURE_REQUEST_S)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.send_header("Content-Length", str(len(answer.encode())))

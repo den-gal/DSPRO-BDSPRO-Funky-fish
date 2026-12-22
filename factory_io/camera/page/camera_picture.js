@@ -6,8 +6,9 @@ import { LENS } from './camera_lens.js';
 /** @typedef {'draw' | 'wait' | 'replaced' | 'none'} Answer what the mock camera says, see model_view.py */
 
 const PATH = '/camera_picture';
-// Two open pages are two factories; only the one opened last gives the picture.
-const PAGE = String(Math.random());
+/** On every request to the server: which page asks. Two open pages can be two factories; only the one opened last
+ * gives the picture. */
+export const PAGE_HEADERS = { 'X-Factory-Page': String(Math.random()) };
 const RETRY_MS = 2000;
 const JPEG_QUALITY = 0.85;
 
@@ -38,9 +39,9 @@ export async function answerPictures({ ask, draw, pause }) {
   }
 }
 
-/** @param {Blob | null} picture @returns {Promise<Answer>} */
+/** @param {string | null} picture @returns {Promise<Answer>} */
 export async function askMockCamera(picture) {
-  const response = await fetch(PATH, { method: 'POST', headers: { 'X-Factory-Page': PAGE }, body: picture });
+  const response = await fetch(PATH, { method: 'POST', headers: PAGE_HEADERS, body: picture });
   // A page without a server (pack_page.py) and an older server know no pictures.
   return response.ok ? /** @type {Answer} */ (await response.text()) : 'none';
 }
@@ -48,16 +49,18 @@ export async function askMockCamera(picture) {
 /** @returns {Promise<void>} */
 export function pauseBeforeRetry() { return new Promise((resolve) => { setTimeout(resolve, RETRY_MS); }); }
 
-/** A JPEG as the real camera sends it. @param {Uint8Array} pixels rows from the bottom up, as WebGL reads them
- * @returns {Promise<Blob>} */
-export async function jpegOf(pixels) {
+/** A picture as the real camera sends it. @param {Uint8Array} pixels rows from the bottom up, as WebGL reads them
+ * @returns {string} a JPEG as data URI, what an i/cam message carries */
+export function jpegOf(pixels) {
   const { width, height } = LENS;
   const image = new ImageData(width, height);
   const row = 4 * width;
   for (let y = 0; y < height; y++) image.data.set(pixels.subarray((height - 1 - y) * row, (height - y) * row), y * row);
-  const canvas = new OffscreenCanvas(width, height);
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [width, height];
   const context = canvas.getContext('2d');
   if (!context) throw new Error('no 2D canvas');
   context.putImageData(image, 0, 0);
-  return canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY });
+  // Not toBlob() or convertToBlob(): those wait until the page has nothing to do, a second and more during an order.
+  return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
 }
