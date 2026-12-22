@@ -213,10 +213,8 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 - The tool closes in, but there is no vacuum or contact. A hand-over happens at the time of the timeline, also if the tool is not there.
 - In some poses of the grippers a hose passes 10 to 25 mm through the rotor or the vertical arm,
   and its length changes between 94 and 119 % of the length in the exported pose. A real hose keeps its length.
-- The speeds of the turntable, the cylinders and the saw are estimates.
-- `check_motion.py` finds 16 contacts in an order, all at the oven station. None can be avoided by another movement:
-  - 10 (and 2 of the puck among them): the platform of the turntable sweeps through its two switches. The CAD draws them
-    18 mm too high; a camera frame of the real turntable shows nothing there.
+- The speeds of the cylinders and the saw are estimates.
+- `check_motion.py` finds a few contacts in an order, all at the oven station. None can be avoided by another movement:
   - 3: the feeder and the crane press their end switches. This is real.
   - 1: the saw is 2.5 mm in the puck while it works.
   - 2: the puck cannot tilt over the lip of the turntable (see above).

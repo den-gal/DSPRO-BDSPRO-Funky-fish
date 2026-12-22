@@ -199,7 +199,7 @@ JOINTS: tuple[Joint, ...] = (
     # factory: in the pose of the CAD it points to heading -91.67 deg, 3.8 mm to the side at full reach.
     Joint("VGR", "vgr_extend", "vgr_lift", ("VGRHorizontalArmStructure",), "prismatic", (32.5, -63.0, 245.5), "-Y",
           (0.0, 140.0), -5.0, 0.0, MANUAL + "; zero measured in photos and frames", "mm out from the reference", turned=-1.67),
-    # The rod tips of the two door cylinders (stations.split_rods) lift with the door.
+    # The rods of the two door cylinders lift with the door.
     Joint("MPO", "mpo_oven_door", None, ("MPOOvenDoor", "MPOOvenDoorRod"), "prismatic", (46.0, 166.5, 133.0), "+Z",
           (0.0, 30.0), 0.0, 0.0, ESTIMATE, "0 closed, as drawn; 30 lets a 14 mm workpiece through"),
     # The feeder brings the workpiece out of the oven to under the gripper (y 136.5).
@@ -212,11 +212,12 @@ JOINTS: tuple[Joint, ...] = (
     # A pneumatic cylinder lowers the cup; cup tip z 169, top of a workpiece on the turntable about z 125.
     Joint("MPO", "mpo_crane_lower", "mpo_crane_travel", ("MPOVerticalCrane",), "prismatic", (171.5, 136.5, 169.0), "-Z",
           (0.0, 40.0), 0.0, 0.0, ESTIMATE, "0 up, as drawn"),
-    # Centre of the round faces of MPOFeederRotor. Its platform points to -Y, to the gripper. The ejector
-    # (FeederPiston) rides on the turntable.
+    # Centre of the round faces of MPOFeederRotor. Its platform points to -Y, to the gripper. It turns clockwise seen
+    # from above, by the oven to the saw and on to the conveyor, and back the same way (frames 212 to 216 of
+    # color_recognition_failure; "TurnTableClockwise" in the PLC program): its two switches stand in the fourth corner.
     Joint("MPO", "mpo_turntable", None, ("MPOFeederRotor",), "revolute", (241.2, 189.1, 110.8), "+Z",
-          (0.0, 180.0), 0.0, 0.0, ESTIMATE, "0 gripper, 90 conveyor, 180 saw"),
-    # Rod and push plate cut free by stations.split_rods. Drawn retracted; the plate (y 151) reaches the
+          (-270.0, 0.0), 0.0, 0.0, "frames of the pan-tilt camera", "0 gripper, -180 saw, -270 conveyor"),
+    # The ejector rides on the turntable. Drawn retracted; the plate (y 151) reaches the
     # edge of the turntable (y 120) after about 31 mm. Rides on the turntable, so its axis turns with it.
     Joint("MPO", "mpo_eject", "mpo_turntable", ("FeederPistonRod",), "prismatic", (243.0, 184.0, 143.1), "-Y",
           (0.0, 31.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 31 at the edge of the turntable"),
@@ -266,7 +267,7 @@ LIMITS: dict[str, tuple[float, float, str]] = {
     "mpo_oven_feeder": (60.0, 300.0, "color_recognition_failure: in within about 1 s"),
     "mpo_crane_travel": (17.5, 90.0, "color_recognition_failure: 190 mm in 11 s"),
     "mpo_crane_lower": _CYLINDER,
-    "mpo_turntable": (60.0, 180.0, "estimate; fits color_recognition_failure: 8 s for saw, conveyor and back"),
+    "mpo_turntable": (130.0, 400.0, "color_recognition_failure, frames 212 to 216: 270 deg in 2.3 to 2.8 s"),
     "mpo_eject": _CYLINDER,
     "mpo_saw": (900.0, 1800.0, "estimate"),
     "mpo_belt": _BELT,
@@ -309,8 +310,8 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
             "gripper_at_oven": {"mpo_crane_travel": 0.0},
             "gripper_at_turntable": {"mpo_crane_travel": 193.7},
             "turntable_at_gripper": {"mpo_turntable": 0.0},
-            "turntable_at_conveyor": {"mpo_turntable": 90.0},
-            "turntable_at_saw": {"mpo_turntable": 180.0},
+            "turntable_at_conveyor": {"mpo_turntable": -270.0},
+            "turntable_at_saw": {"mpo_turntable": -180.0},
             "eject_out": {"mpo_eject": 31.0},
             "eject_in": {"mpo_eject": 0.0},
         },

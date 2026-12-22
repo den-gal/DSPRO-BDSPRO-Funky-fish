@@ -41,7 +41,7 @@ per degree (VGR, calibrated on two targets in the CAD).
 | `mpo_oven_feeder` | - | prismatic | +Z | 0 .. 70 | 0 | in the oven | estimate |
 | `mpo_crane_travel` | - | prismatic | +X | 0 .. 193.7 | 124 (CAD) | cup over the feeder | CAD |
 | `mpo_crane_lower` | `mpo_crane_travel` | prismatic | -Y | 0 .. 40 | 0 | up | estimate |
-| `mpo_turntable` | - | revolute | +Y | 0 .. 180 | 0 | at the gripper; 90 conveyor, 180 saw | estimate |
+| `mpo_turntable` | - | revolute | +Y | -270 .. 0 | 0 | at the gripper; -180 saw, -270 conveyor (clockwise from above) | frames |
 | `mpo_eject` | `mpo_turntable` | prismatic | +Z | 0 .. 31 | 0 | retracted; 31 at the turntable edge | CAD |
 | `sld_eject_white`, `_red`, `_blue` | - | prismatic | -X | 0 .. 28 | 0 | retracted; 24 at the chute edge, at 28 the axle meets its bearing | CAD |
 | `mpo_saw`, `mpo_belt`, `sld_belt` | - | continuous | +Y, +X, +X | - | 0 | - | CAD |
@@ -82,7 +82,8 @@ The other stations wait as exported (`rest`).
 | `mpo_crane_travel` | 17.5 mm/s | recordings |
 | `mpo_oven_feeder` | 60 mm/s | recordings |
 | belts | about 50 mm/s (190 deg/s) | recordings, HBW only |
-| `mpo_turntable`, cylinders, saw | 60 deg/s, 80 mm/s, 900 deg/s | estimate |
+| `mpo_turntable` | 130 deg/s | frames |
+| cylinders, saw | 80 mm/s, 900 deg/s | estimate |
 | `pan`, `tilt` | 90 deg/s | set higher than the real 20, so that the model catches up |
 
 ## Cylinder rods and what does not move
