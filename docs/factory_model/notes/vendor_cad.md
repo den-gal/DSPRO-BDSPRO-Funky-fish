@@ -1,7 +1,7 @@
 # Vendor CAD for the bought-in devices of the 24 V factory (Art. 560840)
 
 Status: 2026-12-18, Siemens part complete; other devices below. Work dir: `/dev/shm/factory_24v_work/vendor_cad/`
-In the repository since 2026-12-19: `files/siemens/` is `factory_models/sources/ref/siemens/`, the 12 converted files of `glb/` that the model uses are `factory_models/sources/base/siemens/`. The rest of the work dir is not kept.
+In the repository since 2026-12-19: `files/siemens/` is `ref/siemens/` in the archive `cad_sources` (`uv run python -m datasets.fetch cad_sources`), the 12 converted files of `glb/` that the model uses are `factory_models/sources/base/siemens/`. The rest of the work dir is not kept.
 (`files/` downloads, `glb/` full conversions, `glb_lod/` web variants, `render/` check images).
 
 Converter: `assets/factory_24v/step_to_glb.py` (repo), run as
@@ -102,7 +102,7 @@ the light BaseUnits (BU15-P16+A0+2D), which the Siemens files above already cont
 colour. A separate 5.08 mm terminal block is not needed for them; 282836-2 is there only in case one turns up elsewhere.
 TE files carry no colours (one default grey primitive); colour them in the build.
 
-Sintef test (`factory_models/sources/ref/sintef_sindit/hbw.step`, 32 MB, read-only): read 22.2 s, mesh 3.5 s, total 26.9 s
+Sintef test (`datasets/external/cad_sources/ref/sintef_sindit/hbw.step`, 32 MB, read-only): read 22.2 s, mesh 3.5 s, total 26.9 s
 (29 s wall, 0.74 GB RAM); 646 062 triangles, 736 meshes; 5.3 MB glb `glb/sintef_hbw.glb`;
 box 366.55 x 298.04 x 576.80 mm (min -149.39, -113.54, 288.40).
 

@@ -15,11 +15,11 @@ same fischertechnik CAD of the 9 V factory that we already use.
 |---|---|---|---|
 | fischertechnik CAD of the 9 V factory, one object per piece (FBX) | `factory_models/sources/base/modular_gui/Gesamtmodell_5_18_09.fbx`; from https://github.com/TomasSedlacek99/Modular_GUI | No, 9 V | **Our stations come from it** (`stations/cad.py`): named groups per axis, separate pieces, 36 % fewer triangles than the IMT file |
 | fischertechnik CAD of the 24 V factory | Not published. Given to owners on request: the Industry Solutions Guide 2025 (p. 4) lists "CAD data for creation a Digital Twin" as included with the Training Factory. Contact: fischertechnik-technik@fischer.de | Covers the 24 V products; whether it has the adapter boards is unknown | **The only route to official 24 V geometry. Not requested yet.** |
-| IMT Atlantique STEP, converted to glTF | `factory_models/sources/ref/imt_atlantique/`; workflow in https://github.com/Florent-JIA/Digital-twin-of-a-Fischertechnik-factory | The CAD is the 9 V layout, although their real factory is a 24 V one | No script reads it any more. The names and origins of our station nodes come from it: `stations/nodes.json` was made once with its help. It can move to `sources/ref/` |
+| IMT Atlantique STEP, converted to glTF | `datasets/external/cad_sources/ref/imt_atlantique/`; workflow in https://github.com/Florent-JIA/Digital-twin-of-a-Fischertechnik-factory | The CAD is the 9 V layout, although their real factory is a 24 V one | No script reads it any more. The names and origins of our station nodes come from it: `stations/nodes.json` was made once with its help. |
 | Siemens ET 200SP modules, STEP | Siemens image database, no login: `https://www.automation.siemens.com/bilddb/interfaces/searchbymlfb.aspx?source=CAX&mlfb=<article number>` | Yes, the real PLC parts | Geometry of the PLC modules |
 | Unity twin of the gripper robot, about 100 single-part STL/X3D files | https://gitlab.com/YBachmann/digitaler-zwilling-eines-fischertechnik-roboters | No, 9 V parts | Not used: no licence stated |
-| The other models in `factory_models/sources/ref/`: `smart_factory_digital_twin/` (glTF), `sintef_sindit/` (STEP) | Already in the repository | No. All are exports of the same fischertechnik SolidWorks CAD of the 9 V factory from 2018: old TXT controller at every station, no PLC, no adapter boards, 9 V motors | No 24 V geometry. They agree with the FBX within 1 mm |
-| Low-poly factory glb | https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS | No | Already in `factory_models/sources/ref/aws_lowpoly/`, not used for the model |
+| The other models in `datasets/external/cad_sources/ref/`: `smart_factory_digital_twin/` (glTF), `sintef_sindit/` (STEP) | In the archive `cad_sources` | No. All are exports of the same fischertechnik SolidWorks CAD of the 9 V factory from 2018: old TXT controller at every station, no PLC, no adapter boards, 9 V motors | No 24 V geometry. They agree with the FBX within 1 mm |
+| Low-poly factory glb | https://github.com/FabianBellgardt/Fischertechnik-Digital-Twin-and-Dashboard-Implementation-Using-AWS | No | In `datasets/external/cad_sources/ref/aws_lowpoly/`, not used for the model |
 | HSLU thesis (Kilchenmann 2020), Fraunhofer IPT demonstrator, TU Liberec thesis (Hanzlik 2023) | Papers only | 9 V or not stated | Nothing published. They show that fischertechnik hands out the CAD |
 
 Searched without a relevant hit: GitHub (about 200 repositories), GitLab, Zenodo,
@@ -42,7 +42,7 @@ In order of trust:
    244.8 counts; the spindles move about 0.0385 mm per count. The warehouse
    columns are 90 mm apart by this calculation and in the CAD.
 4. **Our own photos** of the factory: positions of everything that no document
-   gives (PLC carrier and its lean, boards, gateway, router, cables, hoses).
+   gives (PLC carrier, boards, gateway, router, cables, hoses).
 
 Each part page in `parts/` says which of these every dimension comes from.
 

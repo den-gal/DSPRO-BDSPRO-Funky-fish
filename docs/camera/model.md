@@ -69,15 +69,15 @@ fischertechnik gives it to owners of a factory on request.
 `assets/factory_24v/stations/camera_station.py` takes the camera station of such a model and gives it the nodes and axes of the section "Structure of the model".
 The build of the factory reads `factory_models/sources/base/modular_gui/Gesamtmodell_5_18_09.fbx`.
 
-The folder `factory_models/` is stored in Git LFS. Put all CAD models from the Internet in `factory_models/sources/`, each source in its own folder: in `base/` if a script reads it, in `ref/` if not.
+The folder `factory_models/` is stored in Git LFS. Put a CAD model from the Internet in `factory_models/sources/base/` if a script reads it, each source in its own folder. If no script reads it, it goes on the share and not into git: `uv run python -m datasets.fetch cad_sources` gets those models.
 
 | Folder | Content | Source in the references |
 |---|---|---|
-| `sources/ref/imt_atlantique/` | Full factory, glTF binary | IMT Atlantique |
-| `sources/ref/smart_factory_digital_twin/` | Full factory, glTF with a `.bin` file of 400 MB | jonathangu0 |
-| `sources/base/modular_gui/` | Full factory, FBX, one object per piece; the build reads it | TomasSedlacek99 |
-| `sources/ref/sintef_sindit/` | Four stations, STEP. Blender cannot read STEP. | SINTEF |
-| `sources/ref/aws_lowpoly/` | Simple model made by hand | FabianBellgardt |
+| `datasets/external/cad_sources/ref/imt_atlantique/` | Full factory, glTF binary | IMT Atlantique |
+| `datasets/external/cad_sources/ref/smart_factory_digital_twin/` | Full factory, glTF with a `.bin` file of 400 MB | jonathangu0 |
+| `factory_models/sources/base/modular_gui/` | Full factory, FBX, one object per piece; the build reads it | TomasSedlacek99 |
+| `datasets/external/cad_sources/ref/sintef_sindit/` | Four stations, STEP. Blender cannot read STEP. | SINTEF |
+| `datasets/external/cad_sources/ref/aws_lowpoly/` | Simple model made by hand | FabianBellgardt |
 `camera_station.py` was made for the file `training_factory_industry_simplified.glb` of IMT Atlantique
 (https://gitlab.imt-atlantique.fr/cexi-ha/godot/packages/fischertechnik-training-factory-industry, branch `dev`).
 In that file the camera station is the node `MPOSensorUnit`.

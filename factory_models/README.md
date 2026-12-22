@@ -14,15 +14,12 @@ factory_models/
     base/                         downloads that the build reads
       modular_gui/                             9 V factory, FBX, one object per piece: our stations
       siemens/                                 housings of the PLC, converted from Siemens STEP
-    ref/                          downloads that no code reads; to compare and to look things up
-      imt_atlantique/                          9 V factory, glTF, named station nodes
-      siemens/                                 the STEP files that base/siemens/ was converted from
-      smart_factory_digital_twin/              factory as glTF, most detail
-      sintef_sindit/                           four single stations, STEP
-      aws_lowpoly/                             simple factory made by hand
 ```
 
-A download moves from `ref/` to `base/` when a script starts to read it.
+Downloads that no script reads are not in git (since 2026-12-22): 643 MB that every clone had to load. They are in the
+archive `cad_sources` on the share; `uv run python -m datasets.fetch cad_sources` unpacks them into
+`datasets/external/cad_sources/`, with `base/`, `ref/` and `other/` in it. A download goes into `sources/base/` when a
+script starts to read it.
 
 ## Model built here
 
@@ -35,7 +32,9 @@ Made from `sources/base/` and can be made again at any time. Blender is not in t
 | `factory_24v/parts/ssc.glb` | the same build (`assets/factory_24v/stations/camera_station.py`) | The camera station, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this part alone on its first page. See `docs/camera/model.md`. |
 | `factory_24v/parts_web/*.glb` | `assets/factory_24v/optimise.sh` | The parts again, quantized and compressed, for the page. |
 
-## Downloads (`sources/`)
+## Downloads
+
+`base/` is in `sources/`, `ref/` is in `datasets/external/cad_sources/` after the fetch.
 
 | Folder | File | Source | Notes |
 |---|---|---|---|

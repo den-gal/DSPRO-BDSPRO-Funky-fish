@@ -31,7 +31,7 @@ factory_models/factory_24v/    the result (Git LFS)
   factory_24v.glb              all parts in one file; may be older than the parts (status.md)
 factory_models/sources/        downloads (Git LFS)
   base/                        what the build reads: the 9 V CAD, the Siemens housings
-  ref/                         other models of the factory, to compare; no script reads them
+datasets/external/             pictures, manuals, data sheets, other CAD: `uv run python -m datasets.fetch` (not in git)
 docs/factory_model/
   parts/NAME.md                one page per part: sources, dimensions, open points
   joints.md                    the moving axes
