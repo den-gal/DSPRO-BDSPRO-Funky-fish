@@ -79,5 +79,8 @@ def test_every_hand_over_names_nodes_of_the_scene(path: Path) -> None:
         assert 0 <= time <= timeline["duration"]
         assert node in known, f"{path.name}: no node {node}"
         assert parent in known, f"{path.name}: no node {parent}"
-        assert at == [] or (len(at) == 1 and len(at[0]) == 3), f"{path.name}: {event}"
+        # Optional: the point the node goes to, then the seconds it takes to slide there.
+        assert len(at) <= 2, f"{path.name}: {event}"
+        assert at == [] or len(at[0]) == 3, f"{path.name}: {event}"
+        assert len(at) < 2 or at[1] > 0, f"{path.name}: {event}"
     assert times == sorted(times), f"{path.name}: hand-overs are not in time order"

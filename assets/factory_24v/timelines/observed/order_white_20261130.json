@@ -1,0 +1,325 @@
+{
+ "dataset": "order_white_20261130",
+ "about": "Moments read from the camera frames (factory_cam.jsonl). t: seconds after the order command (recv_ts of f/o/order), on the ts of the frames. frames: the last frame before the moment and the first one after it, numbered from 1 as factory_io.camera.cam_frame exports them; between: their times.",
+ "clock": "recv_ts minus ts of the frames in all_topics.jsonl: 0.04 s in the middle, 0.30 s at most. No correction is made.",
+ "moments": {
+  "vgr_start": {
+   "t": 0.7,
+   "between": [
+    0.6,
+    0.84
+   ],
+   "frames": [
+    7,
+    8
+   ],
+   "evidence": "the rotor with the two gears begins to turn"
+  },
+  "belt_starts": {
+   "t": 24.9,
+   "between": [
+    24.66,
+    25.18
+   ],
+   "frames": [
+    91,
+    92
+   ],
+   "evidence": "the container has stood still on the fork; now it goes away from the crane, behind the red cover of the conveyor"
+  },
+  "container_at_gripper": {
+   "t": 26.6,
+   "between": [
+    26.34,
+    26.86
+   ],
+   "frames": [
+    97,
+    98
+   ],
+   "evidence": "the white puck in its container appears at the gripper end of the conveyor"
+  },
+  "vgr_ready": {
+   "t": 17.5,
+   "between": [
+    17.12,
+    17.91
+   ],
+   "frames": [
+    64,
+    67
+   ],
+   "evidence": "the arm stops across the picture, over the end of the conveyor; the camera turns at the same time, so judged by the distance between gripper and conveyor"
+  },
+  "vgr_lowers": {
+   "t": 27.1,
+   "between": [
+    26.88,
+    27.4
+   ],
+   "frames": [
+    99,
+    100
+   ],
+   "evidence": "the gripper begins to go down"
+  },
+  "puck_taken": {
+   "t": 30.0,
+   "between": [
+    29.77,
+    30.17
+   ],
+   "frames": [
+    109,
+    110
+   ],
+   "evidence": "the gripper has been at its lowest since frame 107; now it rises with the white puck"
+  },
+  "container_leaves": {
+   "t": 34.0,
+   "between": [
+    33.88,
+    34.12
+   ],
+   "frames": [
+    123,
+    124
+   ],
+   "evidence": "the empty container is gone from the gripper end of the conveyor"
+  },
+  "vgr_leaves_hbw": {
+   "t": 35.5,
+   "between": [
+    35.26,
+    35.82
+   ],
+   "frames": [
+    128,
+    130
+   ],
+   "evidence": "the arm with the puck begins to turn away from the conveyor"
+  },
+  "vgr_over_oven": {
+   "t": 49.5,
+   "between": [
+    49.17,
+    49.91
+   ],
+   "frames": [
+    177,
+    180
+   ],
+   "evidence": "the arm is fully out towards the oven; after this the carriage sinks"
+  },
+  "puck_in_oven": {
+   "t": 51.7,
+   "between": [
+    51.41,
+    51.98
+   ],
+   "frames": [
+    185,
+    187
+   ],
+   "evidence": "the name plate on the carriage is at its lowest, then rises; the oven itself is below the picture"
+  },
+  "vgr_leaves_oven": {
+   "t": 67.9,
+   "between": [
+    67.6,
+    68.22
+   ],
+   "frames": [
+    242,
+    244
+   ],
+   "evidence": "the arm is back in and up, and begins to turn"
+  },
+  "crane_at_oven": {
+   "t": 66.9,
+   "between": [
+    66.47,
+    67.41
+   ],
+   "frames": [
+    238,
+    241
+   ],
+   "evidence": "the blue hose of the crane of the multi-processing station has come in from the left and stands still"
+  },
+  "crane_leaves_oven": {
+   "t": 69.4,
+   "between": [
+    69.13,
+    69.7
+   ],
+   "frames": [
+    247,
+    249
+   ],
+   "evidence": "the same hose begins to go back to the left"
+  },
+  "vgr_parked_1": {
+   "t": 78.7,
+   "between": [
+    78.43,
+    78.98
+   ],
+   "frames": [
+    279,
+    281
+   ],
+   "evidence": "the rotor stops with the two gears to the camera, as before the order"
+  },
+  "puck_in_bin": {
+   "t": 98.2,
+   "between": [
+    98.05,
+    98.4
+   ],
+   "frames": [
+    348,
+    349
+   ],
+   "evidence": "the puck is in the air at the left edge in frame 348 and lies in the bin in frame 349"
+  },
+  "vgr_to_bin": {
+   "t": 98.2,
+   "between": [
+    98.05,
+    98.4
+   ],
+   "frames": [
+    348,
+    349
+   ],
+   "evidence": "the rotor begins to turn"
+  },
+  "vgr_over_bin": {
+   "t": 104.3,
+   "between": [
+    103.84,
+    104.7
+   ],
+   "frames": [
+    368,
+    371
+   ],
+   "evidence": "the arm stops across the picture"
+  },
+  "puck_from_bin": {
+   "t": 115.6,
+   "between": [
+    115.38,
+    115.72
+   ],
+   "frames": [
+    408,
+    409
+   ],
+   "evidence": "the gripper has been at its lowest since frame 401; now it rises with the white puck"
+  },
+  "vgr_leaves_bin": {
+   "t": 124.1,
+   "between": [
+    123.94,
+    124.31
+   ],
+   "frames": [
+    438,
+    439
+   ],
+   "evidence": "the arm with the puck begins to turn"
+  },
+  "vgr_over_nfc": {
+   "t": 127.6,
+   "between": [
+    127.46,
+    127.83
+   ],
+   "frames": [
+    450,
+    451
+   ],
+   "evidence": "the arm stops over the reader"
+  },
+  "puck_at_nfc": {
+   "t": 131.3,
+   "between": [
+    131.02,
+    131.6
+   ],
+   "frames": [
+    462,
+    464
+   ],
+   "evidence": "the gripper stops at its lowest, the puck on the reader"
+  },
+  "puck_leaves_nfc": {
+   "t": 139.6,
+   "between": [
+    139.46,
+    139.8
+   ],
+   "frames": [
+    490,
+    491
+   ],
+   "evidence": "the gripper begins to rise, still with the puck"
+  },
+  "vgr_leaves_nfc": {
+   "t": 145.0,
+   "between": [
+    144.68,
+    145.28
+   ],
+   "frames": [
+    508,
+    510
+   ],
+   "evidence": "the arm begins to turn from the reader to the output"
+  },
+  "vgr_over_output": {
+   "t": 146.4,
+   "between": [
+    146.28,
+    146.43
+   ],
+   "frames": [
+    513,
+    514
+   ],
+   "evidence": "the arm stops over the output"
+  },
+  "puck_delivered": {
+   "t": 153.7,
+   "between": [
+    153.23,
+    154.2
+   ],
+   "frames": [
+    538,
+    541
+   ],
+   "evidence": "the puck stands on the output; in frame 541 the gripper is above it without a puck"
+  },
+  "vgr_parked_2": {
+   "t": 160.0,
+   "between": [
+    159.96,
+    160.09
+   ],
+   "frames": [
+    561,
+    562
+   ],
+   "evidence": "the rotor stops with the two gears to the camera"
+  }
+ },
+ "not_seen": {
+  "hbw_start, container_out": "the camera looked at the gripper until 16 s; at 20 s the container is already out of its slot",
+  "container_back, hbw_parked": "the camera turned away from the warehouse at 37 s",
+  "oven_opens": "the oven is below the picture",
+  "mpo_eject, on_sld_belt, sld_eject": "the turntable and the belts are left of the picture; the puck comes into view when it drops into the bin"
+ }
+}
