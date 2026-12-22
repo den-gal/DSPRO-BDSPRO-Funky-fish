@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import { LiveFactory } from '../../factory_io/camera/page/live_factory.js';
 import { Motion } from '../../factory_io/camera/page/motion.js';
 import { OrderQueue } from '../../factory_io/camera/page/order_queue.js';
-import { joinOrders, rackAt } from '../../factory_io/camera/page/orders.js';
 import { valueAt } from '../../factory_io/camera/page/track.js';
 import { FakeJoints, fakePlayer } from './fakes.mjs';
 
@@ -14,28 +13,29 @@ const read = (name) => JSON.parse(readFileSync(new URL('../../assets/factory_24v
 const FILE = read('joints.json');
 const BOOK = read('timelines/orders.json');
 const RACK = { A1: 'white', B2: 'red' };
-const view = (now, orders = [], run = 'first', states = [['hbw', 1, false, ''], ['order', 'WAITING_FOR_ORDER', '']]) => ({ run, now, orders, rack: RACK, states });
-const WHITE = { slot: 'A1', colour: 'white', start: 30 };
-const RED = { slot: 'B2', colour: 'red', start: 400 };
+const view = (at, orders = [], run = 'first', states = [['hbw', 1, false, ''], ['order', 'WAITING_FOR_ORDER', '']], rate = 1) => ({ run, at, rate, orders, rack: RACK, states });
+const WHITE = { slot: 'A1', colour: 'white' };
+const RED = { slot: 'B2', colour: 'red' };
 
 function clocked() {
   const clock = { ms: 5000 };
   return { clock, live: new LiveFactory(() => clock.ms) };
 }
 
-test('its time goes on between two messages and does not tremble with them', () => {
+for (const rate of [1, 0.6]) test(`at speed ${rate} it goes on between two messages and does not tremble with them`, () => {
   const { clock, live } = clocked();
   assert.equal(live.on, false);
-  live.take(view(100));
+  const at = (seconds) => view(100 + rate * seconds, [], 'first', [], rate);
+  live.take(at(0));
   assert.equal(live.on, true);
   let last = live.time();
   assert.equal(last, 100);
   // Messages every 50 ms, each up to 20 ms late.
   for (let i = 1; i < 200; i++) {
     clock.ms = 5000 + 50 * i;
-    live.take(view(100 + 0.05 * i - 0.02 * ((i * 7) % 5) / 5));
+    live.take(at(0.05 * i - 0.02 * ((i * 7) % 5) / 5));
     assert.ok(live.time() > last, 'never back');
-    assert.ok(Math.abs(live.time() - (100 + 0.05 * i)) < 0.03);
+    assert.ok(Math.abs(live.time() - (100 + rate * 0.05 * i)) < 0.03);
     last = live.time();
   }
 });
@@ -64,16 +64,11 @@ test('it says once what changed', () => {
   assert.deepEqual(live.changes(), { orders: false, states: true });
 });
 
-test('orders start when the factory says so, and between them nothing moves', () => {
-  const { timeline, orders } = joinOrders([WHITE, RED], FILE.joints, BOOK);
-  assert.deepEqual(orders.map(({ start }) => start), [30, 400]);
-  assert.ok(orders[0].end < 400);
-  for (const [name, track] of Object.entries(timeline.tracks)) {
-    assert.equal(valueAt(track, orders[0].end), valueAt(track, 399.9), name);
-    for (let i = 1; i < track.length; i++) assert.ok(track[i][0] > track[i - 1][0], `${name}: times do not rise`);
-  }
-  assert.equal(rackAt(orders, 29).get('A1').state, 'queued');
-  assert.equal(rackAt(orders, 31).get('A1').state, 'out');
+test('between two orders it stands still', () => {
+  const { clock, live } = clocked();
+  live.take(view(150, [WHITE], 'first', [], 0));
+  clock.ms += 900;
+  assert.equal(live.time(), 150);
 });
 
 test('the page shows the orders of the factory at the time of the factory', () => {
@@ -82,7 +77,7 @@ test('the page shows the orders of the factory at the time of the factory', () =
   const queue = new OrderQueue(FILE, BOOK, motion, (timeline) => fakePlayer(joints, timeline.tracks, timeline.duration), () => {});
   queue.reset();
   queue.follow([WHITE]);
-  motion.follow(60);
+  motion.follow(30);
   assert.equal(motion.step(0.016), true);
   const expected = valueAt(BOOK.orders.A1.white.tracks.vgr_rotate, 30);
   assert.ok(Math.abs(joints.value('vgr_rotate') - expected) < 1e-9);
@@ -90,11 +85,11 @@ test('the page shows the orders of the factory at the time of the factory', () =
   assert.equal(motion.step(5), false);
   // One more order does not disturb the one that runs.
   queue.follow([WHITE, RED]);
-  motion.follow(60.1);
+  motion.follow(30.1);
   motion.step(0.016);
   assert.ok(Math.abs(joints.value('vgr_rotate') - valueAt(BOOK.orders.A1.white.tracks.vgr_rotate, 30.1)) < 1e-9);
   queue.follow([]);
-  motion.follow(61);
+  motion.follow(31);
   motion.step(0.016);
   assert.equal(queue.orders.length, 0);
 });

@@ -7,7 +7,7 @@ import { PAGE_HEADERS } from './camera_picture.js';
 /** @import { FactoryView } from './formats.js' */
 
 // A message of the factory comes 20 times a second, some a little late. Following each at once would make the
-// model tremble, so the time goes on by itself and leans towards them; only after a real jump it jumps too.
+// model tremble, so the movement goes on by itself and leans towards them; only after a real jump it jumps too.
 const LEAN = 0.05;
 const JUMP_S = 0.3;
 // Without messages the factory is gone, and with it what the model would have to show.
@@ -20,8 +20,8 @@ export class LiveFactory {
     /** @type {FactoryView | null} */
     this.view = null;
     this.takenAt = 0;
-    /** The time of the factory minus that of the page, s. */
-    this.ahead = 0;
+    /** Where the movement was at takenAt, s. */
+    this.place = 0;
     this.changed = { orders: false, states: false };
     this.shown = { orders: '', states: '' };
   }
@@ -31,12 +31,11 @@ export class LiveFactory {
 
   /** @param {FactoryView} view the latest message */
   take(view) {
-    const here = this.clock() / 1000;
-    const ahead = view.now - here;
-    const restarted = view.run !== this.view?.run;
-    this.ahead = restarted || Math.abs(ahead - this.ahead) > JUMP_S ? ahead : this.ahead + LEAN * (ahead - this.ahead);
+    const place = this.time();
+    const off = view.at - place;
+    this.place = view.run !== this.view?.run || Math.abs(off) > JUMP_S ? view.at : place + LEAN * off;
     this.view = view;
-    this.takenAt = here;
+    this.takenAt = this.clock();
     const now = { orders: JSON.stringify([view.run, view.orders, view.rack]), states: JSON.stringify(view.states) };
     if (now.orders !== this.shown.orders) this.changed.orders = true;
     if (now.states !== this.shown.states) this.changed.states = true;
@@ -50,10 +49,10 @@ export class LiveFactory {
     return changed;
   }
 
-  /** The time of the factory now, s. */
+  /** Where the movement is now, s. */
   time() {
-    const here = this.clock() / 1000;
-    return Math.min(here, this.takenAt + LONGEST_WAIT_S) + this.ahead;
+    const since = Math.min((this.clock() - this.takenAt) / 1000, LONGEST_WAIT_S);
+    return this.place + (this.view?.rate ?? 0) * since;
   }
 }
 

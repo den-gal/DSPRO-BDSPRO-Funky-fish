@@ -1,10 +1,9 @@
 """What an order changes, and when.
 
 When each thing happens comes from the 3D model: orders.json has the moments of the
-movement for every slot and colour, so a view that plays that movement shows what the stations report. What the
-stations report at each moment is read from recordings of the real factory
-(datasets/recorded/order_white_20261130, order_blue_20261130, datasets/given/TwoOrdersComplete), which
-agree with each other in every step.
+movement for every slot and colour, so a view that plays that movement shows what the stations report. How long the
+factory takes from one to the next is in pace.py. What the stations report at each moment is read from
+recordings of the real factory, which agree with each other in every step.
 """
 
 import json
@@ -16,64 +15,64 @@ from settings import REPO_ROOT
 
 ORDERS_FILE = REPO_ROOT / "assets" / "factory_24v" / "timelines" / "orders.json"
 
-# (moment of the movement, seconds after it, station, what it reports from then on). The seconds are
-# from the recordings: there a station needs a while to finish that the model does not show. They also keep
-# every state longer than the 2 s between two questions, so that each one is told, as in the recordings.
+# (moment of the movement, seconds after it, station, what it reports from then on). The seconds are those of the
+# real factory, the mean of up to twelve recordings (experiments/step_times): there a station needs a while for what the
+# model does at once. They also keep every state longer than the 2 s between two questions, so that each one is told.
 STATION_STEPS: tuple[tuple[str, float, str, StationState], ...] = (
     ("hbw_start", 0.0, "hbw", StationState(BUSY)),
     ("vgr_start", 0.0, "vgr", StationState(BUSY)),
-    ("container_out", 0.0, "hbw", StationState(BUSY, active=True)),
+    ("container_out", 4.0, "hbw", StationState(BUSY, active=True)),
     ("container_at_gripper", 0.0, "hbw", StationState(READY, active=True)),
-    ("puck_taken", 2.0, "hbw", StationState(BUSY)),
-    ("puck_taken", 2.0, "mpo", StationState(BUSY)),
-    ("puck_taken", 7.5, "vgr", StationState(BUSY, active=True, target="mpo")),
+    ("container_at_gripper", 2.2, "mpo", StationState(BUSY)),
+    ("container_at_gripper", 2.6, "hbw", StationState(BUSY)),
+    ("container_at_gripper", 7.5, "vgr", StationState(BUSY, active=True, target="mpo")),
     ("puck_in_oven", 0.0, "mpo", StationState(BUSY, active=True)),
-    ("hbw_parked", 0.0, "hbw", IDLE),
+    ("hbw_parked", 2.0, "hbw", IDLE),
     ("vgr_leaves_oven", 0.0, "vgr", StationState(BUSY)),
     ("vgr_parked_1", 0.0, "vgr", IDLE),
     ("on_sld_belt", 0.0, "mpo", StationState(BUSY)),
     ("on_sld_belt", 0.0, "sld", StationState(BUSY, active=True)),
-    ("on_sld_belt", 4.5, "mpo", IDLE),
+    ("on_sld_belt", 4.9, "mpo", IDLE),
     ("vgr_to_bin", 0.0, "vgr", StationState(BUSY)),
-    ("puck_in_bin", 0.0, "sld", StationState(READY, active=True)),
+    ("vgr_to_bin", 2.3, "sld", StationState(READY, active=True)),
     ("puck_from_bin", 0.0, "sld", IDLE),
     ("puck_from_bin", 0.0, "vgr", StationState(BUSY, active=True, target="dso")),
     ("puck_delivered", 0.0, "dso", StationState(OCCUPIED, active=True)),
-    ("puck_delivered", 2.0, "vgr", StationState(BUSY)),
-    ("puck_delivered", 6.0, "dso", StationState(OCCUPIED)),
+    ("puck_delivered", 1.8, "vgr", StationState(BUSY)),
+    ("puck_delivered", 5.8, "dso", StationState(OCCUPIED)),
     ("vgr_parked_2", 0.0, "vgr", IDLE),
 )
 # The same for f/i/order. An order is ORDERED from its start.
 ORDER_STEPS = (
-    ("puck_in_oven", 0.0, "IN_PROCESS"),
-    ("puck_delivered", 0.0, "SHIPPED"),
-    ("puck_delivered", 3.5, "WAITING_FOR_ORDER"),
+    ("puck_in_oven", 0.4, "IN_PROCESS"),
+    ("puck_delivered", 0.6, "SHIPPED"),
+    ("puck_delivered", 4.7, "WAITING_FOR_ORDER"),
 )
 # The same for the slot in the rack.
-SLOT_STEPS = (("container_out", 0.0, "out"), ("container_back", 0.0, "empty"))
+SLOT_STEPS = (("container_out", 4.0, "out"), ("container_back", 2.0, "empty"))
 # What the factory writes onto the tag of the piece: taken from the rack, baked, sawn, sorted, sent out.
-# The moments are those next to the times on the one tag that was recorded.
+# From the four recorded tags of complete orders, which agree within a second.
 TAG_STEPS = (
-    ("container_out", 0.0, 400),
-    ("puck_in_oven", 10.0, 500),
-    ("mpo_eject", 0.0, 600),
-    ("puck_in_bin", 0.0, 700),
-    ("puck_from_bin", 0.0, 800),
+    ("container_out", 3.6, 400),
+    ("puck_in_oven", 10.2, 500),
+    ("puck_in_oven", 36.4, 600),
+    ("vgr_to_bin", -0.5, 700),
+    ("puck_from_bin", -1.0, 800),
 )
 TAG_READ = "puck_leaves_nfc"
 
 
 @dataclass(frozen=True)
 class OrderPlan:
-    """The order of one slot and one colour. All times in seconds after its start."""
+    """The order of one slot and one colour. All times in seconds of the movement after its start."""
 
     slot: str
     colour: str
     duration_s: float
     moments: dict[str, float]
 
-    def at(self, moment: str, after_s: float = 0.0) -> float:
-        return self.moments[moment] + after_s
+    def at(self, moment: str) -> float:
+        return self.moments[moment]
 
 
 # Slot, colour.

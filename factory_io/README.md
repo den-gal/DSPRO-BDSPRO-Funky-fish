@@ -74,9 +74,9 @@ To let NES, a capture or an experiment consume the simulation, set
 - With a replay only the camera reacts. An order published to the mock broker
   reaches nobody: the stations are a recording.
 - The mock factory makes normal orders only, one after the other. It does not
-  send `i/bme680` and `i/ldr`. An order takes the time of the 3D model, 19 to 33 s
-  less than the four recorded ones and always the same, so do not learn step
-  durations from it. Do not run it beside a replay: both send the states.
+  send `i/bme680` and `i/ldr`. Its step times, and how much they vary, are measured
+  on twelve recordings (`factory_state/pace.py`). Do not run it beside a replay:
+  both send the states.
 
 - With `--model-view` the mock camera sends what the camera of the 3D model sees:
 

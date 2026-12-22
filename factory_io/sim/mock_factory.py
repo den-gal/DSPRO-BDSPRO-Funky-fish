@@ -19,9 +19,8 @@ What each station reports, and when, is in factory_state/. This module adds how 
 - f/i/order is sent at once, and every second while the order is IN_PROCESS.
 - One order at a time. A second one waits; what the real factory does with it is not known.
 
-It is a normal order each time: nothing fails, and every order of a slot and colour takes the same time, that of
-the 3D model. It is too fast: until the delivery the four recorded orders needed 152 to 182 s, the model
-133 to 153 s, 19 to 33 s less for the same slot. So do not learn step durations from it. i/bme680 and i/ldr are not sent.
+It is a normal order each time: nothing fails. How long each step takes, and how much that varies, is measured on
+twelve recordings (factory_state/pace.py). i/bme680 and i/ldr are not sent.
 """
 
 import heapq
@@ -70,10 +69,10 @@ class MockFactory:
         clock: Callable[[], float] = time.monotonic,
         seed: int | None = None,
     ) -> None:
-        self.state = Factory(plans)
+        self._rng = random.Random(seed)
+        self.state = Factory(plans, rng=self._rng)
         self.camera = camera
         self._clock = clock
-        self._rng = random.Random(seed)
         self._lock = threading.Lock()
         # (when, number, message); the number keeps messages of one moment in order.
         self._outbox: list[tuple[float, int, Message]] = []
@@ -220,9 +219,9 @@ class MockFactory:
             self._send(now, topic, payload)
 
     def view(self) -> dict[str, Any]:
-        """What a view needs to show this factory. It decides nothing itself: it plays these orders at this time."""
+        """What a view needs to show this factory. It decides nothing itself: it shows these orders at this place."""
         with self._lock:
-            now = self._now()
+            at_s, rate = self.state.movement(self._now())
             stations = [
                 [name, state.code, state.active, state.target]
                 for name, state in self.state.stations.items()
@@ -231,13 +230,11 @@ class MockFactory:
             return {
                 # Another one means: forget everything, this is a new factory.
                 "run": f"{self._zero_date.isoformat()} {self._runs}",
-                "now": round(now, 3),
+                # Seconds of the movement of all orders in a row, and how fast that goes on.
+                "at": round(at_s, 3),
+                "rate": round(rate, 4),
                 "orders": [
-                    {
-                        "slot": order.plan.slot,
-                        "colour": order.plan.colour,
-                        "start": round(order.start_s, 3),
-                    }
+                    {"slot": order.plan.slot, "colour": order.plan.colour}
                     for order in self.state.orders
                 ],
                 "rack": self.state.rack,

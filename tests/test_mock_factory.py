@@ -44,7 +44,7 @@ Sent = tuple[float, str, dict[str, object]]
 
 
 def run_order(
-    colour: str = "WHITE", seconds: float = 160.0
+    colour: str = "WHITE", seconds: float = 180.0
 ) -> tuple[list[Sent], MockFactory]:
     """All messages of one order that is placed at 0, without a broker and without waiting."""
     clock = FakeClock()
@@ -178,8 +178,11 @@ def test_the_page_hears_why_an_order_is_not_possible() -> None:
 def test_the_page_is_told_what_to_show() -> None:
     _, factory = run_order(seconds=60)
     view = factory.view()
-    assert view["orders"] == [{"slot": "A1", "colour": "white", "start": 0.0}]
-    assert view["now"] == pytest.approx(60, abs=0.3)
+    assert view["orders"] == [{"slot": "A1", "colour": "white"}]
+    # The place in the movement and not the time: the factory is slower than the model.
+    order = factory.state.orders[0]
+    assert view["at"] == pytest.approx(order.pace.plan(60), abs=0.3)
+    assert view["rate"] == pytest.approx(order.pace.rate(60), abs=0.001)
     assert view["rack"]["A1"] == "white" and len(view["rack"]) == 9
     assert ["mpo", 2, True, ""] in view["states"]
     assert ["order", "IN_PROCESS", "WHITE"] in view["states"]

@@ -44,9 +44,11 @@ Options in the address:
 
 ## A factory in Python
 
-With `factory_io.sim.mock_factory` the page decides nothing. The factory in Python (`factory_state/`) has the orders, their
-start and the time. It tells them 20 times a second, together with the position of the camera (`view()` in `mock_factory.py`).
-The page puts the same orders of `orders.json` one after the other and shows them at that time (`live_factory.js`).
+With `factory_io.sim.mock_factory` the page decides nothing. The factory in Python (`factory_state/`) has the orders and the
+time. It tells the page 20 times a second which orders there are, how far the movement is and how fast it goes on, together
+with the position of the camera (`view()` in `mock_factory.py`). The page puts the same orders of `orders.json` one after the
+other and shows them at that place (`live_factory.js`). The real factory is slower than the model, so each part of the movement
+is stretched to its measured time (`factory_state/pace.py`).
 A click on a slot is a request to the factory. The time slider, the moves by hand and the change of colours are hidden then.
 The state of each station comes from Python too. A page without such a factory works as before.
 

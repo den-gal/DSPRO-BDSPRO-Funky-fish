@@ -63,9 +63,11 @@ export interface OrderBook {
 export interface FactoryView {
   /** Another one is a new factory. */
   run: string;
-  /** Seconds since it began; so are the starts. */
-  now: number;
-  orders: { slot: string; colour: string; start: number }[];
+  /** Where the movement is: seconds of all orders in a row, without the time between them. */
+  at: number;
+  /** How fast that goes on: 1 is the speed of the timelines, 0 stands still. */
+  rate: number;
+  orders: { slot: string; colour: string }[];
   /** Slot, colour of its puck at the beginning. */
   rack: Record<string, string>;
   /** [station, code, active, target], and ["order", state, type]. */

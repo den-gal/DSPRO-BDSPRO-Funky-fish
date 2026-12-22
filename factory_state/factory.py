@@ -2,6 +2,7 @@
 
 import heapq
 import itertools
+import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
@@ -14,6 +15,7 @@ from factory_state.order_plan import (
     OrderPlan,
     Plans,
 )
+from factory_state.pace import Pace
 from factory_state.station import IDLE, STATIONS, StationState
 
 # Slot -> colour, as the 3D model has it: three of each, and as recorded except for C1, which was empty then.
@@ -60,17 +62,25 @@ class Tag:
 class PlacedOrder:
     plan: OrderPlan
     start_s: float
+    pace: Pace
 
     @property
     def end_s(self) -> float:
-        return self.start_s + self.plan.duration_s
+        return self.start_s + self.pace.duration_s
 
 
 class Factory:
     """The state at the time of the last advance(). The time is that of the caller, in seconds, and only rises."""
 
-    def __init__(self, plans: Plans, rack: Mapping[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        plans: Plans,
+        rack: Mapping[str, str] | None = None,
+        rng: random.Random | None = None,
+    ) -> None:
         self.plans = plans
+        # With it the orders take different times, as the real ones do; without it each is a usual one.
+        self.rng = rng
         self.rack = dict(FULL_RACK if rack is None else rack)
         self.reset()
 
@@ -101,7 +111,7 @@ class Factory:
             raise NoWorkpieceError(f"no {colour} piece in {slot or 'the rack'}")
         plan = self.plans[wanted[0]][colour]
         start_s = max(now_s, self.orders[-1].end_s) if self.orders else now_s
-        order = PlacedOrder(plan, start_s)
+        order = PlacedOrder(plan, start_s, Pace.of(plan, self.rng))
         self.orders.append(order)
         self._plan(order)
         return order
@@ -116,13 +126,25 @@ class Factory:
                 read.append(tag)
         return read
 
-    def _plan(self, order: PlacedOrder) -> None:
-        plan, start_s = order.plan, order.start_s
+    def movement(self, now_s: float) -> tuple[float, float]:
+        """Where a view of all orders, one after the other, is at now_s, and how fast it goes on: seconds of the
+        movement, without the time between the orders, in which nothing moves."""
+        before_s = 0.0
+        for order in self.orders:
+            if now_s < order.end_s:
+                since_s = max(0.0, now_s - order.start_s)
+                return before_s + order.pace.plan(since_s), order.pace.rate(since_s)
+            before_s += order.plan.duration_s
+        return before_s, 0.0
 
-        def later(after_s: float, change: Callable[[], Tag | None]) -> None:
-            heapq.heappush(
-                self._to_come, (start_s + after_s, next(self._numbers), change)
-            )
+    def _plan(self, order: PlacedOrder) -> None:
+        plan = order.plan
+
+        def at(moment: str, after_s: float) -> float:
+            return order.start_s + order.pace.real(plan.at(moment)) + after_s
+
+        def later(when_s: float, change: Callable[[], Tag | None]) -> None:
+            heapq.heappush(self._to_come, (when_s, next(self._numbers), change))
 
         def station(name: str, state: StationState) -> Callable[[], None]:
             return lambda: self.stations.update({name: state})
@@ -137,17 +159,16 @@ class Factory:
                 {plan.slot: replace(self.stock[plan.slot], place=where)}
             )
 
-        later(0.0, stage("ORDERED"))
+        later(order.start_s, stage("ORDERED"))
         # All pieces are set down at one place, so somebody has taken the last one by now.
-        later(0.0, station("dso", IDLE))
+        later(order.start_s, station("dso", IDLE))
         for moment, after_s, name, state in STATION_STEPS:
-            later(plan.at(moment, after_s), station(name, state))
+            later(at(moment, after_s), station(name, state))
         for moment, after_s, name in ORDER_STEPS:
-            later(plan.at(moment, after_s), stage(name))
+            later(at(moment, after_s), stage(name))
         for moment, after_s, where in SLOT_STEPS:
-            later(plan.at(moment, after_s), place(where))
+            later(at(moment, after_s), place(where))
         history = tuple(
-            (code, start_s + plan.at(moment, after_s))
-            for moment, after_s, code in TAG_STEPS
+            (code, at(moment, after_s)) for moment, after_s, code in TAG_STEPS
         )
-        later(plan.at(TAG_READ), lambda: Tag(plan.slot, plan.colour, history))
+        later(at(TAG_READ, 0.0), lambda: Tag(plan.slot, plan.colour, history))

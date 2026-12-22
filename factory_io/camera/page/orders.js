@@ -6,7 +6,7 @@
 import { idlePose } from './moves.js';
 
 /** @import { HandOver, JointSpec, JointsFile, Key, OrderBook, SlotChange, Timeline } from './formats.js' */
-/** start: not before this time, s; without it as soon as the order before is over. @typedef {{ slot: string, colour: string, start?: number }} Wish */
+/** @typedef {{ slot: string, colour: string }} Wish */
 /** An order in the queue. changes: what it does to the slots. delivered: its piece stands at the output. All in
  * seconds of the joined timeline. @typedef {Wish & { start: number, end: number, changes: SlotChange[], delivered: number }} Order */
 /** queued: its order has not begun, and place is its number in the queue; every other state comes from the orders.
@@ -38,8 +38,7 @@ export function joinOrders(wishes, specs, book) {
   /** What the order before left at the output. */
   let atOutput = '';
 
-  for (const { slot, colour, start: notBefore = 0 } of wishes) {
-    start = Math.max(start, notBefore);
+  for (const { slot, colour } of wishes) {
     const order = book.orders[slot]?.[colour];
     if (!order) throw new Error(`no order for ${slot} ${colour}`);
     if (orders.some((other) => other.slot === slot)) throw new Error(`${slot} is ordered twice, but its puck is gone`);

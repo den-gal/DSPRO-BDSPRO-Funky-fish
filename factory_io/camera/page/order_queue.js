@@ -43,7 +43,7 @@ export class OrderQueue {
     this.motion.play();
   }
 
-  /** The orders of a factory that runs elsewhere, each with its start; it also has the time (Motion.follow).
+  /** The orders of a factory that runs elsewhere; it also has the time (Motion.follow).
    * @param {Wish[]} wishes */
   follow(wishes) {
     if (!this.book) return;
