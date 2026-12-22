@@ -101,6 +101,8 @@
             packages = [
               pkgs.uv
               pkgs.just
+              # tests/js/ runs the scripts of the factory page without a browser.
+              pkgs.nodejs
               # factory_models/ is in Git LFS (.gitattributes); `just fetch-models` fetches it.
               pkgs.git-lfs
               # The simulation at home: factory_io.sim.mock_broker runs mosquitto, mqttui shows what is on it.

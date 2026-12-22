@@ -16,6 +16,7 @@ import { valueAt } from './page/track.js';
 /** A hand-over; what is null at first is worked out by prepare().
  * @typedef {{ time: number, node: THREE.Object3D, parent: THREE.Object3D, belt: string | null, atMm?: [number, number, number], slide: number,
  *   local: THREE.Matrix4 | null, slideFrom: THREE.Vector3, beltAt: number, beltStep: THREE.Vector3 }} Event */
+/** Where each piece is before its first hand-over. @typedef {Map<THREE.Object3D, { parent: THREE.Object3D, matrix: THREE.Matrix4 }>} Homes */
 /** @typedef {{ holder: THREE.Object3D, local: THREE.Vector3 }} Anchor */
 /** @typedef {{ node: THREE.Object3D, tube: THREE.Mesh, anchors: Anchor[], radius: number, points: THREE.Vector3[] | null }} Hose */
 
@@ -110,9 +111,11 @@ export class Joints {
 
 // A timeline on the joints and the workpieces below root. carrier is where
 // a piece on a belt hangs while the belt carries it (the factory's root).
+// Players that follow each other on one scene share homes: the pieces are not
+// at home any more when the second one starts.
 export class Player {
-  /** @param {Timeline} timeline @param {Joints} joints @param {THREE.Object3D} root @param {THREE.Object3D} carrier */
-  constructor(timeline, joints, root, carrier) {
+  /** @param {Timeline} timeline @param {Joints} joints @param {THREE.Object3D} root @param {THREE.Object3D} carrier @param {Homes} homes */
+  constructor(timeline, joints, root, carrier, homes = new Map()) {
     this.timeline = timeline;
     this.joints = joints;
     this.duration = timeline.duration;
@@ -140,13 +143,11 @@ export class Player {
       });
     }
     this.events.sort((a, b) => a.time - b.time);
-    /** Where each piece is before its first hand-over. @type {Map<THREE.Object3D, { parent: THREE.Object3D, matrix: THREE.Matrix4 }>} */
-    this.pieces = new Map();
-    for (const event of this.events) {
-      if (!this.pieces.has(event.node) && event.node.parent) {
-        this.pieces.set(event.node, { parent: event.node.parent, matrix: event.node.matrix.clone() });
-      }
+    for (const { node } of this.events) {
+      if (!homes.has(node) && node.parent) homes.set(node, { parent: node.parent, matrix: node.matrix.clone() });
     }
+    // Also those that only an earlier player moved.
+    this.pieces = homes;
     this.prepare();
   }
 
@@ -161,8 +162,10 @@ export class Player {
 
   // Each hand-over keeps the piece where it is at that moment (or puts it at
   // atMm) and remembers it relative to its new holder. Done once, in time
-  // order, so that the state at a time depends on that time only.
+  // order, so that the state at a time depends on that time only. A joint
+  // without a track rests, wherever it was before.
   prepare() {
+    for (const [name, { rest }] of this.joints.byName) this.joints.setJoint(name, rest);
     for (const [node, piece] of this.pieces) this.place(node, piece.parent, piece.matrix);
     const world = new THREE.Matrix4();
     for (const event of this.events) {

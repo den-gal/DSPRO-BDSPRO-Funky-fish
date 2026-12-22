@@ -3,6 +3,7 @@
 // that station the big picture, alone; another click brings the factory back.
 import * as THREE from 'three';
 import { element } from './dom.js';
+import { STATIONS } from './station_names.js';
 import { STATION_LAYERS } from './stations.js';
 
 /** @import { Motion } from './motion.js' */
@@ -11,14 +12,6 @@ import { STATION_LAYERS } from './stations.js';
 /** @import { Stations } from './stations.js' */
 /** @typedef {{ station: string, camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, button: HTMLButtonElement, word: HTMLElement, shown: string | null, drawnAt: number }} Widget */
 
-/** Station, label, name in f/i/state/NAME. @type {[string, string, string][]} */
-const WIDGETS = [
-  ['HBW', 'Warehouse', 'hbw'],
-  ['VGR', 'Gripper', 'vgr'],
-  ['MPO', 'Oven, saw', 'mpo'],
-  ['SLD', 'Sorting', 'sld'],
-  ['DPS', 'Delivery', 'dso'],
-];
 const SIZE_PX = 92;
 // From the front, high enough to look into a station.
 const DIRECTION = new THREE.Vector3(-0.35, 0.85, 1);
@@ -26,7 +19,7 @@ const DIRECTION = new THREE.Vector3(-0.35, 0.85, 1);
 const PAUSE_MS = 60;
 
 export class Widgets {
-  /** @param {Stage} stage @param {Stations} stations @param {Motion} motion @param {OrderStatus | null} order */
+  /** @param {Stage} stage @param {Stations} stations @param {Motion} motion @param {OrderStatus} order */
   constructor(stage, stations, motion, order) {
     this.stage = stage;
     this.stations = stations;
@@ -37,7 +30,8 @@ export class Widgets {
     /** @type {Widget[]} */
     this.all = [];
     const strip = element('widgets', HTMLElement);
-    for (const [station, label] of WIDGETS) {
+    for (const { part: station, label, widget } of STATIONS) {
+      if (!widget) continue;
       const box = stations.boxes.get(station);
       if (!box) continue;
       const button = document.createElement('button');
@@ -89,11 +83,11 @@ export class Widgets {
 
   showStates() {
     const handMoved = this.motion.mode !== 'timeline';
-    for (const [station, , topic] of WIDGETS) {
-      const widget = this.all.find((other) => other.station === station);
-      if (!widget) continue;
+    for (const widget of this.all) {
+      const { station } = widget;
+      const topic = STATIONS.find(({ part }) => part === station)?.topics.at(-1)?.[0] ?? '';
       // The recorded state while the recorded order is shown; else what the model does.
-      const code = (handMoved ? undefined : this.order?.codeOf(topic, this.motion.time)) ?? (this.motion.isBusy(station) ? 2 : 1);
+      const code = (handMoved ? undefined : this.order.codeOf(topic, this.motion.time)) ?? (this.motion.isBusy(station) ? 2 : 1);
       const word = code === 2 ? 'Busy' : code === 0 ? 'Occupied' : 'Idle';
       if (widget.word.textContent === word) continue;
       widget.word.textContent = word;

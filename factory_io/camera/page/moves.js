@@ -4,6 +4,8 @@
 // turn, out, down. A new list may start from any position, so a station can be interrupted at any time.
 // No three.js and no page in this file: tests/js/ runs it in node.
 
+import { CAMERA_STATION } from './station_names.js';
+
 /** @import { JointSpec, JointsFile, Values } from './formats.js' */
 /** @import { Drive } from './drive.js' */
 /** @typedef {{ aim?: Values, spin?: Values }} Step */
@@ -13,7 +15,6 @@
 const GRIPPER_TRAVEL_LIFT_MM = 5;
 // A move shows where the gripper goes and takes nothing, so the cup stops short of the surface.
 const GRIPPER_CLEARANCE_MM = 10;
-const BELT_DEG_PER_S = 150; // 40 mm/s, as in make_demo.py
 
 /** The gripper to these values from anywhere. @param {Values} to @returns {Step[]} */
 export function gripperSteps(to) {
@@ -58,7 +59,6 @@ export function wayTo(station, to) { return (WAYS[station] ?? ((values) => [{ ai
 /** Named moves for a page or a stream, made from the poses of joints.json. @param {JointsFile} file */
 export function movesOf(file) {
   const poses = file.poses ?? {};
-  const rest = Object.fromEntries(file.joints.map((joint) => [joint.name, joint.rest]));
   /** @type {Record<string, Move>} */
   const moves = {};
   for (const [name, pose] of Object.entries(poses.VGR ?? {})) {
@@ -69,15 +69,23 @@ export function movesOf(file) {
     moves['crane ' + name] = { station: 'HBW', steps: craneSteps(pose) };
   }
   if (poses.MPO?.oven_open) {
-    const still = { mpo_crane_travel: rest.mpo_crane_travel, mpo_turntable: 0 };
+    const still = { ...idlePose(file, 'MPO'), mpo_turntable: 0 };
     moves['oven open'] = { station: 'MPO', steps: ovenSteps({ ...still, ...poses.MPO.oven_open }) };
     moves['oven close'] = { station: 'MPO', steps: ovenSteps(still) };
   }
-  if ('sld_belt' in rest) {
-    moves['belt run'] = { station: 'SLD', steps: [{ spin: { sld_belt: BELT_DEG_PER_S } }] };
+  const belt = file.joints.find((joint) => joint.name === 'sld_belt');
+  if (belt) {
+    moves['belt run'] = { station: 'SLD', steps: [{ spin: { sld_belt: belt.speed } }] };
     moves['belt stop'] = { station: 'SLD', steps: [{ spin: { sld_belt: 0 } }] };
   }
   return moves;
+}
+
+/** Where a station waits: its pose "idle", or "park" of the PLC; {} if it waits as the parts are exported.
+ * @param {JointsFile} file @param {string} station @returns {Values} */
+export function idlePose(file, station) {
+  const poses = file.poses?.[station];
+  return poses?.idle ?? poses?.park ?? {};
 }
 
 /** What each station does when it goes idle: everything in, then to its rest. @param {JointsFile} file */
@@ -87,10 +95,10 @@ export function idleMoves(file) {
   for (const station of new Set(file.joints.map((joint) => joint.station))) {
     const joints = file.joints.filter((joint) => joint.station === station);
     // The camera is no machine of the order; it follows its own source.
-    if (station === 'SSC') continue;
+    if (station === CAMERA_STATION) continue;
     const spin = Object.fromEntries(joints.filter((joint) => joint.kind === 'continuous').map((joint) => [joint.name, 0]));
     const rest = Object.fromEntries(joints.filter((joint) => joint.kind !== 'continuous').map((joint) => [joint.name, joint.rest]));
-    const to = { ...rest, ...(file.poses?.[station]?.park ?? {}) };
+    const to = { ...rest, ...idlePose(file, station) };
     const steps = wayTo(station, to);
     idle.push({ station, steps: [{ ...steps[0], spin }, ...steps.slice(1)] });
   }

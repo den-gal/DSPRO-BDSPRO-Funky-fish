@@ -5,8 +5,10 @@ Lengths are metres in the frame of the model (glTF axes, Y up), as in the files;
 (docs/factory_model/joints.md).
 """
 
+import hashlib
 import json
 import math
+import re
 import struct
 from functools import cache
 from pathlib import Path
@@ -94,6 +96,22 @@ def read_glb(path: Path) -> tuple[dict, bytes]:
     return json.loads(data[20 : 20 + length]), data
 
 
+def digest(parts_dir: Path = PARTS_DIR, joints_file: Path = JOINTS_FILE) -> str:
+    """One hash over joints.json and all part files. A generated file carries it, to show when it is out of date.
+
+    A part that Git LFS has not fetched is a pointer, a small text with the hash of the real file; the result is the same.
+    """
+    hashes = [hashlib.sha256(joints_file.read_bytes()).hexdigest()]
+    for path in sorted(parts_dir.glob("*.glb")):
+        data = path.read_bytes()
+        pointer = re.match(
+            rb"version https://git-lfs\S*\noid sha256:([0-9a-f]{64})", data
+        )
+        found = pointer[1].decode() if pointer else hashlib.sha256(data).hexdigest()
+        hashes.append(f"{path.name} {found}")
+    return hashlib.sha256("\n".join(hashes).encode()).hexdigest()
+
+
 class Model:
     """The node tree of all part files, to find where things are at given joint values."""
 
@@ -114,6 +132,10 @@ class Model:
             ]
             for i, node in enumerate(nodes):
                 name = names[i]
+                if name in self.joints and "rest" in node.get("extras", {}):
+                    # The file says in which pose it was exported; joints.json may be of a newer build.
+                    rest = node["extras"]["rest"]
+                    self.joints[name] = {**self.joints[name], "rest": rest}
                 if "matrix" in node:
                     m = node["matrix"]
                     self.local[name] = [

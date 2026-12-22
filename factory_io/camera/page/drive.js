@@ -7,29 +7,6 @@
 /** @import { JointSpec, Values } from './formats.js' */
 /** @typedef {{ speed: number, acceleration: number }} Limits */
 
-// Encoder motor 24 V: 200 rpm (data sheet 144643), 9.42 mm per turn on a worm (joints.py): 31 mm/s. The same
-// motor turns the gripper tower by 41 deg/s without load; the camera frames of the recorded order look slower,
-// so 30. Cylinders, oven and turntable are estimates.
-/** @type {Limits} */
-const WORM = { speed: 31, acceleration: 90 };
-/** @type {Limits} */
-const CYLINDER = { speed: 80, acceleration: 500 };
-/** @type {Record<string, Limits>} */
-export const LIMITS = {
-  hbw_travel: WORM, hbw_lift: WORM, hbw_fork: WORM,
-  vgr_lift: WORM, vgr_extend: WORM, vgr_rotate: { speed: 30, acceleration: 60 },
-  mpo_crane_travel: { speed: 60, acceleration: 200 }, mpo_crane_lower: CYLINDER, mpo_eject: CYLINDER,
-  mpo_oven_door: CYLINDER, mpo_oven_feeder: { speed: 40, acceleration: 150 },
-  mpo_turntable: { speed: 60, acceleration: 180 },
-  sld_eject_white: CYLINDER, sld_eject_red: CYLINDER, sld_eject_blue: CYLINDER,
-  // The position feed of the camera jumps from pose to pose; this makes a jump read as a movement.
-  pan: { speed: 90, acceleration: 720 }, tilt: { speed: 90, acceleration: 720 },
-};
-/** @type {Limits} */
-const DEFAULT_LIMITS = { speed: 40, acceleration: 120 };
-/** Belts and the saw: degrees per second. @type {Limits} */
-const SPIN_LIMITS = { speed: 900, acceleration: 900 };
-
 // The control below is stable only for short steps; a slow page has frames of 100 ms.
 const LONGEST_STEP_S = 1 / 120;
 const SETTLED = 1e-3;
@@ -37,17 +14,14 @@ const SETTLED = 1e-3;
 /** @typedef {{ value: number, velocity: number, target: number, spin: number | null, pace: number, limits: Limits, range: [number, number] | null }} Axis */
 
 export class Drive {
-  /**
-   * @param {JointSpec[]} specs
-   * @param {Record<string, Limits>} limits
-   */
-  constructor(specs, limits = LIMITS) {
+  /** @param {JointSpec[]} specs with the speed and the acceleration of each joint */
+  constructor(specs) {
     /** @type {Map<string, Axis>} */
     this.axes = new Map(specs.map((spec) => [spec.name, {
       value: spec.rest, velocity: 0, target: spec.rest, pace: 1,
       // A continuous joint has no place to be, only a speed.
       spin: spec.kind === 'continuous' ? 0 : null,
-      limits: limits[spec.name] ?? (spec.kind === 'continuous' ? SPIN_LIMITS : DEFAULT_LIMITS),
+      limits: { speed: spec.speed, acceleration: spec.acceleration },
       range: spec.range,
     }]));
   }

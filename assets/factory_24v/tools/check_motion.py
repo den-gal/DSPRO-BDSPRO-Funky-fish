@@ -1,7 +1,7 @@
 """Check a timeline: does anything carried or moving pass through something else?
 
-The timeline is sampled, and joints and workpieces are placed by the rules of
-factory_io/camera/joint_player.js. Then the triangles are tested. Reported are:
+The timeline is sampled, and joints and workpieces are placed by
+timelines/playback.py, which has the rules of the page. Then the triangles are tested. Reported are:
 
 - "through": two meshes overlap by more than --tolerance mm. The depth is the
   shortest straight shift that frees them, so a cup that touches a puck or a
@@ -19,13 +19,12 @@ is hidden), and the turning of belts, saw and camera.
 
     nice -n 15 uv run --no-project --with numpy --with python-fcl \
         python assets/factory_24v/tools/check_motion.py TIMELINE.json \
-        [--parts-dir DIR/parts] [--joints DIR/joints.json] [--from 40 --to 60]
+        [--order B2,red] [--parts-dir DIR/parts] [--joints DIR/joints.json] [--from 40 --to 60]
 
 The exit code is 1 when there is a finding.
 """
 
 import argparse
-import itertools
 import json
 import math
 import multiprocessing
@@ -37,8 +36,9 @@ from pathlib import Path
 import fcl
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / folder) for folder in ("", "timelines")]
 import glb
+from playback import HandOver, Playback
 
 # Shifts tried to find a depth or a gap, in mm. The last one stands for "that or more".
 SHIFTS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25, 30, 40]
@@ -49,18 +49,6 @@ STILL_JOINTS = {"mpo_saw", "pan", "tilt"}
 # Holder joint: the mesh that holds the piece from above.
 CUPS = {"vgr_extend": "VGRVaccum", "mpo_crane_lower": "MPOVacuumGripper"}
 COMPONENT = {5126: "<f4", 5125: "<u4", 5123: "<u2", 5121: "<u1"}
-
-
-def value_at(track: list, t: float) -> float:
-    if t <= track[0][0]:
-        return track[0][1]
-    for before, after in itertools.pairwise(track):
-        if t < after[0]:
-            u = (t - before[0]) / (after[0] - before[0])
-            if after[2:] == ["ease"]:
-                u = 4 * u**3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
-            return before[1] + (after[1] - before[1]) * u
-    return track[-1][1]
 
 
 def read_mesh(gltf: dict, data: bytes, mesh: dict) -> tuple[np.ndarray, np.ndarray]:
@@ -168,21 +156,13 @@ def depth(a: Body, b: Body, allowed: float) -> float:
 class Scene:
     def __init__(self, parts_dir: Path, joints: list[dict], timeline: dict) -> None:
         self.model = glb.Model(parts_dir, joints)
-        self.tracks = timeline["tracks"]
-        self.duration = timeline["duration"]
-        self.parent = {event[1]: self.model.parent[event[1]] for event in timeline["attach"]}
-        self.local = {name: np.array(self.model.local[name]) for name in self.parent}
-        self.home = dict(self.parent), dict(self.local)
+        self.playback = Playback(self.model, timeline)
         self.bodies: list[Body] = []
         self.pieces: dict[str, Body] = {}
         self.load(parts_dir)
         self.rest = {
             body.group: np.linalg.inv(np.array(self.model.world(body.group, {}))) for body in self.bodies if body.group
         }
-        self.values: dict[str, float] = {}
-        self.events: list[dict] = []
-        for event in sorted(timeline["attach"], key=lambda event: event[0]):
-            self.add_event(*event)
 
     def load(self, parts_dir: Path) -> None:
         for path in sorted(parts_dir.glob("*.glb")):
@@ -190,9 +170,6 @@ class Scene:
             flexible = {n.get("name") for n in gltf["nodes"] if "flex_points" in n.get("extras", {})}
             for i, node in enumerate(gltf["nodes"]):
                 name = node.get("name", f"{path.stem}#{i}")
-                # The file says in which pose it was exported; joints.json may be of a newer build.
-                if name in self.model.joints and "rest" in node.get("extras", {}):
-                    self.model.joints[name]["rest"] = node["extras"]["rest"]
                 chain, above = [], name
                 while above is not None:
                     chain.append(above)
@@ -200,7 +177,7 @@ class Scene:
                 if "mesh" not in node or not flexible.isdisjoint(chain):
                     continue
                 vertices, triangles = read_mesh(gltf, data, gltf["meshes"][node["mesh"]])
-                if name in self.parent:
+                if name in self.playback.home:
                     self.pieces[name] = Body(name, None, vertices * 1000, triangles)
                     if name.startswith("workpiece_"):
                         self.pieces[name].add_smaller(vertices * 1000, triangles)
@@ -219,53 +196,9 @@ class Scene:
                 )
                 self.bodies.append(Body(name, group, vertices, triangles))
 
-    def world(self, name: str) -> np.ndarray:
-        if name in self.parent:
-            holder = self.parent[name]
-            return (self.world(holder) if holder else np.eye(4)) @ self.local[name]
-        return np.array(self.model.world(name, self.values))
-
-    def add_event(self, time: float, node: str, holder: str, at_mm: list | None = None, slide: float = 0) -> None:
-        """The hand-over rule of Player.prepare(): seen from the holder, at the time of the hand-over."""
-        self.put_pieces(time)
-        world = self.world(node)
-        belt = holder if "belt_mm_per_deg" in self.model.joints.get(holder, {}) else None
-        to_holder = np.eye(4) if belt else np.linalg.inv(self.world(holder))
-        event = {"time": time, "node": node, "holder": holder, "belt": belt, "slide": slide if at_mm else 0}
-        event["from"] = (to_holder @ world)[:3, 3]
-        if at_mm:
-            world[:3, 3] = np.array(at_mm) / 1000
-        event["local"] = to_holder @ world
-        if belt:
-            step = glb.belt_direction(self.model, belt)
-            event["step"] = np.array(step) * self.model.joints[belt]["belt_mm_per_deg"] / 1000
-            event["belt_at"] = value_at(self.tracks.get(belt, [[0, 0]]), time)
-        self.events.append(event)
-
-    def last_event(self, node: str, t: float) -> dict | None:
-        return next((e for e in reversed(self.events) if e["node"] == node and e["time"] <= t), None)
-
-    def put_pieces(self, t: float) -> None:
-        self.values = {name: value_at(track, t) for name, track in self.tracks.items()}
-        for node in self.parent:
-            event = self.last_event(node, t)
-            if event is None:
-                self.parent[node], self.local[node] = self.home[0][node], self.home[1][node]
-                continue
-            local = event["local"].copy()
-            if event["slide"] and t < event["time"] + event["slide"]:
-                u = (t - event["time"]) / event["slide"]
-                local[:3, 3] = event["from"] + (local[:3, 3] - event["from"]) * u * u
-            if event["belt"]:
-                local[:3, 3] += event["step"] * (value_at(self.tracks[event["belt"]], t) - event["belt_at"])
-            self.parent[node] = None if event["belt"] else event["holder"]
-            self.local[node] = local
-
     def set_state(self, t: float) -> None:
-        self.put_pieces(t)
-        motion = {}
-        for group, back in self.rest.items():
-            motion[group] = np.array(self.model.world(group, self.values)) @ back
+        self.playback.at(t)
+        motion = {group: np.array(self.playback.world(group)) @ back for group, back in self.rest.items()}
         in_mm = np.array([1000.0, 1000.0, 1000.0])
         for body in self.bodies:
             if body.group:
@@ -273,19 +206,25 @@ class Scene:
                 world[:3, 3] *= in_mm
                 body.place(world)
         for name, body in self.pieces.items():
-            world = self.world(name)
+            world = np.array(self.playback.world(name))
             world[:3, 3] *= in_mm
             body.place(world)
 
+    def last_event(self, node: str, t: float) -> HandOver | None:
+        return self.playback.last(node, t)
+
+    def holder(self, node: str | None) -> str | None:
+        """What a piece hangs on now; None for what is no piece."""
+        return self.playback.held[node][0] if node in self.playback.held else None
+
     def where(self, node: str, t: float) -> np.ndarray:
-        self.put_pieces(t)
-        return self.world(node)[:3, 3] * 1000
+        self.playback.at(t)
+        return np.array(self.playback.world(node))[:3, 3] * 1000
 
 
 class Checker:
     def __init__(self, scene: Scene, tolerance: float, jump: float, gap: float) -> None:
         self.scene, self.tolerance, self.jump, self.gap = scene, tolerance, jump, gap
-        scene.values = {}
         moving = [body for body in scene.bodies if body.group]
         self.machine = [
             (a, b)
@@ -351,13 +290,13 @@ class Checker:
 
     def carried(self, node: str | None, by: str) -> bool:
         while node is not None and node != by:
-            node = self.scene.parent.get(node)
+            node = self.scene.holder(node)
         return node == by
 
     def stands(self, piece: Body, t: float) -> list[tuple[str, float, str, str, float]]:
         event = self.scene.last_event(piece.name, t)
-        holder = event["holder"] if event else self.scene.parent[piece.name]
-        if event and t < event["time"] + event["slide"]:
+        holder = event.holder if event else self.scene.playback.home[piece.name][0]
+        if event and t < event.time + event.slide:
             return []
         # What the piece carries (the puck in a container) is no support for it.
         others = self.scene.bodies + [b for n, b in self.scene.pieces.items() if not self.carried(n, piece.name)]
@@ -393,7 +332,7 @@ class Checker:
                     a, pa = middle, pm
             if np.linalg.norm(pb - pa) > self.jump:
                 event = self.scene.last_event(node, b)
-                holder = event["holder"] if event else "-"
+                holder = event.holder if event else "-"
                 found.append(("jump", b, node, holder, float(np.linalg.norm(pb - pa))))
         return found
 
@@ -401,6 +340,7 @@ class Checker:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("timeline", type=Path)
+    parser.add_argument("--order", help="SLOT,COLOUR of the order to check in orders.json, for example B2,red")
     parser.add_argument("--parts-dir", type=Path, default=glb.PARTS_DIR)
     parser.add_argument("--joints", type=Path, default=glb.JOINTS_FILE)
     parser.add_argument("--step", type=float, default=0.1, help="seconds between samples (default: %(default)s)")
@@ -415,6 +355,11 @@ def main() -> int:
 
     joints = json.loads(args.joints.read_text())["joints"]
     timeline = json.loads(args.timeline.read_text())
+    if "orders" in timeline:
+        if not args.order:
+            parser.error(f"{args.timeline.name} has many orders; name one with --order")
+        slot, colour = args.order.split(",")
+        timeline = timeline["orders"][slot][colour]
     scene = Scene(args.parts_dir, joints, timeline)
     checker = Checker(scene, args.tolerance, args.jump, args.gap)
     end = min(args.end, timeline["duration"])
@@ -456,7 +401,7 @@ def main() -> int:
     for (kind, a, b), first, last_t, worst, worst_t in sorted(lines, key=lambda line: line[1]):
         more = ">=" if worst == SHIFTS[-1] else ""
         print(f"{first:7.2f} .. {last_t:7.2f} s  {kind:11s} {more}{worst:.1f} mm at {worst_t:.2f} s  {a} / {b}")
-    print(f"{args.timeline}: {len(times)} samples, {len(lines)} findings")
+    print(f"{args.timeline} {args.order or ''}: {len(times)} samples, {len(lines)} findings")
     return 1 if lines else 0
 
 

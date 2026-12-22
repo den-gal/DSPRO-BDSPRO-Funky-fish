@@ -1,7 +1,15 @@
-"""Every timeline of assets/factory_24v/timelines/ fits the joints and the scene it moves."""
+"""The timelines of assets/factory_24v/timelines/ fit the joints and the parts, and the page plays them as Python does."""
 
 import ast
+import hashlib
+import itertools
 import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -9,11 +17,35 @@ import pytest
 from settings import REPO_ROOT
 
 FACTORY = REPO_ROOT / "assets" / "factory_24v"
-TIMELINES = sorted((FACTORY / "timelines").glob("*.json"))
+sys.path[:0] = [str(FACTORY), str(FACTORY / "timelines")]
+import glb
+from playback import Playback, place_of
+
+FILES = sorted((FACTORY / "timelines").glob("*.json"))
+BOOK = json.loads((FACTORY / "timelines" / "orders.json").read_text())
+ORDERS = {
+    (slot, colour): order
+    for slot, colours in BOOK["orders"].items()
+    for colour, order in colours.items()
+}
+TIMELINES = {
+    file.stem: json.loads(file.read_text())
+    for file in FILES
+    if file.name != "orders.json"
+} | {f"{slot}_{colour}": order for (slot, colour), order in ORDERS.items()}
+JOINTS = json.loads((FACTORY / "joints.json").read_text())
+BY_NAME = {joint["name"]: joint for joint in JOINTS["joints"]}
+REGENERATE = "run: uv run python assets/factory_24v/timelines/make_orders.py"
+
+needs_parts = pytest.mark.skipif(
+    (glb.PARTS_DIR / "hbw.glb").read_bytes()[:4] != b"glTF",
+    reason="the parts are Git LFS pointers (just fetch-models)",
+)
 
 
-def joints() -> dict:
-    return json.loads((FACTORY / "joints.json").read_text())
+@cache
+def model() -> glb.Model:
+    return glb.Model(glb.PARTS_DIR, JOINTS["joints"])
 
 
 def stock() -> dict[str, str]:
@@ -33,54 +65,175 @@ def scene_nodes() -> set[str]:
     """Nodes a hand-over may name: parts, joint nodes, containers and pucks."""
     parts = json.loads((FACTORY / "assembly.json").read_text())["parts"]
     names = {part["name"] for part in parts}
-    names |= {joint["node"] for joint in joints()["joints"]}
-    # The part of parts/workpieces.py; assembly.json lists it only after a build into factory_models/.
-    names.add("WORKPIECES")
+    names |= {joint["node"] for joint in JOINTS["joints"]}
     for slot, colour in stock().items():
         names |= {f"container_{slot}", f"workpiece_{slot}_{colour}"}
     return names
 
 
-def test_there_is_a_timeline() -> None:
-    assert TIMELINES
+@pytest.mark.parametrize("file", FILES, ids=lambda file: file.stem)
+def test_a_generated_file_is_of_this_build(file: Path) -> None:
+    assert json.loads(file.read_text())["made_from"] == glb.digest(), REGENERATE
 
 
-@pytest.mark.parametrize("path", TIMELINES, ids=lambda path: path.stem)
-def test_every_track_moves_a_joint_inside_its_range(path: Path) -> None:
-    timeline = json.loads(path.read_text())
-    by_name = {joint["name"]: joint for joint in joints()["joints"]}
-    duration = timeline["duration"]
-    for name, keys in timeline["tracks"].items():
-        assert name in by_name, f"{path.name}: no joint {name}"
+def test_the_digest_of_a_pointer_is_that_of_its_file(tmp_path: Path) -> None:
+    joints, real, pointers = tmp_path / "j.json", tmp_path / "a", tmp_path / "b"
+    joints.write_text("{}")
+    real.mkdir()
+    pointers.mkdir()
+    (real / "x.glb").write_bytes(b"glTF part")
+    oid = hashlib.sha256(b"glTF part").hexdigest()
+    (pointers / "x.glb").write_text(
+        f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 9\n"
+    )
+    assert glb.digest(real, joints) == glb.digest(pointers, joints)
+    (real / "x.glb").write_bytes(b"glTF other")
+    assert glb.digest(real, joints) != glb.digest(pointers, joints)
+
+
+@pytest.mark.parametrize("name", TIMELINES)
+def test_every_track_moves_a_joint_inside_its_range(name: str) -> None:
+    timeline = TIMELINES[name]
+    for joint, keys in timeline["tracks"].items():
+        assert joint in BY_NAME, f"no joint {joint}"
         times = [key[0] for key in keys]
-        assert times == sorted(times) and len(set(times)) == len(times), (
-            f"{path.name}: times of {name} do not increase"
-        )
-        assert 0 <= times[0] and times[-1] <= duration, (
-            f"{path.name}: {name} outside 0 .. {duration}"
-        )
-        for key in keys:
-            assert len(key) == 2 or key[2:] == ["ease"], f"{path.name}: {name} {key}"
-        low, high = by_name[name]["range"] or (float("-inf"), float("inf"))
-        for _, value, *_ in keys:
-            assert low <= value <= high, (
-                f"{path.name}: {name} = {value} outside {low} .. {high}"
-            )
+        assert times == sorted(set(times)), f"times of {joint} do not increase"
+        assert 0 <= times[0] and times[-1] <= timeline["duration"]
+        low, high = BY_NAME[joint]["range"] or (-math.inf, math.inf)
+        for _, value, *ramp in keys:
+            assert low <= value <= high, f"{joint} = {value} outside {low} .. {high}"
+            assert ramp == [] or (len(ramp) == 1 and ramp[0] > 0), f"{joint}: {ramp}"
 
 
-@pytest.mark.parametrize("path", TIMELINES, ids=lambda path: path.stem)
-def test_every_hand_over_names_nodes_of_the_scene(path: Path) -> None:
-    timeline = json.loads(path.read_text())
-    known = scene_nodes()
-    times = []
-    for event in timeline.get("attach", []):
-        time, node, parent, *at = event
-        times.append(time)
-        assert 0 <= time <= timeline["duration"]
-        assert node in known, f"{path.name}: no node {node}"
-        assert parent in known, f"{path.name}: no node {parent}"
+@pytest.mark.parametrize("name", TIMELINES)
+def test_every_hand_over_names_nodes_of_the_scene(name: str) -> None:
+    timeline, known = TIMELINES[name], scene_nodes()
+    times = [event[0] for event in timeline["attach"]]
+    assert times == sorted(times)
+    assert 0 <= times[0] and times[-1] <= timeline["duration"]
+    for _, node, parent, *to in timeline["attach"]:
+        assert node in known and parent in known, f"no node {node} or {parent}"
         # Optional: the point the node goes to, then the seconds it takes to slide there.
-        assert len(at) <= 2, f"{path.name}: {event}"
-        assert at == [] or len(at[0]) == 3, f"{path.name}: {event}"
-        assert len(at) < 2 or at[1] > 0, f"{path.name}: {event}"
-    assert times == sorted(times), f"{path.name}: hand-overs are not in time order"
+        assert to == [] or len(to[0]) == 3
+        assert len(to) < 2 or to[1] > 0
+
+
+@pytest.mark.parametrize("order", ORDERS, ids=lambda order: "_".join(order))
+def test_no_axis_is_faster_than_its_limit(order: tuple[str, str]) -> None:
+    for name, keys in ORDERS[order]["tracks"].items():
+        for (t0, v0, *_), (t1, v1, *ramp) in itertools.pairwise(keys):
+            full_speed_s = t1 - t0 - (min(ramp[0], (t1 - t0) / 2) if ramp else 0)
+            # Times are rounded to the millisecond.
+            top = abs(v1 - v0) / (full_speed_s + 0.002)
+            assert top <= BY_NAME[name]["speed"] * 1.01, f"{name} at {t0} s: {top:.1f}"
+
+
+def test_a_near_slot_is_faster_than_a_far_one() -> None:
+    near, middle, far = (
+        ORDERS[slot, "white"]["duration"] for slot in ("A1", "A2", "A3")
+    )
+    # The recorded runs: 26 s to the gripper for A1, 46 s for B3 (joints.py, LIMITS).
+    assert near + 8 < middle < far - 8
+
+
+@needs_parts
+def test_each_slot_pose_puts_the_fork_under_its_own_container() -> None:
+    poses = JOINTS["poses"]["HBW"]
+    assert poses["slot_A1"]["hbw_travel"] == 110.5
+    slots = [row + column for row in "ABC" for column in "123"]
+    places = {slot: model().point(f"container_{slot}", {}) for slot in slots}
+    belt = model().box("HBWConveyorAxeWheelStartLeft", {})[0]
+    assert min(slots, key=lambda slot: abs(places[slot][2] - belt[2]))[1] == "1"
+    for slot in slots:
+        fork = model().point("hbw_fork", dict(poses[f"slot_{slot}"], hbw_fork=76.0))
+        nearest = min(slots, key=lambda other: math.dist(fork[1:], places[other][1:]))
+        assert nearest == slot, f"the fork of {slot} is at {nearest}"
+        # The PLC is up to 14 mm off the model along the rack; order.py measures the rest. Columns are 90 mm apart.
+        assert abs(fork[2] - places[slot][2]) < 0.02, f"{slot}: beside the container"
+
+
+@needs_parts
+@pytest.mark.parametrize("order", ORDERS, ids=lambda order: "_".join(order))
+def test_an_order_takes_its_container_and_delivers_its_puck(
+    order: tuple[str, str],
+) -> None:
+    slot, colour = order
+    container, puck = f"container_{slot}", f"workpiece_{slot}_{stock()[slot]}"
+    playback = Playback(model(), ORDERS[order])
+    events = ORDERS[order]["attach"]
+    assert {event[1] for event in events} == {container, puck}
+    assert f"sld_eject_{colour}" in [event[2] for event in events if event[1] == puck]
+
+    # In the bin when the gripper comes: straight in front of the ejector of its colour.
+    taken = [event[0] for event in events if event[2] == "vgr_extend"][1]
+    playback.at(taken)
+    low, high = model().box(f"sld_eject_{colour}", {})
+    assert low[2] < place_of(playback.world(puck))[2] < high[2]
+
+    playback.at(ORDERS[order]["duration"])
+    assert playback.held[container][0] == "WORKPIECES"
+    assert playback.held[puck][0] == "DPS"
+    home = model().point(container, {})
+    assert math.dist(place_of(playback.world(container)), home) < 1e-5
+    x, _, z = place_of(playback.world(puck))
+    low, high = model().box("DPS", {})
+    assert low[0] < x < high[0] and low[2] < z < high[2]
+
+
+@needs_parts
+@pytest.mark.skipif(
+    shutil.which("node") is None or "THREE_JS_DIR" not in os.environ,
+    reason="needs node and THREE_JS_DIR (dev shell)",
+)
+def test_the_page_plays_a_queue_as_python_does() -> None:
+    m = model()
+    wishes = [{"slot": "B2", "colour": "red"}, {"slot": "C3", "colour": "white"}]
+    events, start = [], 0.0
+    for wish in wishes:
+        order = ORDERS[wish["slot"], wish["colour"]]
+        events += [start + event[0] for event in order["attach"]]
+        start += order["duration"]
+    # At each hand-over, shortly after it (slides), and between it and the next one.
+    times = [
+        t
+        for a, b in zip(events, [*events[1:], start])
+        for t in (a, a + 0.05, (a + b) / 2)
+    ]
+    times += [start * i / 40 for i in range(41)]
+    nodes = [
+        {
+            "name": name,
+            "parent": parent,
+            "matrix": m.local[name],
+            "rest": m.joints[name]["rest"] if name in m.joints else None,
+        }
+        for name, parent in m.parent.items()
+    ]
+    result = subprocess.run(
+        ["node", "tests/js/play_queue.mjs"],
+        input=json.dumps(
+            {
+                "nodes": nodes,
+                "wishes": wishes,
+                "specs": JOINTS["joints"],
+                "book": BOOK,
+                "times": times,
+            }
+        ),
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    page = json.loads(result.stdout)
+    assert page["problems"] == []
+    playback = Playback(m, page["timeline"])
+    # The puck of the first order was taken away when the second one began.
+    assert playback.held["workpiece_B2_red"][0] is not None
+    for t, places in zip(times, page["found"]):
+        playback.at(t)
+        for name, place in places.items():
+            off = math.dist(place, place_of(playback.world(name))) * 1000
+            assert off < 0.01, f"{name} at {t:.3f} s is {off:.3f} mm off"

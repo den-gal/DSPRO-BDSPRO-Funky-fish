@@ -41,6 +41,19 @@ export class Motion {
 
   // --- The timeline ---
 
+  /** Another timeline on the same scene, at the time and in the mode the page is in. Making a player moves the
+   * whole scene, so everything is put back. @param {Player} player */
+  setPlayer(player) {
+    this.player = player;
+    this.time = Math.min(this.time, this.duration);
+    player.setState(this.time);
+    for (const { name } of this.specs) {
+      const byTimeline = this.mode === 'timeline' && !(this.cameraIsLive && CAMERA_JOINTS.has(name));
+      if (!byTimeline) this.joints.setJoint(name, this.drive.value(name));
+    }
+    this.shownTime = null;
+  }
+
   play() {
     if (!this.player) return;
     if (this.time >= this.duration) this.time = 0;
@@ -158,7 +171,7 @@ export class Motion {
       if (this.playing) {
         this.time += seconds * speed;
         if (this.time >= this.duration) {
-          if (this.loop) this.time %= this.duration;
+          if (this.loop && this.duration > 0) this.time %= this.duration;
           else { this.time = this.duration; this.playing = false; }
         }
       }

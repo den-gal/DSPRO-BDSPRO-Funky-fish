@@ -47,14 +47,24 @@
   #order-stations i { width: 9px; height: 9px; border-radius: 50%; }
   #order-stations span:last-child { margin-left: auto; color: var(--muted); }
   #order-note { color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); padding: 5px 0 4px; }
+  #rack-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin: 6px 0 3px; }
   #rack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 6px; }
-  #rack button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 0; }
+  #rack button { display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; column-gap: 6px; padding: 5px 0 3px; }
+  #rack i { grid-column: 2; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(27, 31, 36, 0.35); box-sizing: border-box; }
+  #rack small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; line-height: 1.3; }
+  #rack [data-state=queued] { border-color: #e9c33c; background: #fdf7e0; color: var(--ink); }
+  #rack [data-state=out] { border-color: #e9c33c; background: #f7e39a; color: var(--ink); }
+  #rack [data-state=empty] { border-style: dashed; background: none; }
+  #rack [data-state=out] i, #rack [data-state=empty] i { border-width: 2px; border-style: dashed; }
   #rack button.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  #rack i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(27, 31, 36, 0.35); box-sizing: border-box; }
-  #rack-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #rack-foot { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: var(--muted); }
+  #rack-foot button { padding: 4px 12px; }
+  #rack-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 4px; }
+  #rack-actions[hidden] { display: none; }
   #moves { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
   #moves .wide { grid-column: span 2; }
-  #moves-note, #rack-note { color: var(--muted); margin-top: 6px; }
+  #moves-note { color: var(--muted); margin-top: 6px; }
+  #rack-note { color: var(--muted); }
   #all-parts { border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-bottom: 4px; }
   label[hidden] { display: none !important; }
   label { display: flex; align-items: center; gap: 6px; padding: 1px 0; cursor: pointer; }
@@ -106,16 +116,19 @@
       <button id="overview">Whole factory</button>
     </div>
   </details>
-  <details id="rack-block">
-    <summary>Fill the rack</summary>
+  <details id="rack-block" open>
+    <summary>Order from the rack</summary>
+    <div id="rack-note"></div>
+    <div id="rack-ends" title="The rack as you see it from the crane"><span>&larr; back</span><span>conveyor &rarr;</span></div>
     <div id="rack"></div>
-    <div id="rack-actions"><button id="rack-shuffle">Shuffle</button><button id="rack-reset">Reset</button></div>
-    <div id="rack-note">Click two places to swap them.</div>
+    <div id="rack-foot"><span id="rack-count"></span><button id="rack-reset" title="End all orders and fill the rack">Reset</button></div>
+    <label><input type="checkbox" id="rack-swap"> Swap colours</label>
+    <div id="rack-actions" hidden><button id="rack-shuffle">Shuffle</button><button id="rack-original">As it was</button></div>
   </details>
   <details id="moves-block" hidden>
     <summary>Try a move</summary>
     <div id="moves"></div>
-    <div id="moves-note">A new move may interrupt the last one. Play goes back to the order.</div>
+    <div id="moves-note">A new move may interrupt the last one. Play, or the next order, goes back to the orders.</div>
   </details>
   <details>
     <summary>Display</summary>
@@ -158,7 +171,7 @@
   <input type="range" id="scrub" min="0" max="1" step="0.01" value="0">
   <span id="clock">0.0 s</span>
   <select id="speed" title="Speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select>
-  <label title="Start again at the end"><input type="checkbox" id="loop" checked> Loop</label>
+  <label id="loop-toggle" title="Start again at the end"><input type="checkbox" id="loop" checked> Loop</label>
 </div>
 <div id="loading" class="panel fixed">
   <div id="loading-text">Reading the list of parts</div>

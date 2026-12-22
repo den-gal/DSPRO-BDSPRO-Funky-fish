@@ -2,12 +2,12 @@
 // Which station each thing of the scene belongs to, so that a camera can see one station alone. The factory is
 // there once: a station is a layer of three.js, and a camera draws the layers it has. Layer 0 is everything.
 import * as THREE from 'three';
-import { BETWEEN_STATIONS, stationOf } from './station_names.js';
+import { BETWEEN_STATIONS, STATIONS, stationOf } from './station_names.js';
 
 /** @import { Parts } from './parts.js' */
 
 /** Layer 1 has the lines drawn over the model (stage.js). @type {Record<string, number>} */
-export const STATION_LAYERS = { HBW: 2, VGR: 3, MPO: 4, SLD: 5, DPS: 6, SSC: 7, PLC: 8 };
+export const STATION_LAYERS = Object.fromEntries(STATIONS.map(({ part }, i) => [part, i + 2]));
 const PIECE = /^(workpiece|container)_/;
 // How far outside its box a station still has a piece: on its edge or held above it.
 const NEAR_M = 0.03;

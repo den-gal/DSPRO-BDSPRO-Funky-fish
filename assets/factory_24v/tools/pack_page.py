@@ -1,4 +1,4 @@
-"""Pack the factory page, the light parts and one timeline into one HTML file that opens from disk.
+"""Pack the factory page, the light parts, one timeline and all orders into one HTML file that opens from disk.
 
 The file needs no server and no network: requests of the page are answered from data inside it.
 It has no live camera position and no camera picture, so those panels are hidden.
@@ -59,11 +59,12 @@ def bundle(three_dir: Path) -> str:
         return out.read_text().replace("</script", "<\\/script")
 
 
-def pack(timeline: Path, parts_dir: Path, assembly: Path, joints: Path, three_dir: Path) -> str:
+def pack(timeline: Path, orders: Path, parts_dir: Path, assembly: Path, joints: Path, three_dir: Path) -> str:
     files = {
         "/factory/assembly.json": assembly.read_bytes(),
         "/factory/joints.json": joints.read_bytes(),
         "/timelines/packed.json": timeline.read_bytes(),
+        "/timelines/orders.json": orders.read_bytes(),
     }
     for part in json.loads(files["/factory/assembly.json"])["parts"]:
         files["/factory/" + part["file"]] = (parts_dir / Path(part["file"]).name).read_bytes()
@@ -88,11 +89,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("timeline", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--orders", type=Path, default=ASSETS / "timelines" / "orders.json", help="what the rack panel offers")
     parser.add_argument("--parts-dir", type=Path, default=MODEL_DIR / "parts_web", help="light parts of optimise.sh")
     parser.add_argument("--assembly", type=Path, default=ASSETS / "assembly.json")
     parser.add_argument("--joints", type=Path, default=ASSETS / "joints.json", help="joints.json of the same build")
     args = parser.parse_args()
-    args.out.write_text(pack(args.timeline, args.parts_dir, args.assembly, args.joints, Path(os.environ["THREE_JS_DIR"])))
+    three_dir = Path(os.environ["THREE_JS_DIR"])
+    args.out.write_text(pack(args.timeline, args.orders, args.parts_dir, args.assembly, args.joints, three_dir))
     print(f"{args.out}: {args.out.stat().st_size / 1e6:.1f} MB")
     return 0
 

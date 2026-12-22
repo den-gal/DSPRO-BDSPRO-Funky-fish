@@ -1,5 +1,6 @@
 """The scripts of the factory page that need no browser."""
 
+import os
 import shutil
 import subprocess
 
@@ -7,9 +8,14 @@ import pytest
 
 from settings import REPO_ROOT
 
+# The dev shell has node and names three.js; there a missing one is a mistake and not a reason to skip.
+IN_DEV_SHELL = "THREE_JS_DIR" in os.environ
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not in the dev shell")
-@pytest.mark.parametrize("name", ["motion", "stations"])
+
+@pytest.mark.skipif(
+    shutil.which("node") is None and not IN_DEV_SHELL, reason="needs node (dev shell)"
+)
+@pytest.mark.parametrize("name", ["motion", "orders", "stations"])
 def test_the_scripts_of_the_page(name: str) -> None:
     result = subprocess.run(
         ["node", "--test", f"tests/js/{name}.test.mjs"],

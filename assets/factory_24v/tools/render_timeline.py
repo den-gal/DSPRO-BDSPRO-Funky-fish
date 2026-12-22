@@ -23,12 +23,12 @@ with the same input.
 The parts must be the uncompressed ones of build.py: Blender cannot read the
 meshopt compression of the web parts.
 
-The placement follows factory_io/camera/joint_player.js, with all vectors in
-Blender axes: glTF (x, y, z) is Blender (x, -z, y).
+timelines/playback.py says where everything is, as on the page. Blender has other
+axes: glTF (x, y, z) is Blender (x, -z, y).
 
 The same file runs in Blender as the worker (the driver starts it with
-blender -b -P). --check in the worker compares the joints with the Model of
-timelines/make_demo.py; --dump writes the world matrices for other checks.
+blender -b -P). --check in the worker compares the joints with
+timelines/playback.py; --dump writes the world matrices for other checks.
 """
 
 from __future__ import annotations
@@ -54,6 +54,9 @@ except ImportError:
 HERE = Path(__file__).resolve().parent
 ASSET_DIR = HERE.parent
 REPO_ROOT = ASSET_DIR.parents[1]
+sys.path[:0] = [str(ASSET_DIR), str(ASSET_DIR / "timelines")]
+import glb
+from playback import Playback
 
 MM = 0.001
 # From the front like FRONT_DIRECTION of factory.html, but higher and from the left: from straight ahead the
@@ -67,96 +70,40 @@ STATIONS = (("hbw", "Warehouse"), ("vgr", "Gripper"), ("mpo", "Oven and saw"), (
 MODEL_NOTE = "States and times are recorded; the moves between them are a model."
 
 
-# --- The rules of joint_player.js ---------------------------------------------
-
-
-def eased(u: float) -> float:
-    return 4 * u**3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
-
-
-def value_at(track: list[list], t: float) -> float:
-    if t <= track[0][0]:
-        return track[0][1]
-    for (t0, v0, *_), (t1, v1, *ease) in itertools.pairwise(track):
-        if t < t1:
-            u = (t - t0) / (t1 - t0)
-            return v0 + (v1 - v0) * (eased(u) if ease == ["ease"] else u)
-    return track[-1][1]
+# --- The scene in Blender -------------------------------------------------------
 
 
 def from_gltf(v) -> Vector:
     return Vector((v[0], -v[2], v[1]))
 
 
-def axis_of(name: str) -> Vector:
-    sign = -1.0 if name[0] == "-" else 1.0
-    return from_gltf([sign if letter == name[1] else 0.0 for letter in "XYZ"])
+def matrix_from_gltf(m: list[list[float]]) -> Matrix:
+    """A transform between two frames in glTF axes as one between the same frames in Blender axes."""
+    axes = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    return axes @ Matrix(m) @ axes.transposed()
 
 
 class Scene:
-    """The imported parts, and where joints, workpieces, belt links and hoses are at a time.
+    """The imported parts. Playback says where joints and workpieces are; belt links and hoses are bent here.
 
-    World matrices are worked out here and not by the dependency graph: the hand-overs need them
-    many times before the first frame, and pieces that change their parent would make Blender
-    rebuild its graph.
+    World matrices are worked out in Playback and not by the dependency graph: pieces that change their
+    parent would make Blender rebuild its graph.
     """
 
-    def __init__(self, nodes: dict, spec: dict, timeline: dict) -> None:
+    def __init__(self, nodes: dict, playback: Playback) -> None:
         self.nodes = nodes
-        self.timeline = timeline
-        self.duration = timeline["duration"]
-        self.parent = {node: node.parent for node in nodes.values()}
-        self.local = {node: node.matrix_basis.copy() for node in nodes.values()}
+        self.playback = playback
+        self.duration = playback.duration
         self.problems: list[str] = []
-
-        self.joints = {}
-        for joint in spec["joints"]:
-            node = nodes.get(joint["node"])
-            if node is None:
-                self.problems.append(f"no joint node {joint['node']}")
-                continue
-            chain = None
-            if joint.get("links"):
-                chain = self._chain(joint["links"])
-            self.joints[joint["name"]] = {
-                **joint,
-                "object": node,
-                # The file says in which pose it was exported; joints.json may be of a newer build.
-                "rest": node.get("rest", joint["rest"]),
-                "exported": node.matrix_basis.copy(),
-                "chain": chain,
-            }
-        self.tracks = {}
-        for name, track in timeline["tracks"].items():
-            if name in self.joints:
-                self.tracks[name] = track
-            else:
-                self.problems.append(f"no joint {name}")
-
-        self.events = []
-        for at, piece, holder, *rest in timeline.get("attach", []):
-            node, parent = nodes.get(piece), nodes.get(holder)
-            if node is None or parent is None:
-                self.problems.append(f"hand-over at {at} s: no {piece if node is None else holder}")
-                continue
-            belt = holder if self.joints.get(holder, {}).get("belt_mm_per_deg") else None
-            to = from_gltf(rest[0]) * MM if rest and rest[0] else None
-            slide = rest[1] if to is not None and len(rest) > 1 else 0.0
-            # On a belt a piece hangs on the world, or it would turn with the roller.
-            self.events.append({"t": at, "node": node, "parent": None if belt else parent, "belt": belt, "to": to, "slide": slide, "local": None})
-        self.events.sort(key=lambda event: event["t"])
-        self.pieces = {event["node"]: (self.parent[event["node"]], self.local[event["node"]].copy()) for event in self.events}
-        self._work_out_hand_overs()
-
+        self.joints = {name: joint for name, joint in playback.model.joints.items() if name in nodes}
+        self.problems += [f"no joint node {name}" for name in playback.model.joints if name not in nodes]
+        self.chains = {name: chain for name, joint in self.joints.items() if joint.get("links") for chain in [self._chain(joint["links"])] if chain}
         self.hoses = [hose for node in nodes.values() if node.get("flex_points") for hose in [self._hose(node)] if hose]
-        for node in self.pieces:
-            node.parent = None
+        for piece in playback.home:
+            nodes[piece].parent = None
 
-    def world(self, node) -> Matrix:
-        if node is None:
-            return Matrix.Identity(4)
-        parent = self.parent[node]
-        return self.local[node].copy() if parent is None else self.world(parent) @ self.local[node]
+    def world(self, name: str) -> Matrix:
+        return matrix_from_gltf(self.playback.world(name))
 
     def _chain(self, group_name: str) -> dict | None:
         group = self.nodes.get(group_name)
@@ -168,66 +115,16 @@ class Scene:
         rest = [node.matrix_basis.decompose() for node in links]
         return {"links": links, "rest": rest, "pitch": (rest[0][0] - rest[1][0]).length}
 
-    def _set_joint(self, joint: dict, value: float) -> None:
-        delta = value - joint["rest"]
-        axis = axis_of(joint["axis_gltf"])
-        if joint["kind"] == "prismatic":
-            motion = Matrix.Translation(axis * delta * MM)
-        else:
-            motion = Matrix.Rotation(math.radians(delta), 4, axis)
-        self.local[joint["object"]] = joint["exported"] @ motion
-        chain = joint["chain"]
-        if chain:
-            steps = delta * joint["belt_mm_per_deg"] * MM / chain["pitch"]
-            whole = math.floor(steps)
-            rest = chain["rest"]
-            for i, node in enumerate(chain["links"]):
-                here, turn, scale = rest[(i + whole) % len(rest)]
-                there, next_turn, _ = rest[(i + whole + 1) % len(rest)]
-                share = steps - whole
-                self.local[node] = Matrix.LocRotScale(here.lerp(there, share), turn.slerp(next_turn, share), scale)
-
-    def _set_joints(self, t: float) -> None:
-        for name, track in self.tracks.items():
-            self._set_joint(self.joints[name], value_at(track, t))
-
-    def _belt_step(self, name: str) -> Vector:
-        joint = self.joints[name]
-        axis = self.world(joint["object"]).to_quaternion() @ axis_of(joint["axis_gltf"])
-        return axis.cross(Vector((0.0, 0.0, 1.0))).normalized() * joint["belt_mm_per_deg"] * MM
-
-    def _work_out_hand_overs(self) -> None:
-        for event in self.events:
-            self._set_joints(event["t"])
-            for node in self.pieces:
-                self._show(node, event["t"])
-            world = self.world(event["node"])
-            to_holder = self.world(event["parent"]).inverted()
-            event["slide_from"] = (to_holder @ world).to_translation()
-            if event["to"] is not None:
-                world.translation = event["to"]
-            event["local"] = to_holder @ world
-            if event["belt"]:
-                event["belt_at"] = self._belt_value(event["belt"], event["t"])
-                event["belt_step"] = self._belt_step(event["belt"])
-
-    def _belt_value(self, belt: str, t: float) -> float:
-        return value_at(self.tracks.get(belt, [[0.0, 0.0]]), t)
-
-    def _show(self, node, t: float) -> None:
-        parent, local = self.pieces[node]
-        # An event without local is the one that is being worked out right now.
-        event = next((e for e in reversed(self.events) if e["node"] == node and e["t"] <= t and e["local"]), None)
-        if event:
-            parent, local = event["parent"], event["local"].copy()
-            place = local.to_translation()
-            if t < event["t"] + event["slide"]:
-                # A piece that slides down a chute starts slowly and gains speed.
-                place = event["slide_from"].lerp(place, ((t - event["t"]) / event["slide"]) ** 2)
-            if event["belt"]:
-                place += event["belt_step"] * (self._belt_value(event["belt"], t) - event["belt_at"])
-            local.translation = place
-        self.parent[node], self.local[node] = parent, local
+    def _run_chain(self, joint: dict, chain: dict) -> None:
+        """Every link goes along the loop to where the links ahead of it are at rest."""
+        turned = self.playback.values.get(joint["name"], joint["rest"]) - joint["rest"]
+        steps = turned * joint["belt_mm_per_deg"] * MM / chain["pitch"]
+        whole, rest = math.floor(steps), chain["rest"]
+        share = steps - whole
+        for i, node in enumerate(chain["links"]):
+            here, turn, scale = rest[(i + whole) % len(rest)]
+            there, next_turn, _ = rest[(i + whole + 1) % len(rest)]
+            put(node, Matrix.LocRotScale(here.lerp(there, share), turn.slerp(next_turn, share), scale))
 
     def _hose(self, node) -> dict | None:
         anchors = []
@@ -236,7 +133,7 @@ class Scene:
             if holder is None:
                 self.problems.append(f"{node.name}: no node {point['node']}")
                 return None
-            anchors.append((holder, Vector(point["mm"]) * MM))
+            anchors.append((point["node"], Vector(point["mm"]) * MM))
         family = [node, *node.children_recursive]
         materials = [m for item in family if item.type == "MESH" for m in item.data.materials]
         for item in family:
@@ -267,21 +164,20 @@ class Scene:
             hose["mesh"].update()
 
     def set_state(self, t: float) -> None:
-        t = min(max(t, 0.0), self.duration)
-        self._set_joints(t)
-        for node in self.pieces:
-            self._show(node, t)
-        moved = [joint["object"] for joint in self.joints.values()]
-        moved += [link for joint in self.joints.values() if joint["chain"] for link in joint["chain"]["links"]]
-        for node in moved:
-            # An unchanged matrix is not written, so that the renderer has less to update.
-            if node.matrix_basis != self.local[node]:
-                node.matrix_basis = self.local[node]
-        for node in self.pieces:
-            world = self.world(node)
-            if node.matrix_basis != world:
-                node.matrix_basis = world
+        self.playback.at(t)
+        for name in self.joints:
+            put(self.nodes[name], matrix_from_gltf(self.playback.local(name)))
+        for name, chain in self.chains.items():
+            self._run_chain(self.joints[name], chain)
+        for piece in self.playback.home:
+            put(self.nodes[piece], self.world(piece))
         self._bend_hoses()
+
+
+def put(node, matrix: Matrix) -> None:
+    # An unchanged matrix is not written, so that the renderer has less to update.
+    if node.matrix_basis != matrix:
+        node.matrix_basis = matrix
 
 
 TUBE_SIDES = 10
@@ -365,26 +261,20 @@ def import_parts(assembly: dict, model_dir: Path) -> dict:
     return nodes
 
 
-def check_joints(scene: Scene, args: argparse.Namespace, times: list[float]) -> None:
-    """Compare all joint nodes with the plain-Python Model of glb.py, which reads the files itself."""
-    sys.path.insert(0, str(ASSET_DIR))
-    import glb
-
-    spec = [{**joint, "rest": scene.joints[joint["name"]]["rest"]} for joint in json.loads(args.joints.read_text())["joints"]]
-    model = glb.Model(args.model_dir / "parts", spec)
+def check_joints(scene: Scene, times: list[float]) -> None:
+    """Compare where Blender has the joint nodes with where Playback has them: does the change of axes hold?"""
     for t in times:
         scene.set_state(t)
         bpy.context.view_layer.update()
-        values = {name: value_at(track, t) for name, track in scene.tracks.items()}
         worst = (0.0, "")
-        for name, joint in scene.joints.items():
+        for name in scene.joints:
             # A point 100 mm off the origin of the node also shows a wrong turn.
-            wanted = from_gltf(model.point(joint["node"], values, (0.1, 0.1, 0.1)))
-            found = joint["object"].matrix_world @ from_gltf((0.1, 0.1, 0.1))
+            wanted = from_gltf(glb.transform(scene.playback.world(name), (0.1, 0.1, 0.1)))
+            found = scene.nodes[name].matrix_world @ from_gltf((0.1, 0.1, 0.1))
             worst = max(worst, ((found - wanted).length * 1000, name))
         print(f"CHECK t={t:.2f} worst joint {worst[1]} {worst[0]:.5f} mm", flush=True)
         if worst[0] > 0.01:
-            sys.exit("render_timeline: the joints are not where the Model of glb.py has them")
+            sys.exit("render_timeline: the joints are not where playback.py has them")
 
 
 def dump(scene: Scene, path: Path, times: list[float]) -> None:
@@ -416,7 +306,6 @@ def set_camera(direction: tuple[float, ...], distance: float) -> None:
 
 
 def set_up_render(args: argparse.Namespace) -> None:
-    sys.path.insert(0, str(ASSET_DIR))
     import studio
 
     if not args.fine_surfaces:
@@ -441,13 +330,14 @@ def set_up_render(args: argparse.Namespace) -> None:
 def work(args: argparse.Namespace) -> None:
     started = time.monotonic()
     nodes = import_parts(json.loads(args.assembly.read_text()), args.model_dir)
-    scene = Scene(nodes, json.loads(args.joints.read_text()), json.loads(args.timeline.read_text()))
+    model = glb.Model(args.model_dir / "parts", json.loads(args.joints.read_text())["joints"])
+    scene = Scene(nodes, Playback(model, json.loads(args.timeline.read_text())))
     for problem in scene.problems:
         print(f"PROBLEM {problem}", flush=True)
     print(f"LOADED {len(nodes)} nodes in {time.monotonic() - started:.0f} s", flush=True)
     jobs = [(int(number), float(t)) for number, t in (job.split(":") for job in args.jobs.split(",") if job)]
     if args.check:
-        check_joints(scene, args, [scene.duration * i / 11 for i in range(12)])
+        check_joints(scene, [scene.duration * i / 11 for i in range(12)])
     if args.dump:
         dump(scene, args.dump, [t for _, t in jobs])
         return

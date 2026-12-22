@@ -6,24 +6,18 @@ import { Hoses, Joints, Player } from '../joint_player.js';
 import { element } from './dom.js';
 import { Motion } from './motion.js';
 import { OrderStatus } from './order_status.js';
+import { joinOrders, rackAt, waitingTimeline } from './orders.js';
 import { Parts } from './parts.js';
-import { startRack } from './rack.js';
+import { Rack } from './rack.js';
 import { Stage } from './stage.js';
+import { CAMERA_STATION, STATIONS } from './station_names.js';
 import { Stations } from './stations.js';
 import { Widgets } from './widgets.js';
 
-/** @import { JointsFile, Part, Timeline } from './formats.js' */
+/** @import { JointsFile, OrderBook, Part, Timeline } from './formats.js' */
+/** @import { Homes } from '../joint_player.js' */
+/** @import { Order } from './orders.js' */
 
-/** @type {Record<string, [string, string]>} */
-const STATIONS = {
-  HBW: ['Warehouse', 'High-bay warehouse'],
-  VGR: ['Gripper', 'Vacuum gripper robot'],
-  MPO: ['Oven, saw', 'Multi-processing station with oven'],
-  SLD: ['Sorting', 'Sorting line with colour detection'],
-  DPS: ['Delivery', 'Delivery and pickup station'],
-  SSC: ['Camera', 'Sensor station with the camera'],
-  PLC: ['PLC', 'Controller'],
-};
 // The buttons of "Try a move": the label and the name of a move (moves.js).
 const TRY_MOVES = [
   ['Gripper: warehouse', 'gripper hbw'],
@@ -37,8 +31,6 @@ const TRY_MOVES = [
   ['Belt: run', 'belt run'],
   ['Belt: stop', 'belt stop'],
 ];
-// The part that holds the nodes pan, tilt and optical_centre (docs/camera/model.md).
-const CAMERA_PART = 'SSC';
 const TRAY_PART = 'BASE';
 // A page packed into one file (pack_page.py) has no address with options, so it brings its own.
 const query = new URLSearchParams(document.body.dataset.options ?? '');
@@ -54,8 +46,9 @@ const poseIsLive = () => pose.lastEventAt !== null || pose.fixedFromAddress;
 let motion = null;
 /** @type {Hoses | null} */
 let hoses = null;
-/** @type {OrderStatus | null} */
-let order = null;
+const order = new OrderStatus();
+/** @type {Rack | null} */
+let rack = null;
 /** @type {Widgets | null} */
 let widgets = null;
 /** The camera joints without joints.json. @type {ReturnType<typeof findJoints>} */
@@ -91,7 +84,7 @@ element('lens', HTMLElement).addEventListener('click', () => {
   stage.invalidate();
 });
 
-for (const [name, [label, title]] of Object.entries(STATIONS)) {
+for (const { part: name, label, title } of STATIONS) {
   const button = document.createElement('button');
   button.textContent = label;
   button.title = `${title} (${name})`;
@@ -147,7 +140,8 @@ function showTransport() {
   playButton.textContent = motion.playing ? 'Pause' : 'Play';
   scrub.value = String(motion.time);
   element('clock', HTMLElement).textContent = motion.time.toFixed(1) + ' / ' + motion.duration.toFixed(1) + ' s';
-  order?.show(motion.time, motion.mode !== 'timeline');
+  order.show(motion.time, motion.mode !== 'timeline');
+  rack?.show(rackAt(queue, motion.time));
 }
 
 /** @param {Motion} started */
@@ -165,7 +159,6 @@ function listMoves(started) {
   for (const [label, name] of TRY_MOVES) {
     if (started.moves[name]) add(label, () => started.run(name, { speed: Number(speed.value) }));
   }
-  element('moves-note', HTMLElement).hidden = !started.player;
   element('moves-block', HTMLElement).hidden = false;
 }
 
@@ -173,7 +166,7 @@ function listMoves(started) {
 
 /** @param {Part} part */
 function onPart(part) {
-  if (part.name === CAMERA_PART && part.object) {
+  if (part.name === CAMERA_STATION && part.object) {
     cameraOnly = findJoints(part.object);
     const mount = part.object.getObjectByName('optical_centre');
     if (mount) stage.mountLens(mount);
@@ -186,7 +179,7 @@ function onPart(part) {
   stage.fitShadow(parts.boxOf(parts.byName.keys()));
 }
 
-/** Joints once every part is loaded, then the timeline of ?timeline=NAME; what is missing for them.
+/** Joints once every part is loaded, then what the address asks for; what is missing for them.
  * @returns {Promise<string[]>} */
 async function startMotion() {
   const response = await fetch('/factory/joints.json');
@@ -203,33 +196,78 @@ async function startMotion() {
   if (joints.missing.length) problems.push('joints not in the model: ' + joints.missing.join(', '));
   hoses = new Hoses(stage.loaded);
   problems.push(...hoses.problems);
-  /** @type {Player | null} */
-  let player = null;
-  const name = query.get('timeline');
-  if (name) {
-    const answer = await fetch('/timelines/' + encodeURIComponent(name) + '.json');
-    if (answer.ok) {
-      /** @type {Timeline} */
-      const timeline = await answer.json();
-      player = new Player(timeline, joints, stage.loaded, stage.loaded);
-      problems.push(...player.problems);
-      if (timeline.recorded?.states) order = new OrderStatus(timeline.recorded.states);
-    } else {
-      problems.push('no timeline ' + name);
-    }
-  }
-  motion = new Motion(file, joints, player);
-  if (player) {
-    motion.time = Math.min(Number(query.get('t') ?? 0), player.duration);
-    motion.playing = query.get('play') !== '0';
-    scrub.max = String(player.duration);
-    element('transport', HTMLElement).hidden = false;
-  }
-  if (joints.byName.size) listMoves(motion);
-  hoses.update();
+  motion = new Motion(file, joints, null);
   widgets = new Widgets(stage, new Stations(parts, stage.loaded, stage.lights), motion, order);
-  widgets.update();
-  stage.shadowsChanged();
+  if (joints.byName.size) listMoves(motion);
+  problems.push(...await startOrders(file, joints, motion));
+  return problems;
+}
+
+/** The orders in the order of the clicks; empty while no order or another timeline is shown. @type {Order[]} */
+let queue = [];
+
+/** The timeline or the orders of the address, and the panel that makes orders; what is missing.
+ * @param {JointsFile} file @param {Joints} joints @param {Motion} started @returns {Promise<string[]>} */
+async function startOrders(file, joints, started) {
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {Homes} */
+  const homes = new Map();
+  /** @param {string} name */
+  const read = async (name) => {
+    const answer = await fetch('/timelines/' + encodeURIComponent(name) + '.json');
+    return answer.ok ? answer.json() : null;
+  };
+
+  /** @param {Timeline} timeline @param {Order[]} orders */
+  const show = (timeline, orders) => {
+    const player = new Player(timeline, joints, stage.loaded, stage.loaded, homes);
+    problems.push(...player.problems);
+    queue = orders;
+    started.setPlayer(player);
+    order.follow(timeline.recorded?.states ?? []);
+    rack?.follow(timeline);
+    scrub.max = String(player.duration);
+    element('transport', HTMLElement).hidden = player.duration === 0;
+    // Starting again would fill the rack.
+    element('loop-toggle', HTMLElement).hidden = orders.length > 0;
+    hoses?.update();
+    widgets?.update();
+    stage.shadowsChanged();
+  };
+
+  /** @type {OrderBook | null} */
+  const book = await read('orders');
+  /** @param {string} slot */
+  const addOrder = (slot) => {
+    if (!book || !rack || queue.some((other) => other.slot === slot)) return;
+    const { timeline, orders } = joinOrders([...queue, { slot, colour: rack.colourOf(slot) }], file.joints, book);
+    const first = queue.length === 0;
+    // Somebody who paused the queue, or went back in it, goes on from there.
+    const waiting = started.mode !== 'timeline' || started.time >= started.duration;
+    show(timeline, orders);
+    if (first) started.seek(0);
+    if (first || waiting) started.play();
+  };
+  rack = new Rack(stage.loaded, {
+    onOrder: addOrder,
+    onReset: () => { show(waitingTimeline(file), []); started.pause(); started.seek(0); },
+    onPaint: () => widgets?.redraw(),
+  });
+  rack.canOrder = book !== null;
+
+  const name = query.get('timeline');
+  const wishes = (query.get('orders') ?? '').toUpperCase().split(',').map((slot) => slot.trim()).filter(Boolean);
+  /** @type {Timeline | null} */
+  const timeline = name && !wishes.length ? await read(name) : null;
+  if (name && !wishes.length && !timeline) problems.push('no timeline ' + name);
+  show(timeline ?? waitingTimeline(file), []);
+  for (const slot of wishes) {
+    if (book?.orders[slot] && !queue.some((other) => other.slot === slot)) addOrder(slot);
+    else problems.push('no order ' + slot);
+  }
+  started.seek(Number(query.get('t') ?? 0));
+  started.playing = query.get('play') !== '0' && started.duration > 0;
   return problems;
 }
 
@@ -242,8 +280,6 @@ async function start() {
   const station = query.get('station');
   if (station && !parts.boxOf([station]).isEmpty()) stage.lookAtStation(parts.boxOf([station]), false);
   const problems = await startMotion();
-  const moving = new Set((motion?.player?.timeline.attach ?? []).map(([, node]) => node));
-  startRack(stage.loaded, moving, () => widgets?.redraw());
   if (problems.length) notice.textContent = (notice.textContent ? notice.textContent + '. ' : '') + problems.join(', ');
   if (!absent.length || motion?.player) setTimeout(() => element('loading', HTMLElement).classList.add('done'), 1500);
   // For a headless browser that takes a screenshot: everything that will be drawn is there.
@@ -268,7 +304,7 @@ stage.renderer.setAnimationLoop(() => {
   const seconds = Math.min(clock.getDelta(), 0.1);
   let modelMoved = followCamera(seconds);
   if (motion) {
-    motion.loop = loop.checked;
+    motion.loop = loop.checked && queue.length === 0;
     modelMoved = motion.step(seconds, Number(speed.value)) || modelMoved;
     if (modelMoved) {
       hoses?.update();

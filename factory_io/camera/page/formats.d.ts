@@ -11,6 +11,9 @@ export interface JointSpec {
   /** null for a continuous joint. */
   range: [number, number] | null;
   rest: number;
+  /** In units per second, and per second squared. */
+  speed: number;
+  acceleration: number;
   belt_mm_per_deg?: number;
   links?: string;
 }
@@ -24,8 +27,8 @@ export interface JointsFile {
   poses?: Record<string, Record<string, Values>>;
 }
 
-/** [seconds, value] or [seconds, value, "ease"]. */
-export type Key = [number, number] | [number, number, 'ease'];
+/** [seconds, value, seconds of speeding up and of braking on the way to it]; without the last one the speed is constant. */
+export type Key = [number, number, number?];
 /** [seconds, node, new holder, the place it goes to in mm, seconds it slides there]. */
 export type HandOver = [number, string, string, [number, number, number]?, number?];
 /** [seconds, station, code, active, target] or [seconds, "order", state, type]. */
@@ -38,6 +41,13 @@ export interface Timeline {
   tracks: Record<string, Key[]>;
   attach?: HandOver[];
   recorded?: { dataset: string; states?: StateChange[] };
+}
+
+/** Slot, colour, the timeline of that order: assets/factory_24v/timelines/orders.json. */
+export interface OrderBook {
+  /** Where the delivered pucks go when the next order begins. */
+  shelf: { holder: string; places_mm: [number, number, number][] };
+  orders: Record<string, Record<string, Timeline>>;
 }
 
 /** One entry of assembly.json, and what the page adds to it. */

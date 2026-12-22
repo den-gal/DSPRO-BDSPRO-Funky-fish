@@ -1,14 +1,14 @@
-"""Write a timeline that follows a recorded order: the cycle of make_demo.py at the times of the recording.
+"""Write a timeline that follows a recorded order: the moves of order.py at the times of the recording.
 
 A recording has no positions of the axes. It has the state of each station
 (f/i/state/NAME: code, active, target), the stock of the warehouse, the
 order state, the NFC reader and the position of the camera. So the moves are
-those of make_demo.py, and the recording says when:
+those of order.py, and the recording says when:
 
-- Each station has a clock of its own. A clock maps the time of the demo to
+- Each station has a clock of its own. A clock maps the time of the order to
   the time of the recording, in straight pieces between the moments both
   have (MOMENTS below). Between two moments a station moves faster or slower
-  than in the demo; where the recording shows it idle, it stands still.
+  than in the order; where the recording shows it idle, it stands still.
 - The oven and the saw report nothing. Their times are set so that the
   multi-processing station needs what the recording gave it.
 - The camera is not planned: pan and tilt are the recorded positions.
@@ -25,6 +25,7 @@ Only the Python JSONL format (all_topics.jsonl, datasets/README.md) is read.
 """
 
 import argparse
+import itertools
 import json
 import sys
 from collections.abc import Callable
@@ -32,17 +33,19 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import make_demo
-from glb import JOINTS_FILE, PARTS_DIR, Model
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from glb import JOINTS_FILE, PARTS_DIR, REPO_ROOT, Model, digest
+from order import BAKE_S, SAW_S, order
+from timeline import TIMELINES_DIR
 
-# i/ptu/pos gives pan and tilt in units of the pan-tilt unit (factory_io/camera/ptu_position.py).
-PTU_UNITS_PER_DEGREE = 0.0112
+sys.path.insert(0, str(REPO_ROOT))
+from factory_io.camera.ptu_position import PtuPosition
 
 Event = tuple[float, str, dict]
 
 # The moments of each station's clock, in the order they happen. A name that the recording does
-# not give is placed after the one before it, as far behind as in the demo. A name of
-# TRACK_MOMENTS is left out instead.
+# not give is placed after the one before it, as far behind as in the order. A name of
+# ONLY_IN_FRAMES is left out instead.
 MOMENTS: dict[str, tuple[str, ...]] = {
     "HBW": (
         "hbw_start",
@@ -80,22 +83,22 @@ MOMENTS: dict[str, tuple[str, ...]] = {
 }
 
 
-# Moments that make_demo.py does not mark: where a joint starts or stops for the first time
-# after a marked moment, as (joint, moment, "starts" or "stops").
-TRACK_MOMENTS: dict[str, tuple[str, str, str]] = {
-    "belt_starts": ("hbw_belt", "container_out", "starts"),
-    "vgr_leaves_hbw": ("vgr_rotate", "puck_taken", "starts"),
-    "vgr_over_oven": ("vgr_rotate", "puck_taken", "stops"),
-    "vgr_leaves_oven": ("vgr_rotate", "puck_in_oven", "starts"),
-    "vgr_over_bin": ("vgr_rotate", "vgr_to_bin", "stops"),
-    "vgr_leaves_bin": ("vgr_rotate", "puck_from_bin", "starts"),
-    "vgr_over_nfc": ("vgr_rotate", "puck_from_bin", "stops"),
-    "puck_leaves_nfc": ("vgr_lift", "puck_at_nfc", "starts"),
-    "vgr_leaves_nfc": ("vgr_rotate", "puck_at_nfc", "starts"),
-    "vgr_over_output": ("vgr_rotate", "puck_at_nfc", "stops"),
-    "crane_at_oven": ("mpo_crane_travel", "puck_in_oven", "stops"),
-    "crane_leaves_oven": ("mpo_crane_travel", "crane_at_oven", "starts"),
-}
+# Moments that only the camera frames can show. Without them the clock of the station runs on evenly.
+ONLY_IN_FRAMES = frozenset(
+    (
+        "belt_starts",
+        "vgr_leaves_hbw",
+        "vgr_over_oven",
+        "vgr_leaves_oven",
+        "vgr_over_bin",
+        "vgr_leaves_bin",
+        "vgr_over_nfc",
+        "vgr_leaves_nfc",
+        "vgr_over_output",
+        "crane_at_oven",
+        "crane_leaves_oven",
+    )
+)
 
 
 def seconds(stamp: str) -> float:
@@ -164,41 +167,29 @@ def read_observed(path: Path) -> dict[str, dict]:
     return moments
 
 
-def demo_moments(timeline: make_demo.Timeline) -> dict[str, float]:
-    """The marks of the demo, and the TRACK_MOMENTS read from its keys."""
-    marks = dict(timeline.marks)
-    for name, (joint, after, edge) in TRACK_MOMENTS.items():
-        track = timeline.tracks[joint]
-        moves = [(a[0], b[0]) for a, b in zip(track, track[1:]) if a[1] != b[1] and a[0] >= marks[after] - 1e-6]
-        if not moves:
-            raise ValueError(f"the demo does not move {joint} after {after}")
-        marks[name] = moves[0][0 if edge == "starts" else 1]
-    return marks
-
-
-def place_moments(demo: dict[str, float], recorded: dict[str, float]) -> dict[str, float]:
-    """A recording time for every moment of MOMENTS: the recorded one, or the demo's distance to a neighbour."""
+def place_moments(planned: dict[str, float], recorded: dict[str, float]) -> dict[str, float]:
+    """A recording time for every moment of MOMENTS: the recorded one, or the distance to a neighbour in the order."""
     placed = dict(recorded)
     # The gripper waits for the container and goes down when it is there.
     placed.setdefault("vgr_lowers", placed["container_at_gripper"])
-    # Moments that begin what the recording only shows the end of: as long before it as in the demo.
+    # Moments that begin what the recording only shows the end of: as long before it as in the order.
     for name, later in (
         ("mpo_eject", "on_sld_belt"),
         ("sld_eject", "puck_in_bin"),
         ("oven_opens", "puck_in_oven"),
         ("puck_at_nfc", "puck_leaves_nfc"),
     ):
-        placed.setdefault(name, placed[later] - (demo[later] - demo[name]))
+        placed.setdefault(name, placed[later] - (planned[later] - planned[name]))
 
     def chain(names: tuple[str, ...]) -> None:
-        names = tuple(name for name in names if name in placed or name not in TRACK_MOMENTS)
-        for before, name in zip(names, names[1:]):
-            placed.setdefault(name, placed[before] + demo[name] - demo[before])
+        names = tuple(name for name in names if name in placed or name not in ONLY_IN_FRAMES)
+        for before, name in itertools.pairwise(names):
+            placed.setdefault(name, placed[before] + planned[name] - planned[before])
 
     # The container waits on the belt until the gripper has the puck, so that moment of the
     # warehouse hangs on the gripper's clock.
     chain(MOMENTS["VGR"])
-    placed.setdefault("container_leaves", placed["puck_taken"] + demo["container_leaves"] - demo["puck_taken"])
+    placed.setdefault("container_leaves", placed["puck_taken"] + planned["container_leaves"] - planned["puck_taken"])
     for names in MOMENTS.values():
         chain(names)
     for station, names in MOMENTS.items():
@@ -208,11 +199,11 @@ def place_moments(demo: dict[str, float], recorded: dict[str, float]) -> dict[st
     return placed
 
 
-def oven_and_saw(demo: dict[str, float], placed: dict[str, float]) -> tuple[float, float]:
-    """How many seconds longer than in the demo the oven bakes and the saw runs."""
+def oven_and_saw(planned: dict[str, float], placed: dict[str, float]) -> tuple[float, float]:
+    """How many seconds longer than planned the oven bakes and the saw runs."""
 
     def spare(first: str, last: str) -> float:
-        return max((placed[last] - placed[first]) - (demo[last] - demo[first]), 0.0)
+        return max((placed[last] - placed[first]) - (planned[last] - planned[first]), 0.0)
 
     if "crane_at_oven" in placed and "crane_leaves_oven" in placed:
         return spare("puck_in_oven", "crane_at_oven"), spare("crane_leaves_oven", "mpo_eject")
@@ -221,22 +212,28 @@ def oven_and_saw(demo: dict[str, float], placed: dict[str, float]) -> tuple[floa
     return both * 0.6, both * 0.4
 
 
-def clock(demo_times: list[float], recorded_times: list[float]) -> Callable[[float], float]:
-    """Demo time to recording time: straight between the moments, at the speed of the demo outside them."""
+def clock(planned_times: list[float], recorded_times: list[float]) -> Callable[[float], float]:
+    """Planned time to recording time: straight between the moments, at the planned speed outside them."""
 
     def at(time: float) -> float:
-        if time <= demo_times[0]:
-            return recorded_times[0] + time - demo_times[0]
-        if time >= demo_times[-1]:
-            return recorded_times[-1] + time - demo_times[-1]
-        for i in range(len(demo_times) - 1):
-            if time <= demo_times[i + 1]:
-                span = demo_times[i + 1] - demo_times[i]
-                share = (time - demo_times[i]) / span if span else 0.0
+        if time <= planned_times[0]:
+            return recorded_times[0] + time - planned_times[0]
+        if time >= planned_times[-1]:
+            return recorded_times[-1] + time - planned_times[-1]
+        for i in range(len(planned_times) - 1):
+            if time <= planned_times[i + 1]:
+                span = planned_times[i + 1] - planned_times[i]
+                share = (time - planned_times[i]) / span if span else 0.0
                 return recorded_times[i] + share * (recorded_times[i + 1] - recorded_times[i])
         raise AssertionError("unreachable")
 
     return at
+
+
+def camera_joints(payload: dict) -> dict[str, float]:
+    """The joints pan and tilt for one message of i/ptu/pos."""
+    position = PtuPosition.from_units(payload["pan"], payload["tilt"])
+    return {"pan": position.pan_deg, "tilt": position.tilt_deg}
 
 
 def camera_tracks(events: list[Event], joints: dict, end: float) -> dict[str, list[list]]:
@@ -246,9 +243,10 @@ def camera_tracks(events: list[Event], joints: dict, end: float) -> dict[str, li
     for time, topic, payload in events:
         if topic != "i/ptu/pos" or time > end:
             continue
+        pose = camera_joints(payload)
         for name, track in tracks.items():
             low, high = ranges[name]
-            value = round(min(max(payload[name] / PTU_UNITS_PER_DEGREE, low), high), 1)
+            value = round(min(max(pose[name], low), high), 1)
             key = [round(max(time, 0.0), 3), value]
             if track and track[-1][0] == key[0]:
                 # Messages from before the order all fall on 0; the last of them is the pose at the start.
@@ -281,6 +279,68 @@ def state_changes(events: list[Event], end: float) -> list[list]:
     return changes
 
 
+def colour_ordered(events: list[Event]) -> str:
+    return next(payload["type"].lower() for _, topic, payload in events if topic == "f/o/order")
+
+
+def from_recording(model: Model, joints: dict, dataset: Path, observed_file: Path | None, slot: str = "A1") -> dict:
+    """The timeline of a recorded set. Prints how long each move takes in order() and in the recording."""
+    events = read_events(dataset)
+    colour = colour_ordered(events)
+    recorded = recorded_moments(events, slot)
+    observed = read_observed(observed_file) if observed_file else {}
+    known = recorded | {name: seen["t"] for name, seen in observed.items()}
+
+    # First the order as it is, to see how long the multi-processing station needs without waiting.
+    plain = order(model, joints, slot, colour).marks
+    bake_more, saw_more = oven_and_saw(plain, place_moments(plain, known))
+    bake_s, saw_s = BAKE_S + bake_more, SAW_S + saw_more
+    timeline = order(model, joints, slot, colour, bake_s, saw_s)
+    marks = timeline.marks
+    placed = place_moments(marks, known)
+
+    stations = {station: [name for name in names if name in placed] for station, names in MOMENTS.items()}
+    clocks = {
+        station: clock([marks[name] for name in names], [placed[name] for name in names])
+        for station, names in stations.items()
+    }
+    timeline.retime(clocks)
+    end = max(placed.values()) + 2.0
+    # The camera of order() looks where the puck is; here it does what the recording says.
+    for name in ("pan", "tilt"):
+        timeline.tracks.pop(name, None)
+    timeline.tracks.update(camera_tracks(events, joints, end))
+
+    print(f"{dataset.name}: {end:.1f} s, {len(timeline.tracks)} joints, {len(timeline.attach)} hand-overs")
+    for station, names in stations.items():
+        for before, name in itertools.pairwise(names):
+            planned, span = marks[name] - marks[before], placed[name] - placed[before]
+            print(f"  {station} {before} -> {name}: order {planned:5.1f} s, recording {span:5.1f} s")
+    return {
+        "name": dataset.name,
+        "note": f"The order of {dataset.name}, made by from_recording.py: the moves of order.py, "
+        f"timed by the station states {'and the camera frames ' if observed else ''}of the recording. "
+        "The positions between two recorded moments are not measured.",
+        **timeline.scene(),
+        "duration": round(end, 3),
+        "recorded": {
+            "dataset": str(dataset.resolve().relative_to(REPO_ROOT)),
+            "slot": slot,
+            "moments": {name: round(time, 2) for name, time in sorted(placed.items(), key=lambda item: item[1])},
+            "from_recording": sorted(recorded.keys() - observed.keys()),
+            "from_frames": {
+                name: {"between": seen["between"], "frames": seen["frames"]}
+                # What the messages alone would have said, to see how far they are off.
+                | ({"messages_say": round(recorded[name], 2)} if name in recorded else {})
+                for name, seen in observed.items()
+            },
+            "bake_s": round(bake_s, 1),
+            "saw_s": round(saw_s, 1),
+            "states": state_changes(events, end),
+        },
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("dataset", type=Path, help="a recorded set with all_topics.jsonl")
@@ -294,66 +354,17 @@ def main() -> int:
     parser.add_argument("--joints", type=Path, default=JOINTS_FILE, help="joints.json of the same build")
     parser.add_argument("--out", type=Path, help="default: NAME.json beside this script, NAME the folder of the set")
     args = parser.parse_args()
-    out = args.out or make_demo.TIMELINES_DIR / f"{args.dataset.name}.json"
 
     joints = json.loads(args.joints.read_text())
-    model = Model(args.parts_dir, joints["joints"])
-    events = read_events(args.dataset)
-    recorded = recorded_moments(events, args.slot)
-    observed_file = args.observed or make_demo.TIMELINES_DIR / "observed" / f"{args.dataset.name}.json"
     # A file that was asked for must be there; the default one is optional.
-    observed = read_observed(observed_file) if args.observed or observed_file.exists() else {}
-    known = recorded | {name: seen["t"] for name, seen in observed.items()}
-
-    # First the demo as it is, to see how long the multi-processing station needs without waiting.
-    plain = make_demo.demo(model, joints, slot=args.slot)
-    plain_marks = demo_moments(plain)
-    bake_more, saw_more = oven_and_saw(plain_marks, place_moments(plain_marks, known))
-    bake_s, saw_s = 4.0 + bake_more, 2.0 + saw_more
-    timeline = make_demo.demo(model, joints, slot=args.slot, bake_s=bake_s, saw_s=saw_s)
-    marks = demo_moments(timeline)
-    placed = place_moments(marks, known)
-
-    stations = {station: [name for name in names if name in placed] for station, names in MOMENTS.items()}
-    clocks = {
-        station: clock([marks[name] for name in names], [placed[name] for name in names])
-        for station, names in stations.items()
-    }
-    timeline.retime(clocks)
-    end = max(placed.values()) + 2.0
-    # The camera of the demo looks where the demo is; here it does what the recording says.
-    for name in ("pan", "tilt"):
-        timeline.tracks.pop(name, None)
-    timeline.tracks.update(camera_tracks(events, joints, end))
-
-    note = (
-        f"The order of {args.dataset.name}, made by from_recording.py: the moves of make_demo.py, "
-        f"timed by the station states {'and the camera frames ' if observed else ''}of the recording. The positions between two recorded moments are not measured."
-    )
-    document = timeline.to_json(out.stem, note)
-    document["duration"] = round(end, 3)
-    document["recorded"] = {
-        "dataset": str(args.dataset),
-        "slot": args.slot,
-        "moments": {name: round(time, 2) for name, time in sorted(placed.items(), key=lambda item: item[1])},
-        "from_recording": sorted(recorded.keys() - observed.keys()),
-        "from_frames": {
-            name: {"between": seen["between"], "frames": seen["frames"]}
-            # What the messages alone would have said, to see how far they are off.
-            | ({"messages_say": round(recorded[name], 2)} if name in recorded else {})
-            for name, seen in observed.items()
-        },
-        "bake_s": round(bake_s, 1),
-        "saw_s": round(saw_s, 1),
-        "states": state_changes(events, end),
-    }
+    default = TIMELINES_DIR / "observed" / f"{args.dataset.name}.json"
+    observed = args.observed or (default if default.exists() else None)
+    model = Model(args.parts_dir, joints["joints"])
+    document = from_recording(model, joints, args.dataset, observed, args.slot)
+    document["made_from"] = digest(args.parts_dir, args.joints)
+    out = args.out or TIMELINES_DIR / f"{args.dataset.name}.json"
     out.write_text(json.dumps(document, indent=1) + "\n")
-    print(f"{out}: {end:.1f} s, {len(timeline.tracks)} joints, {len(timeline.attach)} hand-overs")
-    for station, names in stations.items():
-        for before, name in zip(names, names[1:]):
-            demo_span = marks[name] - marks[before]
-            span = placed[name] - placed[before]
-            print(f"  {station} {before} -> {name}: demo {demo_span:5.1f} s, recording {span:5.1f} s")
+    print(out)
     return 0
 
 

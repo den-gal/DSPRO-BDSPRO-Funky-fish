@@ -209,6 +209,40 @@ BLOCKED: dict[str, tuple[str, str]] = {}
 # Belt per degree of the drive roller, mm; roller radius read off the CAD (about 15 mm).
 BELT_MM_PER_DEG = round(15.0 * math.pi / 180.0, 4)
 
+# How fast each axis is: speed, acceleration, source; mm/s or deg/s, and that per second. The generator of the
+# timelines and the page read them from joints.json. An encoder motor 24 V does 200 rpm without load (data sheet
+# 144643), which is 31 mm/s on its worm (9.42 mm per turn) and 41 deg/s at the tower. The recordings show less, and
+# they win: "white" is datasets/recorded/order_white_20261130, the others are in datasets/recorded/errors. No
+# acceleration is measured.
+_CRANE = (18.0, 90.0, "sorting_line_error: 290 mm in 16 s; B3 in color_recognition_failure needs 19 s more to the belt than A1 in empty_buck_white; data sheet 31")
+_ARM = (16.0, 90.0, "white: 131 mm out in 8.0 s, 105 mm down in 8.1 s, 89 mm up in 5.3 s; data sheet 31")
+_CYLINDER = (80.0, 500.0, "estimate")
+_BELT = (190.0, 900.0, "white: 1.7 s for the belt of the warehouse, 50 mm/s; the other belts taken as equal")
+_CAMERA = (90.0, 720.0, "faster than the real 25: its position comes every 2 s, and the model must catch up")
+LIMITS: dict[str, tuple[float, float, str]] = {
+    "hbw_travel": _CRANE,
+    "hbw_lift": _CRANE,
+    "hbw_fork": _CRANE,
+    "hbw_belt": _BELT,
+    "vgr_rotate": (16.0, 60.0, "white: 271 deg in 16.8 s, 177 in 10.8 s, 90 in 6.1 s; data sheet 41"),
+    "vgr_lift": _ARM,
+    "vgr_extend": _ARM,
+    "mpo_oven_door": _CYLINDER,
+    "mpo_oven_feeder": (60.0, 300.0, "color_recognition_failure: in within about 1 s"),
+    "mpo_crane_travel": (17.5, 90.0, "color_recognition_failure: 190 mm in 11 s"),
+    "mpo_crane_lower": _CYLINDER,
+    "mpo_turntable": (60.0, 180.0, "estimate; fits color_recognition_failure: 8 s for saw, conveyor and back"),
+    "mpo_eject": _CYLINDER,
+    "mpo_saw": (900.0, 1800.0, "estimate"),
+    "mpo_belt": _BELT,
+    "sld_belt": _BELT,
+    "sld_eject_white": _CYLINDER,
+    "sld_eject_red": _CYLINDER,
+    "sld_eject_blue": _CYLINDER,
+    "pan": _CAMERA,
+    "tilt": _CAMERA,
+}
+
 
 def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
     """station -> pose name -> joint values. A pose names only the joints it needs."""
@@ -224,12 +258,17 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
         name: {"vgr_rotate": _deg(turn), "vgr_extend": _mm(out), "vgr_lift": _mm(down)}
         for name, (turn, out, down) in VGR_TARGETS.items()
     }
+    # Where the arm waits before, between and after its jobs: to the front, in and up. Camera frames 4, 290 and 600 of
+    # order_white_20261130 show it there, and not at "park" of the PLC. The lift is not measured yet.
+    vgr["idle"] = {"vgr_rotate": 0.0, "vgr_extend": 0.0, "vgr_lift": 5.0}
     return {
         "HBW": hbw,
         "VGR": vgr,
         "MPO": {
             # 51 brings the well of the tray under the cup of the crane; the stroke of the real feeder is not measured.
             "oven_open": {"mpo_oven_door": 30.0, "mpo_oven_feeder": 51.0},
+            # The crane waits over the turntable (camera frame 233 of errors/sorting_line_error).
+            "idle": {"mpo_crane_travel": 193.7},
             "gripper_at_oven": {"mpo_crane_travel": 0.0},
             "gripper_at_turntable": {"mpo_crane_travel": 193.7},
             "turntable_at_gripper": {"mpo_turntable": 0.0},
@@ -276,6 +315,9 @@ def table() -> dict:
                 "range": list(joint.range) if joint.range else None,
                 "rest": joint.default,
                 "range_source": joint.range_from,
+                "speed": LIMITS[joint.name][0],
+                "acceleration": LIMITS[joint.name][1],
+                "speed_source": LIMITS[joint.name][2],
                 "note": joint.note,
                 **({"belt_mm_per_deg": BELT_MM_PER_DEG} if joint.name.endswith("_belt") else {}),
                 **({"links": BELT_LINKS[joint.name]} if joint.name in BELT_LINKS else {}),
