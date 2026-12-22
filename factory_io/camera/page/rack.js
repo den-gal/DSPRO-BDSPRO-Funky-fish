@@ -98,6 +98,12 @@ export class Rack {
     this.repaint();
   }
 
+  /** The pucks of a factory that runs elsewhere. @param {Record<string, string>} colours */
+  paint(colours) {
+    for (const [slot, place] of this.places) if (this.materials[colours[slot]]) place.colour = colours[slot];
+    this.repaint();
+  }
+
   shuffle() {
     const free = [...this.places.values()].filter((place) => !place.locked);
     // Fisher-Yates over the colours that are there, so it stays three of each.

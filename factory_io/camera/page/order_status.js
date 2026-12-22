@@ -1,5 +1,5 @@
 // @ts-check
-// The small box with the order and the stations, for a timeline made from a recording.
+// The small box with the order and the stations, for a timeline made from a recording or a factory in Python.
 import { element } from './dom.js';
 import { STATIONS } from './station_names.js';
 
@@ -22,9 +22,11 @@ export class OrderStatus {
     element('order-close', HTMLElement).addEventListener('click', () => this.toggle.click());
   }
 
-  /** The states of the timeline that is shown now; none for one that was not recorded. @param {StateChange[]} states */
-  follow(states) {
+  /** The states of the timeline that is shown now; none for one that was not recorded.
+   * @param {StateChange[]} states @param {string} note where they come from */
+  follow(states, note = 'States are recorded. The moves between them are a model.') {
     this.states = states;
+    element('order-note', HTMLElement).textContent = note;
     this.shown = '';
     this.showBox();
   }

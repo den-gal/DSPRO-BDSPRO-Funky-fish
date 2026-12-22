@@ -81,8 +81,8 @@ Things that the first model, or a document, had wrong. They matter for the twin 
    feeder, one known angle of the camera, which case the Raspberry Pi has.
 2. Ask fischertechnik for the 24 V CAD: owners get it on request ([sources.md](sources.md)).
 3. Hand-overs for the live twin.
-4. A mock factory: the model takes an order from `f/o/order` and sends the messages of the stations. The camera does
-   this already (`mock_camera --model-view`).
+4. Errors in the mock factory (`factory_io/sim/mock_factory.py`), copied from the recordings in `datasets/recorded/errors/`:
+   today every order goes well.
 5. A second recorded order as a timeline; the reader needs `all_topics.jsonl`.
 
 ## Where things are

@@ -39,7 +39,9 @@ Two parts of the figure are the plan and not the code of today:
 
 How the loop runs without the factory: `factory_io/sim/replay.py` publishes a
 recording on the mock broker, and `factory_io/sim/mock_camera.py` stands in
-for the Node-RED flow, the PLC and the physical camera.
+for the Node-RED flow, the PLC and the physical camera. Newer than the figure:
+`factory_io/sim/mock_factory.py` can take the place of the replay, and the feed of
+the camera can be the 3D model instead of the room.
 
 ### Camera range
 

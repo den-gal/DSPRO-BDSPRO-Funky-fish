@@ -42,6 +42,17 @@ Options in the address:
 | `t=40` | starts at 40 s |
 | `play=0` | starts paused |
 
+## A factory in Python
+
+With `factory_io.sim.mock_factory` the page decides nothing. The factory in Python (`factory_state/`) has the orders, their
+start and the time. It tells them 20 times a second, together with the position of the camera (`view()` in `mock_factory.py`).
+The page puts the same orders of `orders.json` one after the other and shows them at that time (`live_factory.js`).
+A click on a slot is a request to the factory. The time slider, the moves by hand and the change of colours are hidden then.
+The state of each station comes from Python too. A page without such a factory works as before.
+
+`moments` in `orders.json` says when each thing of an order happens. `factory_state/order_plan.py` ties the states of the
+stations to these moments.
+
 ## Timeline or targets
 
 `Motion` (`factory_io/camera/page/motion.js`) decides what moves the joints. It has two ways:

@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import { realAngles } from './page/camera_lens.js';
 import { numberIn } from './page/dom.js';
 
-/** What /events sends. @typedef {{ pan_deg: number, tilt_deg: number, pan?: number, tilt?: number, ts?: string, source?: string }} PoseEvent */
+/** @import { FactoryView } from './page/formats.js' */
+/** What /events sends. factory: only from a mock factory.
+ * @typedef {{ pan_deg: number, tilt_deg: number, pan?: number, tilt?: number, ts?: string, source?: string, factory?: FactoryView }} PoseEvent */
 /** @typedef {{ node: THREE.Object3D, rest: THREE.Quaternion }} CameraJoint */
 /** @typedef {{ pan: CameraJoint, tilt: CameraJoint }} CameraJoints */
 /** @typedef {{ text: string, stale: boolean }} FeedState */

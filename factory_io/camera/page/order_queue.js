@@ -7,7 +7,7 @@ import { joinOrders, waitingTimeline } from './orders.js';
 /** @import { JointsFile, OrderBook, Timeline } from './formats.js' */
 /** @import { Player } from '../joint_player.js' */
 /** @import { Motion } from './motion.js' */
-/** @import { Order } from './orders.js' */
+/** @import { Order, Wish } from './orders.js' */
 
 export class OrderQueue {
   /**
@@ -41,6 +41,14 @@ export class OrderQueue {
     const { timeline, orders } = joinOrders([...this.orders, { slot, colour }], this.file.joints, this.book);
     this.show(timeline, orders, this.orders.length ? this.motion.time : 0);
     this.motion.play();
+  }
+
+  /** The orders of a factory that runs elsewhere, each with its start; it also has the time (Motion.follow).
+   * @param {Wish[]} wishes */
+  follow(wishes) {
+    if (!this.book) return;
+    const { timeline, orders } = joinOrders(wishes, this.file.joints, this.book);
+    this.show(wishes.length ? timeline : waitingTimeline(this.file), orders, this.motion.time);
   }
 
   /** No orders, a full rack, and the factory waits. */

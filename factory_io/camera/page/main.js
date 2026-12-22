@@ -5,6 +5,7 @@ import { applyPose, findJoints, followFrames, followPose, showPoseNumbers, showS
 import { Hoses, Joints, Player } from '../joint_player.js';
 import { answerPictures, askMockCamera, jpegOf, pauseBeforeRetry } from './camera_picture.js';
 import { element, numberIn } from './dom.js';
+import { LiveFactory, askFactory } from './live_factory.js';
 import { Motion } from './motion.js';
 import { OrderStatus } from './order_status.js';
 import { OrderQueue } from './order_queue.js';
@@ -41,7 +42,12 @@ for (const [name, value] of new URLSearchParams(location.search)) query.set(name
 
 const stage = new Stage(element('side', HTMLElement), element('widgets', HTMLElement), element('lens', HTMLElement));
 const parts = new Parts(stage);
-const pose = followPose(showPoseNumbers);
+/** The factory in Python that this page shows, if there is one. */
+const live = new LiveFactory();
+const pose = followPose((event) => {
+  showPoseNumbers(event);
+  if (event.factory) live.take(event.factory);
+});
 const frames = followFrames(element('frame', HTMLImageElement));
 const poseIsLive = () => pose.lastEventAt !== null || pose.fixedFromAddress;
 
@@ -238,6 +244,7 @@ async function startOrders(file, joints, started) {
   queue = orders;
   rack = book && new Rack(stage.loaded, book, {
     onOrder: (slot, colour) => {
+      if (live.on) return ask({ do: 'order', slot, colour });
       try {
         orders.add(slot, colour);
         showNotice('');
@@ -245,11 +252,17 @@ async function startOrders(file, joints, started) {
         showNotice(`${slot} cannot be ordered: ${error instanceof Error ? error.message : error}`);
       }
     },
-    onReset: () => { orders.reset(); showNotice(''); },
+    onReset: () => {
+      if (live.on) return ask({ do: 'reset' });
+      orders.reset();
+      showNotice('');
+    },
     onPaint: () => widgets?.redraw(),
   });
 
   orders.reset();
+  // The factory in Python says what runs, not the address.
+  if (live.on) return problems;
   const name = query.get('timeline');
   const wishes = (query.get('orders') ?? '').toUpperCase().split(',').map((slot) => slot.trim()).filter(Boolean);
   if (wishes.length) {
@@ -264,6 +277,11 @@ async function startOrders(file, joints, started) {
   started.seek(numberIn(query, 't') ?? 0);
   if (query.get('play') === '0') started.pause();
   return problems;
+}
+
+/** @param {Parameters<typeof askFactory>[0]} request */
+function ask(request) {
+  askFactory(request).then(showNotice, () => showNotice('The factory is not there.'));
 }
 
 /** @param {string} text what the page could not do; '' if there is nothing to say */
@@ -301,8 +319,25 @@ function followCamera(seconds) {
   return motion.followCamera(pose.target);
 }
 
+/** Shows the factory in Python as it is now. The page decides nothing here. */
+function followFactory() {
+  if (!motion || !queue || !live.view) return;
+  const changed = live.changes();
+  if (changed.orders) {
+    document.body.classList.add('live');
+    rack?.paint(live.view.rack);
+    queue.follow(live.view.orders);
+  }
+  if (changed.orders || changed.states) {
+    order.follow(live.view.states.map((state) => /** @type {const} */ ([0, ...state])), 'States as the mock factory has them now. Its messages tell them later.');
+    widgets?.showStates();
+  }
+  motion.follow(live.time());
+}
+
 /** Moves the model on by this time; true if it moved. @param {number} seconds */
 function advance(seconds) {
+  followFactory();
   let modelMoved = followCamera(seconds);
   if (motion) {
     motion.loop = loop.checked && !queue?.orders.length;

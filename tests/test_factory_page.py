@@ -22,6 +22,7 @@ IN_DEV_SHELL = "THREE_JS_DIR" in os.environ
         "camera_picture",
         "glass",
         "hoses",
+        "live_factory",
         "motion",
         "order_queue",
         "orders",

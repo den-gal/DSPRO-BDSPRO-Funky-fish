@@ -73,6 +73,14 @@ export class Motion {
     this.shownTime = null;
   }
 
+  /** The timeline at the time of another clock, in every frame anew: the page has none of its own then.
+   * @param {number} time */
+  follow(time) {
+    this.playing = false;
+    this.mode = 'timeline';
+    this.time = Math.min(Math.max(time, 0), this.duration);
+  }
+
   /** @param {number} time @returns {Values} */
   timelineValues(time) {
     return Object.fromEntries((this.player?.tracks ?? []).map(([name, track]) => [name, valueAt(track, time)]));

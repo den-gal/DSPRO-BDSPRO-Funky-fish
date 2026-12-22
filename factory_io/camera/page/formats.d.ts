@@ -59,6 +59,19 @@ export interface OrderBook {
   orders: Record<string, Record<string, Timeline>>;
 }
 
+/** What a factory in Python does now: view() of factory_io/sim/mock_factory.py. */
+export interface FactoryView {
+  /** Another one is a new factory. */
+  run: string;
+  /** Seconds since it began; so are the starts. */
+  now: number;
+  orders: { slot: string; colour: string; start: number }[];
+  /** Slot, colour of its puck at the beginning. */
+  rack: Record<string, string>;
+  /** [station, code, active, target], and ["order", state, type]. */
+  states: [string, ...unknown[]][];
+}
+
 /** One entry of assembly.json, and what the page adds to it. */
 export interface Part {
   name: string;
