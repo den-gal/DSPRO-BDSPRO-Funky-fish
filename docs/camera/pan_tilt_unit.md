@@ -68,11 +68,42 @@ means reading `i/ptu/pos` and sending relative moves for the difference.
 
 - `i/ptu/pos` reports `pan` and `tilt` as floats from about -1 to +1.
 - Pan grows to the right, tilt grows upwards.
-- Both axes: about **0.0112 units per degree**. Measured with relative moves
-  of 2, 5, 10 and 25 degrees on pan and 5, 10 and 25 on tilt; the change is
-  linear in `degree`.
+- Both axes: about **0.0112 units per degree of a command**. Measured with
+  relative moves of 2, 5, 10 and 25 degrees on pan and 5, 10 and 25 on tilt;
+  the change is linear in `degree`. These are the degrees of the unit, not
+  real ones: see the next section. All other tables on this page use them.
 - `degree` must be a whole number (the PLC field is an Int16). Not tested: 1,
   anything above 25, zero or negative values.
+
+### The degrees of the unit are not degrees
+
+A command of 10 degrees turns the camera by about 8:
+
+| Axis | Real angle |
+|---|---|
+| Pan | 0.7756 x reported - 19.27 |
+| Tilt | 0.8112 x reported - 5.11 |
+
+Real pan 0 is the front of the factory, positive to the warehouse. Real tilt
+0 is level.
+
+| Pose | Reported | Real |
+|---|---|---|
+| Pan limits | -88.8 to +89.0 | -88.1 to +49.7 |
+| Tilt limits | -88.8 to +88.4 | -77.1 to +66.6 |
+| Home | 9, -6 | -12.3, -10.0 |
+| Straight to the front, level | 24.8, 6.3 | 0, 0 |
+
+- Evidence: the camera was solved on 19 frames of `datasets/camera/poses`
+  from points of the factory with known positions, and checked on 10 other
+  frames. Result: `assets/factory_24v/verify/cameras/pan_tilt.json`.
+- The same solution gives the lens: focal length 347.3 pixels at 320x240,
+  so a frame shows 49.5 x 38.1 degrees. Radial distortion k1 = -0.17.
+- Commands, limits, named positions and `i/ptu/pos` stay in the degrees of
+  the unit. Only what draws or calculates the view converts them, with
+  `real_angles()` in `factory_io/camera/ptu_position.py`.
+- The camera cannot look straight at the back of the warehouse: that would
+  need more than 49.7 real degrees.
 
 ### Home
 
@@ -164,7 +195,7 @@ shows the target. Moves of 5 degrees and more:
   This includes any difference between the clocks of the PLC and the laptop.
 - In all cases but one the first changed message already showed the target.
 
-Pan speed seen in the camera frames (2026-12-06, from the six runs of
+Pan speed (degrees of the unit) seen in the camera frames (2026-12-06, from the six runs of
 2026-12-04): the time for which the picture keeps changing after a pan
 command, for the moves that had no tilt command or one of 1 degree.
 
@@ -173,7 +204,8 @@ command, for the moves that had no tilt command or one of 1 degree.
 | 25 degrees | 3 | 0.9 to 1.1 s |
 | 65 degrees | 4 | 2.3 to 2.6 s |
 
-- That is about 26 degrees per second, with almost no fixed part.
+- That is about 26 degrees of the unit per second (20 real ones), with
+  almost no fixed part.
 - The picture starts to change 0.4 to 1.0 s after the command arrives on
   `o/ptu`. This includes the delay of the camera stream.
 - Frames come about every 0.28 s, so a duration is good to a quarter of a

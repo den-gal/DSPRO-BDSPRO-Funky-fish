@@ -4,6 +4,7 @@
 // contract of the model, the stream of poses, the address that fixes a pose,
 // and the stream of frames. The scene, the lights and the layout stay with each page.
 import * as THREE from 'three';
+import { realAngles } from './page/camera_lens.js';
 
 /** What /events sends. @typedef {{ pan_deg: number, tilt_deg: number, pan?: number, tilt?: number, ts?: string, source?: string }} PoseEvent */
 /** @typedef {{ node: THREE.Object3D, rest: THREE.Quaternion }} CameraJoint */
@@ -58,8 +59,8 @@ function approach(current, goal, maxStep) {
 }
 
 // Follows /events. onPose gets every reported pose for the numbers on the
-// page; step(seconds) moves the shown pose towards it and says whether it moved.
-// ?pan=30&tilt=-20 starts at a fixed pose without a feed, for a look at the model alone.
+// page; target and shown are the real angles, which the joints of the model take. step(seconds) moves the shown pose towards it and says whether it moved.
+// ?pan=30&tilt=-20, in reported degrees too, starts at a fixed pose without a feed, for a look at the model alone.
 /** @param {(pose: PoseEvent) => void} onPose */
 export function followPose(onPose) {
   const follower = {
@@ -92,8 +93,7 @@ export function followPose(onPose) {
   /** @param {PoseEvent} pose */
   function take(pose) {
     if (pose.source) follower.source = pose.source;
-    follower.target.pan = pose.pan_deg;
-    follower.target.tilt = pose.tilt_deg;
+    follower.target = realAngles({ pan: pose.pan_deg, tilt: pose.tilt_deg });
     onPose(pose);
   }
 

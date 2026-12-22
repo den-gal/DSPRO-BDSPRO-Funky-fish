@@ -2,8 +2,8 @@
 
 A camera is a JSON file in cameras/: W, H, fx (= fy), cx, cy in pixels, k1, k2 (radial distortion, OpenCV) and
 rvec, tvec, which take millimetres in the frame of the factory (X to the sorting line, Y to the back, Z up, tray
-top at 63) to the frame of the camera (x right, y down, z forward). "about" says how it was solved and what it is
-good for. The pictures themselves are not in the repository (datasets/README.md).
+top at 63) to the frame of the camera (x right, y down, z forward). "about" says how it was solved, and "joints"
+how the axes of the factory stood in the picture. The pictures themselves are not in the repository (datasets/README.md).
 
 The pan-tilt camera of the factory has one file, pan_tilt.json, for all its frames: at() gives the camera of a
 frame from the pan and tilt that the unit reported.

@@ -29,7 +29,9 @@ def set_joints(joints: dict, values: dict) -> None:
             continue
         sign = -1.0 if joint["axis_gltf"][0] == "-" else 1.0
         axis = Vector(AXES[joint["axis_gltf"][1]]) * sign
-        delta = values.get(name, joint["rest"]) - joint["rest"]
+        # The file knows the pose it was exported in; joints.json may be newer.
+        rest = node.get("rest", joint["rest"])
+        delta = values.get(name, rest) - rest
         motion = Matrix.Translation(axis * delta / 1000.0) if joint["kind"] == "prismatic" else Matrix.Rotation(math.radians(delta), 4, axis)
         node.matrix_basis = exported[name] @ motion
 

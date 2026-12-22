@@ -8,12 +8,11 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LENS } from './camera_lens.js';
 
 /** @typedef {{ position: THREE.Vector3, target: THREE.Vector3 }} View */
 
-// A placeholder like the one of factory_io/sim/room_view.py: no document gives the field of view of the lens.
-const LENS_HORIZONTAL_FOV_DEG = 60;
-const FRAME_ASPECT = 4 / 3;
+const FRAME_ASPECT = LENS.width / LENS.height;
 // Where the eye stands for the first view, as seen from the target: in front of
 // the tray at the height of a standing person, like photo 1 of
 // assets/factory_24v/studio.py ("front"), in glTF axes.
@@ -115,7 +114,7 @@ export class Stage {
     controls.addEventListener('start', () => { this.userMoved = true; this.flight = null; });
 
     this.lens = new THREE.PerspectiveCamera(
-      THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(LENS_HORIZONTAL_FOV_DEG / 2)) / FRAME_ASPECT)),
+      THREE.MathUtils.radToDeg(2 * Math.atan(LENS.height / 2 / LENS.focal)),
       FRAME_ASPECT, 0.01, 20,
     );
     /** @type {THREE.LineSegments | null} */
@@ -216,7 +215,7 @@ export class Stage {
     mount.add(this.lens);
     // Short: a long pyramid crosses half the factory and hides more than it shows.
     const far = 0.12;
-    const halfWidth = far * Math.tan(THREE.MathUtils.degToRad(LENS_HORIZONTAL_FOV_DEG / 2));
+    const halfWidth = far * LENS.width / 2 / LENS.focal;
     const halfHeight = halfWidth / FRAME_ASPECT;
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(x * halfWidth, y * halfHeight, -far));
     /** @type {THREE.Vector3[]} */

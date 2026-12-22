@@ -16,5 +16,9 @@
   102.24341637100979,
   1093.4240315047305
  ],
+ "joints": {
+  "pan": 22.5,
+  "tilt": -15.0
+ },
  "about": "photo 5, from the right over the sorting line. Solved on 276 points of the fixed station parts, board and case; median error 1.9 px."
 }

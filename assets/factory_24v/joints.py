@@ -34,6 +34,7 @@ them out of the CAD meshes before apply() runs; this module cuts no mesh.
 
 import json
 import math
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +43,17 @@ from mathutils import Matrix, Vector
 
 import kit
 from kit import MM
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from factory_io.camera.ptu_position import (
+    NAMED_POSITIONS,
+    PAN_MAX_DEG,
+    PAN_MIN_DEG,
+    TILT_MAX_DEG,
+    TILT_MIN_DEG,
+    PtuPosition,
+    real_angles,
+)
 
 MANUAL = "manual"
 PLC = "PLC of the 24 V factory"
@@ -67,6 +79,17 @@ def _mm(counts: float) -> float:
 
 def _deg(counts: float) -> float:
     return round(counts / VGR_COUNTS_PER_DEG, 1)
+
+
+def _camera(reported: PtuPosition) -> tuple[float, float]:
+    looks = real_angles(reported)
+    return round(looks.real_pan_deg, 1), round(looks.real_tilt_deg, 1)
+
+
+# The joints pan and tilt are true degrees; the limits and the home pose are known in the degrees of the unit.
+CAMERA_LOW = _camera(PtuPosition(PAN_MIN_DEG, TILT_MIN_DEG))
+CAMERA_HIGH = _camera(PtuPosition(PAN_MAX_DEG, TILT_MAX_DEG))
+CAMERA_HOME = _camera(NAMED_POSITIONS["home"])
 
 
 @dataclass(frozen=True)
@@ -193,13 +216,12 @@ JOINTS: tuple[Joint, ...] = (
               (0.0, 37.0), 0.0, 0.0, CAD_GEOMETRY, "0 retracted, as drawn; 24 at the edge of the chute")
         for colour, y in (("White", -156.0), ("Red", -216.0), ("Blue", -276.0))
     ),
-    # Made by camera_station.py; limits measured on our unit (docs/camera/pan_tilt_unit.md).
-    # At pan 0 the camera looks to the front (-Y); a positive pan turns it clockwise seen from above.
-    # Our camera stands panned 20 to 25 deg towards -X and tilted 10 to 20 deg down (photos).
+    # Made by camera_station.py; limits measured on our unit (docs/camera/pan_tilt_unit.md), in true degrees.
+    # At pan 0 the camera looks to the front (-Y); a positive pan turns it clockwise seen from above, to the warehouse.
     Joint("SSC", "pan", None, (), "revolute", None, "-Z",
-          (-88.8, 89.0), 0.0, 22.5, "measured on our unit", "deg; 0 looks to the front"),
+          (CAMERA_LOW[0], CAMERA_HIGH[0]), 0.0, CAMERA_HOME[0], "measured on our unit", "deg; 0 looks to the front; rest is the home pose"),
     Joint("SSC", "tilt", "pan", (), "revolute", None, "+X",
-          (-88.8, 88.4), 0.0, -15.0, "measured on our unit", "deg; 0 level, negative down"),
+          (CAMERA_LOW[1], CAMERA_HIGH[1]), 0.0, CAMERA_HOME[1], "measured on our unit", "deg; 0 level, negative down; rest is the home pose"),
 )
 
 # Axes of the real stations whose moving part is one mesh with a fixed part (mesh, why). Empty since
@@ -218,7 +240,7 @@ _CRANE = (18.0, 90.0, "sorting_line_error: 290 mm in 16 s; B3 in color_recogniti
 _ARM = (16.0, 90.0, "white: 131 mm out in 8.0 s, 105 mm down in 8.1 s, 89 mm up in 5.3 s; data sheet 31")
 _CYLINDER = (80.0, 500.0, "estimate")
 _BELT = (190.0, 900.0, "white: 1.7 s for the belt of the warehouse, 50 mm/s; the other belts taken as equal")
-_CAMERA = (90.0, 720.0, "faster than the real 25: its position comes every 2 s, and the model must catch up")
+_CAMERA = (90.0, 720.0, "faster than the real 20: its position comes every 2 s, and the model must catch up")
 LIMITS: dict[str, tuple[float, float, str]] = {
     "hbw_travel": _CRANE,
     "hbw_lift": _CRANE,
@@ -281,7 +303,7 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
             **{f"eject_{colour}": {f"sld_eject_{colour}": 24.0} for colour in ("white", "red", "blue")},
             "ejectors_in": {f"sld_eject_{colour}": 0.0 for colour in ("white", "red", "blue")},
         },
-        "SSC": {"front": {"pan": 0.0, "tilt": 0.0}, "default": {"pan": 22.5, "tilt": -15.0}},
+        "SSC": {"front": {"pan": 0.0, "tilt": 0.0}, "default": dict(zip(("pan", "tilt"), CAMERA_HOME))},
     }
 
 

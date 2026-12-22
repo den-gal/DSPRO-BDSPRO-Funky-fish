@@ -48,8 +48,8 @@ The command serves a page at http://localhost:8137. The page shows the model at 
 The viewer reads the broker of `FACTORY_BROKER_URI`. It does not publish. Thus it is safe on the real factory.
 With the mock broker and the mock camera, a command on `o/ptu` moves the model.
 The position feed has no positions between two poses. The page turns the model at 90 degrees for each second to show a movement.
-The numbers on the page are always the reported values.
-Add `?pan=30&tilt=-20` to the address to see a fixed pose without a feed.
+The numbers on the page are always the reported values. The model turns to the real angles (see `pan_tilt_unit.md`, "The degrees of the unit are not degrees").
+Add `?pan=30&tilt=-20` (reported values) to the address to see a fixed pose without a feed.
 The page uses three.js. The dev shell supplies it in `THREE_JS_DIR`.
 
 http://localhost:8137/factory shows the whole factory with the same camera station, from the same feed.
@@ -57,7 +57,8 @@ It loads the parts that `assets/factory_24v/assembly.json` lists, from `factory_
 The page of the station alone shows the part SSC of the same list.
 A part file that is missing is listed as missing; the other parts are shown.
 The box "Model, seen by the camera" shows the model from the node `optical_centre`, beside the latest frame.
-The field of view of that view is a placeholder of 60 degrees, as in `factory_io/sim/room_view.py`.
+That view has the measured field of view: 49.5 degrees wide and 38.1 degrees high (focal length 347.3 pixels at 320 x 240).
+The real lens also bends straight lines a little (k1 = -0.17). The view does not show this: near its corners, things are some pixels off.
 Other options in the address: `?station=SSC` starts at a station, `?ao=0` without ambient occlusion, `?lens=0` without the view of the camera, `?exposure=1.2`.
 
 ## Model from the CAD data of fischertechnik
@@ -119,9 +120,11 @@ Rules for a viewer:
 - For a tilt angle `t` in degrees, turn `tilt` by `+t` about the glTF axis +X.
 - At pan 0 and tilt 0, the camera points along the axis -Z of the node `camera_station`.
   In the factory this node is turned: there the camera points to the front of the factory.
-- The file does not store the joints at 0. It stores them at the angles that our camera stands at in the photos:
-  the property `rest` in the `extras` of each joint node (pan 22.5, tilt -15 degrees). Turn by the angle minus `rest`.
+- The file does not store the joints at 0. It stores them at the home pose of the unit:
+  the property `rest` in the `extras` of each joint node (pan -12.3, tilt -10 degrees). Turn by the angle minus `rest`.
 - Pan increases to the right. Tilt increases upward. This agrees with `i/ptu/pos`.
+- The angles of the joints are real degrees. The values of `i/ptu/pos` are not: convert them first with `real_angles()`
+  in `factory_io/camera/ptu_position.py`, or `realAngles()` in `factory_io/camera/page/camera_lens.js`.
 - Each joint node has the properties `joint_axis_gltf`, `range_deg` and `rest` in its `extras`.
 
 Another model can replace this model. It must have the same node names and the same axes.
@@ -135,8 +138,9 @@ The model from the CAD has the values of the CAD (see the table above).
 |---|---|---|
 | Camera body | 45 x 30 x 30.5 mm | Datasheet of the USB camera, part 152522 |
 | Grid of the building blocks | 15 mm | fischertechnik standard |
-| Pan range | -88.8 to +89.0 degrees | Measured, `docs/camera/pan_tilt_unit.md` |
-| Tilt range | -88.8 to +88.4 degrees | Measured, `docs/camera/pan_tilt_unit.md` |
+| Pan range | -88.1 to +49.7 real degrees (reported: -88.8 to +89.0) | Measured, `docs/camera/pan_tilt_unit.md` |
+| Tilt range | -77.1 to +66.6 real degrees (reported: -88.8 to +88.4) | Measured, `docs/camera/pan_tilt_unit.md` |
+| Field of view | 49.5 x 38.1 degrees | Solved on frames, `docs/camera/pan_tilt_unit.md` |
 | Camera housing without the lens | 16 mm deep | Estimate from the drawing |
 | Slewing ring | 58 teeth, radius 43.5 mm | Drawing. The radius assumes module 1.5. |
 | Tilt gear | 40 teeth, radius 30 mm | Drawing. The radius assumes module 1.5. |
@@ -156,12 +160,9 @@ The model uses 30.5 mm as the depth of the housing and the lens together.
 
 1. Measure the height of the tilt axis above the base plate on site.
 2. Measure the diameter of the slewing ring and the depth of the camera housing on site.
-3. Find the field of view of the lens. No document gives it. Recorded frames at known poses can give it.
-4. Find what the camera points at when pan and tilt are 0. The model assumes: straight to the front and level.
-   Zero is the middle of the travel of each axis. It is not a measured direction.
-   The official source for the 9 V factory measures the position from a calibrated centre (925 of 1500 encoder steps for pan).
-   Our unit does not show such an asymmetry: moves to the two sides of the centre were correct within 1 degree
-   (`docs/order_run/observations_20261204.md`).
+3. Solved: the field of view of the lens is 49.5 x 38.1 degrees.
+4. Solved: at reported pan 0 the camera looks 19 degrees to the right of the front as you face the factory, and 5 degrees down.
+   It looks straight to the front at reported pan 25. Zero is only the middle of the travel of each axis.
 5. Ask the chair to request the CAD data from fischertechnik. Then the team can share the model.
 6. The real station has more cables than the model. The cables in the model are drawn from photos; their routes are estimates.
 7. The USB cable has a piece on each joint. The pieces meet on the axes and do not bend when the camera moves.

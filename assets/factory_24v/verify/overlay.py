@@ -57,7 +57,8 @@ def reference(name: str, rig: dict | None = None) -> tuple[np.ndarray, dict, dic
     picture = cv2.imread(str(PICTURES[name]))
     if picture is None:
         sys.exit(f"overlay: {PICTURES[name]} is missing; uv run python -m datasets.fetch gets it")
-    return picture, cameras.load(name), {}
+    camera = cameras.load(name)
+    return picture, camera, camera.get("joints", {})
 
 
 def render(shots: list[dict], parts: Path, joints: Path, work: Path, samples: int = 16, places: bool = False) -> None:

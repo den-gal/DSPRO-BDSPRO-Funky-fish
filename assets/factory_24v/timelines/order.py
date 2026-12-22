@@ -56,8 +56,8 @@ EJECT_WAY_MM = ((309.0, 93.0), (322.6, 90.0), (344.2, 81.6))
 BIN_X_MM = 262.3
 # The plates of the belts that are flat on top; those at the rollers stand higher.
 MPO_BELT_PLATE, SLD_BELT_PLATE = "MPOTrailnode.005", "SLDTrailnode.010"
-# The camera turns about this fast in the frames of datasets/recorded/order_white_20261130.
-CAMERA_DEG_S = 25.0
+# The camera turns about this fast: 26 degrees of the unit per second (docs/camera/pan_tilt_unit.md).
+CAMERA_DEG_S = 20.0
 # When the first station moves.
 START_S = 0.5
 # How long the puck slides down the ramp to the belt, and down the chute to the bin.
@@ -184,7 +184,10 @@ def clamp_lift(timeline: Timeline, joint: str, wanted: float, what: str) -> floa
 
 
 def aim(model: Model, target: Vector) -> dict[str, float]:
-    """Pan and tilt that point the optical axis of the station's camera at target (metres)."""
+    """Pan and tilt that point the optical axis of the station's camera at target (metres), or as near as they can.
+
+    The camera cannot turn as far as the back of the warehouse; the slots there are beside the middle of the picture.
+    """
     pose = {"pan": 0.0, "tilt": 0.0}
     # The optical centre moves a little with the joints, so a second pass corrects the first.
     for _ in range(3):
@@ -196,7 +199,11 @@ def aim(model: Model, target: Vector) -> dict[str, float]:
             "pan": math.degrees(math.atan2(-dx, dz)),
             "tilt": math.degrees(math.asin(dy / length)),
         }
-    return {name: round(value, 1) for name, value in pose.items()}
+    nearest = {}
+    for name, value in pose.items():
+        low, high = model.joints[name]["range"]
+        nearest[name] = round(min(max(value, low), high), 1)
+    return nearest
 
 
 @dataclass(frozen=True)

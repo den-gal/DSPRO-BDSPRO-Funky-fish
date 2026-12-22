@@ -39,7 +39,7 @@ from order import BAKE_S, SAW_S, order
 from timeline import TIMELINES_DIR
 
 sys.path.insert(0, str(REPO_ROOT))
-from factory_io.camera.ptu_position import PtuPosition
+from factory_io.camera.ptu_position import PtuPosition, real_angles
 
 Event = tuple[float, str, dict]
 
@@ -232,12 +232,12 @@ def clock(planned_times: list[float], recorded_times: list[float]) -> Callable[[
 
 def camera_joints(payload: dict) -> dict[str, float]:
     """The joints pan and tilt for one message of i/ptu/pos."""
-    position = PtuPosition.from_units(payload["pan"], payload["tilt"])
-    return {"pan": position.pan_deg, "tilt": position.tilt_deg}
+    looks = real_angles(PtuPosition.from_units(payload["pan"], payload["tilt"]))
+    return {"pan": looks.real_pan_deg, "tilt": looks.real_tilt_deg}
 
 
 def camera_tracks(events: list[Event], joints: dict, end: float) -> dict[str, list[list]]:
-    """Pan and tilt as recorded on i/ptu/pos, in degrees, inside the range of the joints."""
+    """Where the camera looked by i/ptu/pos, in true degrees, inside the range of the joints."""
     ranges = {joint["name"]: joint["range"] for joint in joints["joints"] if joint["name"] in ("pan", "tilt")}
     tracks: dict[str, list[list]] = {"pan": [], "tilt": []}
     for time, topic, payload in events:

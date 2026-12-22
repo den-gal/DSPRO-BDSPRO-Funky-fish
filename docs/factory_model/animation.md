@@ -116,8 +116,9 @@ Thus a move of the time slider backwards gives the same picture as playing up to
 ## The camera
 
 The joints `pan` and `tilt` of the camera station follow the live position on `i/ptu/pos` while there is one,
-or a fixed pose from the address (`?pan=30&tilt=-20`). Without these, the timeline moves the camera.
-An order turns the camera to each hand-over.
+or a fixed pose from the address (`?pan=30&tilt=-20`, in the degrees that the unit reports). Without these, the timeline moves the camera.
+The degrees of the unit are not real degrees (`docs/camera/pan_tilt_unit.md`). The joints and the timelines use the real ones.
+An order turns the camera to each hand-over. It cannot turn as far as columns 2 and 3 of the warehouse and stops at its limit there.
 
 ## Hoses
 
@@ -192,7 +193,7 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 - `observed/NAME.json` beside the script has moments that a person or a script read off the camera frames, with
   the two frames that show each. They win over the messages: the station states come every 2 s, and
   `active` says that a station has the workpiece, not that it moves.
-- `pan` and `tilt` are the recorded positions of the camera.
+- `pan` and `tilt` are the recorded positions of the camera, converted to real degrees.
 - The recording has no axis positions. Between two moments, the moves are a model and not a measurement.
 - The section `recorded` of the file lists all moments, and which of them come from the messages (`from_recording`) or the frames (`from_frames`).
 

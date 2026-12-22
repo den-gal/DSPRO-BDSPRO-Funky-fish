@@ -10,6 +10,12 @@ from factory_io.camera.ptu_client import read_topic_json
 
 CAM_TOPIC = "i/cam"
 
+# Width and height of a frame, and the focal length of the lens in the same pixels, which makes the picture 49.5
+# degrees wide. Solved like the angles of ptu_position.real_angles(). The lens also bends straight lines a little
+# (k1 -0.17 in pan_tilt.json); nothing here corrects that.
+FRAME_SIZE = (320, 240)
+FOCAL_LENGTH_PX = 347.3
+
 
 def decode_cam_frame(data_uri: str) -> Image.Image:
     """Decode the "data" field of an i/cam message into an image.

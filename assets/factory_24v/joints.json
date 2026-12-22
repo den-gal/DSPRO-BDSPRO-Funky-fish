@@ -384,15 +384,15 @@
       "axis_gltf": "-Y",
       "unit": "deg",
       "range": [
-        -88.8,
-        89.0
+        -88.1,
+        49.7
       ],
-      "rest": 22.5,
+      "rest": -12.3,
       "range_source": "measured on our unit",
       "speed": 90.0,
       "acceleration": 720.0,
-      "speed_source": "faster than the real 25: its position comes every 2 s, and the model must catch up",
-      "note": "deg; 0 looks to the front"
+      "speed_source": "faster than the real 20: its position comes every 2 s, and the model must catch up",
+      "note": "deg; 0 looks to the front; rest is the home pose"
     },
     {
       "name": "tilt",
@@ -404,15 +404,15 @@
       "axis_gltf": "+X",
       "unit": "deg",
       "range": [
-        -88.8,
-        88.4
+        -77.1,
+        66.6
       ],
-      "rest": -15.0,
+      "rest": -10.0,
       "range_source": "measured on our unit",
       "speed": 90.0,
       "acceleration": 720.0,
-      "speed_source": "faster than the real 25: its position comes every 2 s, and the model must catch up",
-      "note": "deg; 0 level, negative down"
+      "speed_source": "faster than the real 20: its position comes every 2 s, and the model must catch up",
+      "note": "deg; 0 level, negative down; rest is the home pose"
     }
   ],
   "poses": {
@@ -587,8 +587,8 @@
         "tilt": 0.0
       },
       "default": {
-        "pan": 22.5,
-        "tilt": -15.0
+        "pan": -12.3,
+        "tilt": -10.0
       }
     }
   },

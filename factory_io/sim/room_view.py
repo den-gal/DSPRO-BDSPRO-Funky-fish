@@ -21,15 +21,15 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
-from factory_io.camera.cam_frame import encode_cam_frame
-from factory_io.camera.ptu_position import NAMED_POSITIONS, PtuPosition
+from factory_io.camera.cam_frame import (
+    FOCAL_LENGTH_PX,
+    FRAME_SIZE,
+    encode_cam_frame,
+)
+from factory_io.camera.ptu_position import NAMED_POSITIONS, PtuPosition, real_angles
 
-FRAME_SIZE = (320, 240)
-# A placeholder, not a calibration: no document gives the field of view of the lens
-# (docs/camera/model.md, open point 3). The frames of datasets/camera/poses can give it.
-HORIZONTAL_FOV_DEG = 60.0
-
-# World axes in metres, camera at the origin: x to the right of pan 0, y forward along pan 0, z up.
+# World axes in metres, camera at the origin: y to the front of the factory (real pan 0),
+# x to its warehouse side, z up.
 Vector = tuple[float, float, float]
 
 # A point closer than this in front of the camera is treated as behind it.
@@ -68,9 +68,14 @@ class Marker:
     colour: tuple[int, int, int]
 
 
+def _radians(reported: PtuPosition) -> tuple[float, float]:
+    looks = real_angles(reported)
+    return math.radians(looks.real_pan_deg), math.radians(looks.real_tilt_deg)
+
+
 def direction(position: PtuPosition) -> Vector:
     """The unit vector the camera looks along at a pose."""
-    pan, tilt = math.radians(position.pan_deg), math.radians(position.tilt_deg)
+    pan, tilt = _radians(position)
     return (
         math.sin(pan) * math.cos(tilt),
         math.cos(pan) * math.cos(tilt),
@@ -80,7 +85,7 @@ def direction(position: PtuPosition) -> Vector:
 
 def seen_from(point: Vector, camera: PtuPosition) -> Vector:
     """A world point in the axes of the camera: to its right, up, and depth along its view."""
-    pan, tilt = math.radians(camera.pan_deg), math.radians(camera.tilt_deg)
+    pan, tilt = _radians(camera)
     # Written out, not taken from a cross product with the vertical, which vanishes at tilt +/-90.
     right = (math.cos(pan), -math.sin(pan), 0.0)
     up = (
@@ -97,16 +102,11 @@ def seen_from(point: Vector, camera: PtuPosition) -> Vector:
     )
 
 
-def focal_length_px() -> float:
-    return (FRAME_SIZE[0] / 2) / math.tan(math.radians(HORIZONTAL_FOV_DEG) / 2)
-
-
 def on_the_sensor(seen: Vector) -> tuple[float, float]:
     right, up, depth = seen
-    focal = focal_length_px()
     return (
-        FRAME_SIZE[0] / 2 + focal * right / depth,
-        FRAME_SIZE[1] / 2 - focal * up / depth,
+        FRAME_SIZE[0] / 2 + FOCAL_LENGTH_PX * right / depth,
+        FRAME_SIZE[1] / 2 - FOCAL_LENGTH_PX * up / depth,
     )
 
 
