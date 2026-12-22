@@ -86,4 +86,6 @@ Things that the first model, or a document, had wrong. They matter for the twin 
 ## Where things are
 
 - `notes/`: raw research notes. Not edited; they describe the first model and name scratch paths that may be gone.
-- Photos, video and manuals are not in the repository (`uv run python -m datasets.fetch`).
+- Photos, video, manuals, data sheets, web pictures and the CAD to compare with are not in the repository
+  (`uv run python -m datasets.fetch`). The offline page and the comparison sheets are on the same share, in
+  `derived/factory_model_2026-12-22/`.

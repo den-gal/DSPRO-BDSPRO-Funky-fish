@@ -1,7 +1,8 @@
 # Index of our reference pictures, by part
 
 > Raw notes of a research agent, 2026-12-22, for the second model. Not edited. Paths in `/dev/shm` are scratch and may be
-> gone; pictures and manuals are not in the repository. "The model" here is the first model.
+> gone. The files are in `own/` of the archive `picture_research`
+> (`uv run python -m datasets.fetch`). "The model" here is the first model.
 
 Made 2026-12-22 from pictures looked at one by one. Factory frame in mm: X to the sorting line, Y to the back, Z up, tray at 63.
 
@@ -13,7 +14,7 @@ Made 2026-12-22 from pictures looked at one by one. Factory frame in mm: X to th
 
 | short | path |
 |---|---|
-| `P1`..`P5` | /home/vanhoa/Repos/bdspro/datasets/external/factory_photos/photo_01..05.jpg (OURS, 2212x1661). P1 front, wide; P2 from the PLC side (-X); P3 front; P4 low, front left; P5 from the sorting line side (+X; use only y > 500, people above) |
+| `P1`..`P5` | datasets/external/factory_photos/photo_01..05.jpg (OURS, 2212x1661). P1 front, wide; P2 from the PLC side (-X); P3 front; P4 low, front left; P5 from the sorting line side (+X; use only y > 500, people above) |
 | `V43` | /dev/shm/factory_24v_work/ref/video/frames/f_0043.jpg (OURS, top down, sharpest video frame; people at the rim) |
 | `F/` | /dev/shm/factory_24v_work/v2/research/own/frames/ (OURS, camera of the factory, 320x240) |
 | `OW/` | /dev/shm/factory_24v_work/agent_frames/frames/NNNN.jpg (OURS, order of 2026-11-30) |

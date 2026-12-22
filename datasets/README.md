@@ -30,8 +30,9 @@ message. 2026-11-30 has two orders from different people: BLUE at 11:36 UTC
 
 ## Archives that are not in git
 
-Photos, video and manuals are too large for git, and some must not be
-public (faces, the manufacturer's copyright). They are tar files on a
+Photos, video, manuals, data sheets and the CAD that no script reads are
+too large for git, and some must not be public (faces, the manufacturer's
+copyright). They are tar files on a
 password-protected Nextcloud share. [external.json](external.json) lists
 them with size and SHA-256; `fetch.py` downloads them, checks the sum and
 unpacks them into `datasets/external/NAME/` (not in git):
@@ -43,7 +44,8 @@ uv run python -m datasets.fetch
 
 On the share they are in folders by purpose: `factory_model/` (reference for
 the 3D model), `mqtt_recordings/` (MQTT messages from the factory, one folder per session date) and `derived/`
-(built by script, can be rebuilt).
+(built by script, can be rebuilt; `factory_model_2026-12-22/` has the offline
+page of the 3D model and the pictures that compare it with the real factory).
 
 It needs `NEXT_CLOUD_SHARE_URL` and `NEXT_CLOUD_PW` in `.env`. An archive on
 the share is never replaced: a changed set is a new file with a new entry.

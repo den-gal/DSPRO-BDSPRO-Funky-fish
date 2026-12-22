@@ -1,7 +1,8 @@
 # Web reference pictures, fischertechnik 24V factory (collected 2026-12-22)
 
 > Raw notes of a research agent, 2026-12-22, for the second model. Not edited. Paths in `/dev/shm` are scratch and may be
-> gone; pictures and manuals are not in the repository. "The model" here is the first model.
+> gone. The files are in `web/` of the archive `picture_research`
+> (`uv run python -m datasets.fetch`). "The model" here is the first model.
 
 For model comparison only. Licence is "none stated" (= all rights reserved) unless noted.
 Everything is 24V unless noted. YouTube stills: the sharpest frame within +-0.5 s of the time in the file name.

@@ -1,7 +1,8 @@
 # Dimensions of the bought-in parts, Training Factory 4.0 24V (Art. 560840)
 
 > Raw notes of a research agent, 2026-12-22, for the second model. Not edited. Paths in `/dev/shm` are scratch and may be
-> gone; pictures and manuals are not in the repository. "The model" here is the first model.
+> gone. The files are in the archive `data_sheets`: `ft/` is `fischertechnik/` there, the other folders are in `bought_parts/`
+> (`uv run python -m datasets.fetch`). "The model" here is the first model.
 
 Collected 2026-12-22. All values in mm. "Tol." is the tolerance the source states; "-" means it states none.
 

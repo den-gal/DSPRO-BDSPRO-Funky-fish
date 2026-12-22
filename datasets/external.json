@@ -1,5 +1,5 @@
 {
-  "note": "Archives that are not in git: photos, video, manuals. datasets/fetch.py downloads them from the share named in .env, checks the SHA-256 and unpacks them into datasets/external/NAME/. 'file' is the path on the share. An archive is never replaced: a changed set gets a new file name and a new entry.",
+  "note": "Archives that are not in git: photos, video, manuals, data sheets, CAD. datasets/fetch.py downloads them from the share named in .env, checks the SHA-256 and unpacks them into datasets/external/NAME/. 'file' is the path on the share. An archive is never replaced: a changed set gets a new file name and a new entry.",
   "archives": [
     {
       "name": "factory_photos",
@@ -28,6 +28,27 @@
       "bytes": 108277760,
       "sha256": "580f05a484b06f7efa0466c482c3b71d887b926ff51fd9042b42071626fb0feb",
       "what": "Manuals and data sheets of the factory, the PLC and the controllers (fischertechnik, Siemens, resellers). Their copyright: reference only, do not publish."
+    },
+    {
+      "name": "data_sheets",
+      "file": "factory_model/data_sheets/data_sheets_2026-12-22.tar",
+      "bytes": 51415040,
+      "sha256": "086bfadacd7f78626b197aacce397dd7a513c4178135e507a6844e5a3483a459",
+      "what": "Data sheets and product pages of the bought parts (motors, valve, Raspberry Pi case, router, connectors, cable), theses, and the public PLC program. DIMENSIONS.md in it has every size with its source. Copyright of the makers: reference only, do not publish."
+    },
+    {
+      "name": "picture_research",
+      "file": "factory_model/picture_research/picture_research_2026-12-22.tar",
+      "bytes": 120545280,
+      "sha256": "88810f58b5220b071089b236711f5fab73cfd272a8227e405bed0b3e73f78c61",
+      "what": "Pictures of 24 V factories from the web, and crops of our own photos and frames, with an index by part (docs/factory_model/notes/pictures_from_the_web.md and index_of_our_pictures.md). Not ours or with people: do not publish."
+    },
+    {
+      "name": "cad_sources",
+      "file": "factory_model/cad_sources/cad_sources_2026-12-22.tar.gz",
+      "bytes": 175063599,
+      "sha256": "03b093cc89c10767607c75bce4b0a2f318af5096b67ffb16063d9ef35c1aaa08",
+      "what": "All CAD behind the model (677 MB unpacked). base/ is what the build reads and is also in git; ref/ and other/ are models to compare with, only here. Copyright of fischertechnik and Siemens: do not publish."
     }
   ]
 }
