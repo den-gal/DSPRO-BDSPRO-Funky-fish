@@ -1,4 +1,4 @@
-"""The pan-tilt camera of the simulation: DummyCamera behind the real topics.
+"""The pan-tilt camera of the simulation: the camera of factory_state behind the real topics.
 
 Listens for commands on o/ptu and publishes its virtual position on
 i/ptu/pos, so ptu_client and the experiments drive it exactly like the real
@@ -54,21 +54,15 @@ The topics on the broker stay as they are.
 
 import argparse
 import json
-import math
-import random
 import signal
 import sys
 import threading
 import time
-from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 
-import paho.mqtt.client as mqtt
-
 from factory_io.camera.cam_frame import CAM_TOPIC
-from factory_io.camera.dummy_camera import DummyCamera
 from factory_io.camera.model_view import ModelView
 from factory_io.camera.ptu_client import (
     PTU_COMMAND_TOPIC,
@@ -83,9 +77,16 @@ from factory_io.camera.viewer import (
     page_server,
     position_event,
 )
+from factory_io.sim.broker_loop import Message, Timer, serve
 from factory_io.sim.replay import CAMERA_POSITIONS, load_dataset
 from factory_io.sim.room_view import room_view_frame
-from settings import mock_factory_broker, real_factory_broker_host
+from factory_state.camera import (
+    NO_DELAY,
+    PLACEHOLDER_DELAY,
+    MoveDelay,
+    PanTiltCamera,
+)
+from settings import mock_factory_broker
 
 POSITION_INTERVAL_S = 2.0
 # The real camera sends about 3.5 frames per second.
@@ -98,108 +99,14 @@ TRUE_POSE_SOURCE = "the mock camera (true pose)"
 # It is called on the publishing thread, once per frame.
 FrameSource = Callable[[PtuPosition], str | None]
 
-# name: draw one latency in seconds from [low, high]. Add a shape here to make it selectable.
-LATENCY_DISTRIBUTIONS: dict[str, Callable[[random.Random, float, float], float]] = {
-    "uniform": lambda rng, low, high: rng.uniform(low, high),
-}
 
-
-@dataclass(frozen=True)
-class MoveDelay:
-    """How long the mock takes to show a move: a drawn latency, then the travel time.
-
-    The latency stands for the way of a command through the broker,
-    Node-RED and the PLC. A speed of None moves that axis at once. The
-    default is no delay at all.
-    """
-
-    latency_s: tuple[float, float] = (0.0, 0.0)
-    pan_speed_deg_per_s: float | None = None
-    tilt_speed_deg_per_s: float | None = None
-    latency_distribution: str = "uniform"
-
-    def __post_init__(self) -> None:
-        low, high = self.latency_s
-        if not 0 <= low <= high:
-            raise ValueError(
-                f"latency range must be 0 <= low <= high, got {self.latency_s}"
-            )
-        for name, speed in (
-            ("pan", self.pan_speed_deg_per_s),
-            ("tilt", self.tilt_speed_deg_per_s),
-        ):
-            if speed is not None and speed <= 0:
-                raise ValueError(f"{name} speed must be positive, got {speed}")
-        if self.latency_distribution not in LATENCY_DISTRIBUTIONS:
-            raise ValueError(
-                f"unknown latency distribution: {self.latency_distribution!r}, expected one of {sorted(LATENCY_DISTRIBUTIONS)}"
-            )
-
-    def draw_latency_s(self, rng: random.Random) -> float:
-        return LATENCY_DISTRIBUTIONS[self.latency_distribution](rng, *self.latency_s)
-
-    def travel_s(self, start: PtuPosition, end: PtuPosition) -> float:
-        """Both axes turn at the same time, so the slower one decides."""
-        pan_s = (
-            abs(end.pan_deg - start.pan_deg) / self.pan_speed_deg_per_s
-            if self.pan_speed_deg_per_s
-            else 0.0
-        )
-        tilt_s = (
-            abs(end.tilt_deg - start.tilt_deg) / self.tilt_speed_deg_per_s
-            if self.tilt_speed_deg_per_s
-            else 0.0
-        )
-        return max(pan_s, tilt_s)
-
-    def position_after(
-        self, start: PtuPosition, end: PtuPosition, elapsed_s: float
-    ) -> PtuPosition:
-        """Where a move from start to end is after elapsed_s: each axis turns at its speed until it is there."""
-
-        def axis(begin: float, goal: float, speed: float | None) -> float:
-            if speed is None:
-                return goal
-            return begin + math.copysign(
-                min(abs(goal - begin), speed * elapsed_s), goal - begin
-            )
-
-        return PtuPosition(
-            axis(start.pan_deg, end.pan_deg, self.pan_speed_deg_per_s),
-            axis(start.tilt_deg, end.tilt_deg, self.tilt_speed_deg_per_s),
-        )
-
-
-# Placeholder until a controlled experiment. Read off eight recorded runs
-# (2026-11-30 and 2026-12-04): the time from a command to the feed showing
-# the target grows by about 0.03 s per degree on both axes, which is about
-# 30 degrees per second. The latency range is a guess at what is left once
-# the wait for the next position message is taken out.
-# The pan speed is the one value that was seen and not inferred: in the frames
-# of the runs of 2026-12-04 the picture moves for 25 and 65 degrees of pan at
-# about 26 degrees per second (docs/camera/pan_tilt_unit.md).
-PLACEHOLDER_DELAY = MoveDelay(
-    latency_s=(0.2, 0.6), pan_speed_deg_per_s=26.0, tilt_speed_deg_per_s=30.0
-)
-
-
-@dataclass(frozen=True)
-class Move:
-    """One move the camera has accepted and not yet finished."""
-
-    # The camera starts to turn: the latency is over and so is the move before this one.
-    start_s: float
-    end_s: float
-    end: PtuPosition
-
-
-class MockCamera:
-    """A DummyCamera that takes its commands from MQTT and reports over MQTT."""
+class MockCamera(PanTiltCamera):
+    """The camera of factory_state on MQTT: takes its commands from there and reports there."""
 
     def __init__(
         self,
         position_interval_s: float = POSITION_INTERVAL_S,
-        delay: MoveDelay = MoveDelay(),
+        delay: MoveDelay = NO_DELAY,
         clock: Callable[[], float] = time.monotonic,
         seed: int | None = None,
         start: PtuPosition | None = None,
@@ -207,25 +114,12 @@ class MockCamera:
         frame_interval_s: float = FRAME_INTERVAL_S,
         on_frame: Callable[[str], None] | None = None,
     ) -> None:
-        # The pose the commands add up to; a relative move counts from here even while an earlier one still travels.
-        self.camera = DummyCamera()
-        if start is not None:
-            # Moves are relative, so a run only comes out right from the pose it began at.
-            self.camera.position = start
+        super().__init__(delay, clock, seed, start)
         self.position_interval_s = position_interval_s
         self.frames = frames
         self.frame_interval_s = frame_interval_s
         # Gets every i/cam payload that is published, for a view that does not go over the broker.
         self.on_frame = on_frame
-        self.delay = delay
-        self.clock = clock
-        # Its own generator, so a seed repeats a run whatever else draws random numbers.
-        self.rng = random.Random(seed)
-        self.reported = self.camera.position
-        # Oldest first.
-        self.moves_under_way: deque[Move] = deque()
-        # Commands arrive on the MQTT network thread while the timer reads the position.
-        self.lock = threading.Lock()
 
     def handle_command(self, payload: bytes) -> bool:
         """Apply one o/ptu payload; False if the unit would not accept it.
@@ -239,48 +133,10 @@ class MockCamera:
             degree = command.get("degree")
             if degree is not None and not isinstance(degree, int):
                 raise ValueError(f"degree must be a whole number, got {degree!r}")
-            with self.lock:
-                before = self.camera.position
-                after = self.camera.send_ptu(cmd, degree)
-                # A refused move goes nowhere, so there is nothing to wait for.
-                if after != before:
-                    start = self.clock() + self.delay.draw_latency_s(self.rng)
-                    if self.moves_under_way:
-                        # One move at a time: this one starts when the one before it is over.
-                        start = max(start, self.moves_under_way[-1].end_s)
-                    self.moves_under_way.append(
-                        Move(start, start + self.delay.travel_s(before, after), after)
-                    )
+            self.command(cmd, degree)
         except ValueError, KeyError, TypeError, AttributeError:
             return False
         return True
-
-    def reported_position(self) -> PtuPosition:
-        """The pose the unit shows now: the end of the last move that is over."""
-        with self.lock:
-            return self._reported_at(self.clock())
-
-    def _reported_at(self, now: float) -> PtuPosition:
-        while self.moves_under_way and self.moves_under_way[0].end_s <= now:
-            self.reported = self.moves_under_way.popleft().end
-        return self.reported
-
-    def true_position(self) -> PtuPosition:
-        """Where the camera points now, also in the middle of a move.
-
-        i/ptu/pos never shows this. The picture and the 3D model do: both
-        are what the hardware does, not what the factory says about it.
-        """
-        with self.lock:
-            now = self.clock()
-            # One clock reading and one lock for both, so the move and the pose it starts from belong together.
-            origin = self._reported_at(now)
-            if not self.moves_under_way:
-                return origin
-            move = self.moves_under_way[0]
-            return self.delay.position_after(
-                origin, move.end, max(0.0, now - move.start_s)
-            )
 
     def position_payload(self) -> str:
         """The current position as the factory publishes it on i/ptu/pos."""
@@ -297,57 +153,30 @@ class MockCamera:
             return None
         return json.dumps({"ts": generate_ts(), "data": data})
 
+    def timers(self) -> list[Timer]:
+        """What the camera publishes, and how often."""
+
+        def frame() -> list[Message]:
+            payload = self.frame_payload()
+            if payload is None:
+                return []
+            if self.on_frame is not None:
+                self.on_frame(payload)
+            return [(CAM_TOPIC, payload)]
+
+        timers = [
+            Timer(
+                self.position_interval_s,
+                lambda: [(PTU_POSITION_TOPIC, self.position_payload())],
+            )
+        ]
+        if self.frames is not None:
+            timers.append(Timer(self.frame_interval_s, frame))
+        return timers
+
     def run(self, host: str, port: int, stop: threading.Event) -> None:
         """Serve the camera topics on the broker until stop is set."""
-        # A fabricated position on the real broker would mislead every subscriber there.
-        if host == real_factory_broker_host():
-            raise ValueError(
-                f"refusing to run the mock camera on the real factory broker {host}"
-            )
-
-        def on_connect(
-            client: mqtt.Client,
-            userdata: object,
-            flags: mqtt.ConnectFlags,
-            reason_code: mqtt.ReasonCode,
-            properties: mqtt.Properties | None,
-        ) -> None:
-            # Subscribing here, not once after connect(), restores the subscription after a reconnect.
-            client.subscribe(PTU_COMMAND_TOPIC)
-
-        def on_message(
-            client: mqtt.Client, userdata: object, message: mqtt.MQTTMessage
-        ) -> None:
-            if not self.handle_command(bytes(message.payload)):
-                print(f"ignored {message.payload!r}", file=sys.stderr, flush=True)
-
-        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-        client.on_connect = on_connect
-        client.on_message = on_message
-        client.connect(host, port)
-        client.loop_start()
-        try:
-            # Two timers on one thread; time.monotonic, not self.clock, which a test may hold still.
-            position_due = frame_due = time.monotonic()
-            while not stop.is_set():
-                now = time.monotonic()
-                if now >= position_due:
-                    client.publish(PTU_POSITION_TOPIC, self.position_payload())
-                    position_due = now + self.position_interval_s
-                if self.frames is None:
-                    stop.wait(position_due - now)
-                    continue
-                if now >= frame_due:
-                    frame = self.frame_payload()
-                    if frame is not None:
-                        client.publish(CAM_TOPIC, frame)
-                        if self.on_frame is not None:
-                            self.on_frame(frame)
-                    frame_due = now + self.frame_interval_s
-                stop.wait(min(position_due, frame_due) - now)
-        finally:
-            client.loop_stop()
-            client.disconnect()
+        serve(host, port, stop, {PTU_COMMAND_TOPIC: self.handle_command}, self.timers())
 
 
 def latency_range(text: str) -> tuple[float, float]:
@@ -545,7 +374,7 @@ def start_from_arguments(arguments: list[str]) -> PtuPosition | None:
 def delay_from_arguments(arguments: list[str]) -> MoveDelay:
     parser = argument_parser()
     args = parser.parse_args(arguments)
-    delay = MoveDelay() if args.instant else PLACEHOLDER_DELAY
+    delay = NO_DELAY if args.instant else PLACEHOLDER_DELAY
     try:
         if args.latency is not None:
             delay = replace(delay, latency_s=args.latency)
