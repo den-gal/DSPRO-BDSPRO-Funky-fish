@@ -17,7 +17,7 @@ assembly.json was changed by hand and is not written again.
 No CAD of the 24 V factory is public, so the model has two kinds of parts:
 
 - The stations come from fischertechnik's CAD of the 9 V factory
-  (stations.py).
+  (stations/).
 - What only the 24 V factory has is drawn by the modules in parts/, from
   photos of our factory and the data sheets of the parts. Every such node
   carries a "source" property that says so.
@@ -45,9 +45,9 @@ import joints  # noqa: E402
 import kit  # noqa: E402
 import stations  # noqa: E402
 import studio  # noqa: E402
+from stations import cad  # noqa: E402
 
 MODELS = kit.REPO_ROOT / "factory_models"
-SOURCE = MODELS / "sources" / "base" / "imt_atlantique" / "training_factory_industry_simplified.glb"
 PARTS_DIR = MODELS / "factory_24v" / "parts"
 ASSEMBLY = Path(__file__).resolve().with_name("assembly.json")
 
@@ -68,7 +68,7 @@ def _fingerprints(factory: bpy.types.Object) -> dict[str, tuple]:
     return {node.name: tuple(sorted(look(obj) for obj in (node, *node.children_recursive))) for node in factory.children}
 
 
-def build(source: Path | None, parts: tuple[str, ...]) -> tuple[bpy.types.Object, dict[str, list[str]]]:
+def build(parts: tuple[str, ...], with_stations: bool = True) -> tuple[bpy.types.Object, dict[str, list[str]]]:
     """Build the factory. Returns its root and, for every top node, the modules that drew or changed it, the first one first."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     factory = kit.empty("factory_24v", None, (0.0, 0.0, 0.0))
@@ -86,8 +86,8 @@ def build(source: Path | None, parts: tuple[str, ...]) -> tuple[bpy.types.Object
         seen.clear()
         seen.update(now)
 
-    if source is not None:
-        stations.build(factory, source)
+    if with_stations:
+        stations.build(factory)
         # Before the parts: a part may hang its geometry on a joint node, so that it moves with the axis.
         joints.apply(factory)
         claim("stations")
@@ -174,7 +174,6 @@ def parse_view(text: str) -> tuple[str, tuple]:
 def main() -> None:
     arguments = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", type=Path, default=SOURCE, help="glTF file of the 9 V factory (default: %(default)s)")
     parser.add_argument("--parts-dir", type=Path, default=PARTS_DIR, help="where the part files go (default: %(default)s)")
     parser.add_argument("--assembly", type=Path, default=ASSEMBLY, help="list of the parts (default: %(default)s)")
     parser.add_argument("--no-export", action="store_true", help="write no glTF files")
@@ -186,18 +185,17 @@ def main() -> None:
     parser.add_argument("--samples", type=int, default=48)
     parser.add_argument("--size", default="1600x1200", help="size of the images in pixels (default: %(default)s)")
     args = parser.parse_args(arguments)
-    if not args.no_cad:
-        if not args.source.is_file():
-            sys.exit(f"factory_24v: {args.source} is missing (factory_models/README.md says where the CAD comes from)")
+    if not args.no_cad and not cad.SOURCE.is_file():
+        sys.exit(f"factory_24v: {cad.SOURCE} is missing (factory_models/README.md says where the CAD comes from)")
 
     wanted = tuple(name for name in args.parts.split(",") if name)
     unknown = set(wanted) - {"stations", *PARTS}
     if unknown:
         parser.error(f"no such parts: {', '.join(sorted(unknown))}")
     if args.no_cad:
-        factory, made_by = build(None, tuple(name for name in PARTS if name in wanted))
+        factory, made_by = build(tuple(name for name in PARTS if name in wanted), with_stations=False)
     else:
-        factory, made_by = build(args.source, PARTS)
+        factory, made_by = build(PARTS)
     for node in sorted(factory.children, key=lambda node: node.name):
         print(f"NODE {node.name}: {sum(1 for part in node.children_recursive if part.type == 'MESH')} meshes")
     if not args.no_export and not args.no_cad:

@@ -89,9 +89,9 @@ def places(prefix: str) -> np.ndarray:
 
 
 def outlines(ids: np.ndarray) -> np.ndarray:
-    edge = np.zeros(ids.shape[:2], bool)
-    edge[:, 1:] |= (ids[:, 1:] != ids[:, :-1]).any(2)
-    edge[1:] |= (ids[1:] != ids[:-1]).any(2)
+    ids, edge = ids.astype(int), np.zeros(ids.shape[:2], bool)
+    edge[:, 1:] |= np.abs(ids[:, 1:] - ids[:, :-1]).max(2) > 3
+    edge[1:] |= np.abs(ids[1:] - ids[:-1]).max(2) > 3
     return edge
 
 

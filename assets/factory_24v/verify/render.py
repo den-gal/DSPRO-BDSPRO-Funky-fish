@@ -87,6 +87,8 @@ scene.camera = lens
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
 scene.render.film_transparent = True
+# Dither would give one part many colours in the _ids picture.
+scene.render.dither_intensity = 0.0
 world = bpy.data.worlds.new("light")
 world.use_nodes = True
 light = world.node_tree.nodes["Background"].inputs

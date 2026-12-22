@@ -49,22 +49,23 @@ def flat_round_faces(obj: bpy.types.Object) -> list[tuple[float, np.ndarray, np.
     """
     mesh = bmesh.new()
     mesh.from_mesh(obj.data)
+    mesh.normal_update()
     seen: set[int] = set()
     found = []
-    for first in mesh.verts:
+    for first in mesh.faces:
         if first.index in seen:
             continue
         seen.add(first.index)
-        stack, island = [first], []
+        stack, island = [first], set()
         while stack:
-            vertex = stack.pop()
-            island.append(vertex)
-            for edge in vertex.link_edges:
-                other = edge.other_vert(vertex)
-                if other.index not in seen:
-                    seen.add(other.index)
-                    stack.append(other)
-        if len(island) < 30:
+            face = stack.pop()
+            island.update(face.verts)
+            for edge in face.edges:
+                for other in edge.link_faces:
+                    if other.index not in seen and face.normal.dot(other.normal) > 0.9998:
+                        seen.add(other.index)
+                        stack.append(other)
+        if len(island) < 24:
             continue
         points = np.array([obj.matrix_world @ vertex.co for vertex in island])
         centre = points.mean(axis=0)
