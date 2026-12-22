@@ -32,7 +32,8 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import make_demo  # noqa: E402
+import make_demo
+from glb import JOINTS_FILE, PARTS_DIR, Model
 
 # i/ptu/pos gives pan and tilt in units of the pan-tilt unit (factory_io/camera/ptu_position.py).
 PTU_UNITS_PER_DEGREE = 0.0112
@@ -289,14 +290,14 @@ def main() -> int:
     parser.add_argument(
         "--observed", type=Path, help="moments read from the frames; default: observed/NAME.json, if there is one"
     )
-    parser.add_argument("--parts-dir", type=Path, default=make_demo.PARTS_DIR, help="part files with the joint nodes")
-    parser.add_argument("--joints", type=Path, default=make_demo.JOINTS_FILE, help="joints.json of the same build")
+    parser.add_argument("--parts-dir", type=Path, default=PARTS_DIR, help="part files with the joint nodes")
+    parser.add_argument("--joints", type=Path, default=JOINTS_FILE, help="joints.json of the same build")
     parser.add_argument("--out", type=Path, help="default: NAME.json beside this script, NAME the folder of the set")
     args = parser.parse_args()
     out = args.out or make_demo.TIMELINES_DIR / f"{args.dataset.name}.json"
 
     joints = json.loads(args.joints.read_text())
-    model = make_demo.Model(args.parts_dir, joints["joints"])
+    model = Model(args.parts_dir, joints["joints"])
     events = read_events(args.dataset)
     recorded = recorded_moments(events, args.slot)
     observed_file = args.observed or make_demo.TIMELINES_DIR / "observed" / f"{args.dataset.name}.json"

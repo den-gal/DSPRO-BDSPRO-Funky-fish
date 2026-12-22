@@ -37,8 +37,8 @@ from pathlib import Path
 import fcl
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "timelines"))
-import make_demo
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import glb
 
 # Shifts tried to find a depth or a gap, in mm. The last one stands for "that or more".
 SHIFTS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25, 30, 40]
@@ -167,7 +167,7 @@ def depth(a: Body, b: Body, allowed: float) -> float:
 
 class Scene:
     def __init__(self, parts_dir: Path, joints: list[dict], timeline: dict) -> None:
-        self.model = make_demo.Model(parts_dir, joints)
+        self.model = glb.Model(parts_dir, joints)
         self.tracks = timeline["tracks"]
         self.duration = timeline["duration"]
         self.parent = {event[1]: self.model.parent[event[1]] for event in timeline["attach"]}
@@ -186,7 +186,7 @@ class Scene:
 
     def load(self, parts_dir: Path) -> None:
         for path in sorted(parts_dir.glob("*.glb")):
-            gltf, data = make_demo.read_glb(path)
+            gltf, data = glb.read_glb(path)
             flexible = {n.get("name") for n in gltf["nodes"] if "flex_points" in n.get("extras", {})}
             for i, node in enumerate(gltf["nodes"]):
                 name = node.get("name", f"{path.stem}#{i}")
@@ -237,7 +237,7 @@ class Scene:
             world[:3, 3] = np.array(at_mm) / 1000
         event["local"] = to_holder @ world
         if belt:
-            step = make_demo.belt_direction(self.model, belt)
+            step = glb.belt_direction(self.model, belt)
             event["step"] = np.array(step) * self.model.joints[belt]["belt_mm_per_deg"] / 1000
             event["belt_at"] = value_at(self.tracks.get(belt, [[0, 0]]), time)
         self.events.append(event)
@@ -401,8 +401,8 @@ class Checker:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("timeline", type=Path)
-    parser.add_argument("--parts-dir", type=Path, default=make_demo.PARTS_DIR)
-    parser.add_argument("--joints", type=Path, default=make_demo.JOINTS_FILE)
+    parser.add_argument("--parts-dir", type=Path, default=glb.PARTS_DIR)
+    parser.add_argument("--joints", type=Path, default=glb.JOINTS_FILE)
     parser.add_argument("--step", type=float, default=0.1, help="seconds between samples (default: %(default)s)")
     parser.add_argument("--from", dest="start", type=float, default=0.0)
     parser.add_argument("--to", dest="end", type=float, default=math.inf)

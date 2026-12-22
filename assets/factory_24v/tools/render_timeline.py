@@ -366,12 +366,12 @@ def import_parts(assembly: dict, model_dir: Path) -> dict:
 
 
 def check_joints(scene: Scene, args: argparse.Namespace, times: list[float]) -> None:
-    """Compare all joint nodes with the plain-Python Model of make_demo.py, which reads the files itself."""
-    sys.path.insert(0, str(ASSET_DIR / "timelines"))
-    import make_demo
+    """Compare all joint nodes with the plain-Python Model of glb.py, which reads the files itself."""
+    sys.path.insert(0, str(ASSET_DIR))
+    import glb
 
     spec = [{**joint, "rest": scene.joints[joint["name"]]["rest"]} for joint in json.loads(args.joints.read_text())["joints"]]
-    model = make_demo.Model(args.model_dir / "parts", spec)
+    model = glb.Model(args.model_dir / "parts", spec)
     for t in times:
         scene.set_state(t)
         bpy.context.view_layer.update()
@@ -384,7 +384,7 @@ def check_joints(scene: Scene, args: argparse.Namespace, times: list[float]) -> 
             worst = max(worst, ((found - wanted).length * 1000, name))
         print(f"CHECK t={t:.2f} worst joint {worst[1]} {worst[0]:.5f} mm", flush=True)
         if worst[0] > 0.01:
-            sys.exit("render_timeline: the joints are not where the Model of make_demo.py has them")
+            sys.exit("render_timeline: the joints are not where the Model of glb.py has them")
 
 
 def dump(scene: Scene, path: Path, times: list[float]) -> None:
