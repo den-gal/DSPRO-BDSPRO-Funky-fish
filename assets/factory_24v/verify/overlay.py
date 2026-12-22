@@ -60,9 +60,9 @@ def reference(name: str, rig: dict | None = None) -> tuple[np.ndarray, dict, dic
     return picture, cameras.load(name), {}
 
 
-def render(shots: list[dict], parts: Path, joints: Path, work: Path, samples: int = 16) -> None:
+def render(shots: list[dict], parts: Path, joints: Path, work: Path, samples: int = 16, places: bool = False) -> None:
     jobs = work / "jobs.json"
-    jobs.write_text(json.dumps({"parts": str(parts), "joints": str(joints), "samples": samples, "shots": shots}))
+    jobs.write_text(json.dumps({"parts": str(parts), "joints": str(joints), "samples": samples, "shots": shots, "places": places}))
     command = [os.environ.get("BLENDER", "blender"), "-b", "-P", str(Path(__file__).with_name("render.py")), "--", str(jobs)]
     done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode or "Traceback" in done.stdout + done.stderr:

@@ -81,6 +81,20 @@ def triangulate(seen: list[tuple[Camera, tuple[float, float]]]) -> tuple[np.ndar
     return point, max(float(np.linalg.norm((np.eye(3) - np.outer(ray, ray)) @ (point - start))) for start, ray in rays)
 
 
+def look_at(eye_mm, target_mm, focal_px: float, size: tuple[int, int]) -> Camera:
+    """A level camera that looks from one point to another: a first guess for solve.py."""
+    forward = np.asarray(target_mm, float) - np.asarray(eye_mm, float)
+    forward /= np.linalg.norm(forward)
+    right = np.cross(forward, [0.0, 0.0, 1.0])
+    right /= np.linalg.norm(right)
+    turn = np.array([right, np.cross(forward, right), forward])
+    width, height = size
+    return {
+        "W": width, "H": height, "fx": focal_px, "cx": width / 2, "cy": height / 2, "k1": 0.0, "k2": 0.0,
+        "rvec": cv2.Rodrigues(turn)[0].ravel().tolist(), "tvec": (-turn @ np.asarray(eye_mm, float)).tolist(),
+    }
+
+
 def _turn(axis: str, degrees: float) -> np.ndarray:
     c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
     return np.array(

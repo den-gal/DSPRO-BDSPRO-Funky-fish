@@ -56,6 +56,7 @@ analysis = [
 model = [
     "numpy",
     "opencv-python-headless",
+    "scipy",
 ]
 # For fine-tuning the camera model: uv sync --group train
 # onnx is the hand-off format: PyTorch -> ONNX -> ovc -> NES.
