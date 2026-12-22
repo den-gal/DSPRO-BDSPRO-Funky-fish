@@ -46,10 +46,30 @@ dev = [
 ]
 # For the notebooks in analysis/: uv sync --group analysis
 analysis = [
+    "duckdb",
     "jupyterlab",
+    "marimo",
     "matplotlib",
     "pandas",
 ]
+# For fine-tuning the camera model: uv sync --group train
+# onnx is the hand-off format: PyTorch -> ONNX -> ovc -> NES.
+train = [
+    "onnx",
+    "torch",
+    "torchvision",
+]
+
+# The default Linux wheel of torch brings several GB of CUDA libraries.
+# Training here is CPU only, so both come from the CPU index.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 # The repo root has an __init__.py, which would otherwise make mypy name the
 # modules bdspro.factory_io.* instead of factory_io.*.
