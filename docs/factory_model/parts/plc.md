@@ -32,11 +32,12 @@ The housings come from Siemens CAx models (STEP from `https://www.automation.sie
 - How a model is placed: the STEP frame is kept, then turned 90 degrees about X. Each part sits at its slot by its left edge, its mounting side and its bottom edge. Vertices are not scaled or fitted.
 - Printed text is dropped: it is about 40k triangles per module. Each model is decimated at load, to 1300 triangles for a module or BaseUnit and 7000 for the CPU. A mesh is shared by every slot of the same article.
 - Siemens colours are mapped to the palette. The housing colour becomes the part's own colour: white or grey for the BaseUnits.
-- Module and CPU housings are split in two colours by face height, as in photo 2. Faces below 36.5 mm above the module bottom edge are anthracite (the 73 mm module covers the 117 mm BaseUnit from 44 mm up). The CPU is dark below its card-slot block, 40 mm. Above that, the fronts are a neutral light grey.
+- Module and CPU housings are split in two shades of the Siemens blue-grey by face height. Faces below 36.5 mm above the module bottom edge (the 73 mm module covers the 117 mm BaseUnit from 44 mm up) and below 40 mm on the CPU get the darker shade, for the grid of openings there.
+- Housing colours (`plc_light` #8795a6, `plc_anthracite` #59626d) are fitted on pixels: the blank CPU front is sRGB (171, 178, 188) in photo 2 and (138, 157, 178) in photo 1, the render gives (155, 169, 185) and (152, 166, 181). The board beside it agrees within 12 steps in both, so the exposure is comparable. In the whole photo the PLC looks darker than it is, next to the white plugs.
 - A vent grid is drawn on the lower front of the Siemens CPU. It follows the lean of that front, measured on the model: 7.6 mm back at the bottom and 5.7 mm at 40 mm.
 - Drawn on top of the vendor models: the module prints, DIAG/PWR/channel LEDs, type-colour patches, CPU prints and labels, RJ45 plugs and the red/blue L+/M levers.
 - Drawn without a vendor model: the wires, DIN rail and end clamps, carrier, connection-board windows, 24 V plug and cable, handle and patch cables.
-- The whole PLC is about 137k triangles.
+- The whole PLC is about 140k triangles.
 
 ## Dimensions and sources
 
@@ -48,7 +49,7 @@ The housings come from Siemens CAx models (STEP from `https://www.automation.sie
 | Server module | 7 x 117 x 36 mm | `siemens_ET200SP_server_module_6ES7193-6PA00-0AA0_manual_EN.pdf` |
 | Slot order | DQ16 ST, DQ16 ST, DQ8 HF, DQ8 HF, 3x DQ4 HS, DI16 ST, DI8 HF, DI8 HF, DI8 HS, DI8 HS, AI 2xU ST, server | `ft_BA_BAUGRUPPEN_SIEMENS_S7_1500_LERNFABRIK_4_0_24V_EN.pdf` p1 (list and photo); TIA device view in github.com/fischertechnik/plc_training_factory_24v |
 | BaseUnit colours | light on slots 2-9 and 14, dark on 10-13 | BA_BAUGRUPPEN p1 (5 x BU ...0DA0 light, 4 x BU ...0BA0 dark); TIA device view |
-| Wires | 18 per 16-channel module, 10 per 8-channel module, 6 per 4- or 2-channel module (152 in all). They hang straight and parallel from the terminals; higher rows hang further out. They gather only near the slot, in three slots of the carrier, plus the CPU supply pair. Colours run in orange/white pairs with one band of three in each module's accent colour | channel counts; photo 2; terminals random, seed 560840 |
+| Wires | 18 per 16-channel module, 10 per 8-channel module, 6 per 4- or 2-channel module (152 in all). Channels fill the terminal rows from the top, L+/M is the lowest row. Colour goes by row: brown, red, orange, yellow, green, blue, violet, white, white. Each column hangs as a fan. The bundles narrow to 0.85, 0.68 and 0.75 of their width at the three slots; the CPU supply pair has its own | photo 2; that channels fill from the top is read off the colours there |
 | Connection board in the carrier | 5 boxed 34-pin headers HBW, SSC, MPO, VGR, SLD; 6 fuses with green LEDs; LED1/LED2 and SW1/SW2; 6-pin 24 V input | `ft_lernfabrik40_24V_occupancy_plans_EN.pdf` p20; `ft_lernfabrik40_24V_introduction_EN.pdf` p9 |
 | Board windows | fuse LEDs from (-535, 289) to (-478, 291) at z 86, a row along x (photo measurement, +-10 mm). The box around them spans x -655..-469, y 191..304, top z = 84.5. The LED1/LED2 window is at x -578..-558 and the 24 V plug in the box's back face at x -600; both are placed relative to the fuse row from photo 2 (estimate) |
 | Lean of the station | 77 degrees back from upright (13 degree slope) | photo measurement: 77 +-8 degrees (`measurements/from_photos.md`, second pass) |
@@ -60,9 +61,9 @@ The housings come from Siemens CAx models (STEP from `https://www.automation.sie
 ## What is simplified or uncertain
 
 - The row position and lean come from the photo measurement (errors in the table). The carrier's outer edge and height are derived from them, not seen.
-- Which terminal each wire uses is random. Only the count per module follows the channels.
+- The rows used and their colours follow the pattern of photo 2, not a wiring plan.
 - The connection board is drawn only where it shows through the cut-outs. Window sizes are read off photo 2.
-- The vendor models are decimated, so small features are rough up close. Their one-piece housings carry a single colour; the dark lower half of the real module fronts is not shown.
+- The vendor models are decimated, so small features are rough up close. The openings of the lower fronts are drawn as black patches.
 - The article numbers of the DQ8 and DI8 HF modules come from the trainer package, not from a parts list.
 
 ## Open points

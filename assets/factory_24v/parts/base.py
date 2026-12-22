@@ -24,20 +24,27 @@ from kit import FROM_PHOTOS, MM, TRAY_TOP
 # +370 +- 15, the sorting line plate puts the right edge at +464 +- 15.
 TRAY_X = (-675.0, 465.0)
 TRAY_Y = (-367.0, 373.0)
-BOARD_THICKNESS = 5.0
+# Photo 5, front right corner: the vertical board edge is 35 px long, which its solved camera makes 16 to 17 mm.
+BOARD_THICKNESS = 16.0
 
 # Case: 1190 x 790 mm outside (product sheet of the transport case for
 # the 24 V factory); its lower part is 30 mm high (case data sheet). The
-# 25 mm on every side split into profile and visible foam as in photos 1
-# and 5; the split and the rise of the lip are read off the photos.
+# 25 mm on every side are 10 mm of profile and 15 mm of foam: in photo 1
+# (front edge) 20 px to 29 px, in photo 2 (right edge) 95 to 140. The rise
+# of the lip is read off the photos.
 CASE_OUTSIDE = (1190.0, 790.0)
 CASE_HEIGHT = 30.0
-PROFILE_WIDTH = 13.0
+PROFILE_WIDTH = 10.0
 LIP_RISE = 4.0
-CASE_CORNER_RADIUS = 7.0
+CASE_CORNER_RADIUS = 2.5
 CASE_TOP = TRAY_TOP + LIP_RISE
 CASE_BOTTOM = CASE_TOP - CASE_HEIGHT
-FOAM_TOP = TRAY_TOP - BOARD_THICKNESS
+SHEET = 1.5
+# Photo 5, front edge: 10 px of board edge stand out of the foam, 5 mm.
+FOAM_TOP = TRAY_TOP - 5.0
+# The foam strips stop short of the corners of the board, and the inside of the case shows there (photos 1
+# and 5; 28 to 30 mm at both front corners, measured on photo 1).
+FOAM_CORNER_GAP = 29.0
 # Lowest point of BASE in the frame of the factory; build.py stands the model on it.
 UNDERSIDE_Z = CASE_BOTTOM
 
@@ -84,30 +91,37 @@ def _rounded_rectangle(low: Sequence[float], high: Sequence[float], radius: floa
     ]
 
 
-def _ring(name: str, parent: bpy.types.Object, outer_inset: float, inner_inset: float, z_low: float, z_high: float) -> bpy.types.Object:
-    """A band of the case profile between two insets from the outside of the case, all the way round."""
+def _profile_section() -> list[tuple[float, float]]:
+    """Cross-section of the case profile as (inset from the outside of the case, Z), closed.
+
+    Photos 1, 2 and 5: a wide rounded ridge outside, a narrow groove, a second rounded ridge and a small
+    step down to the foam. The ridges are what gives the frame its bright lines.
+    """
+
+    def ridge(middle: float, half: float, foot: float, crest: float) -> list[tuple[float, float]]:
+        angles = [math.radians(180.0 - 22.5 * step) for step in range(9)]
+        return [(middle + half * math.cos(angle), foot + (crest - foot) * math.sin(angle)) for angle in angles]
+
+    outer = ridge(2.6, 2.6, CASE_TOP - 2.2, CASE_TOP)
+    inner = ridge(7.1, 1.5, CASE_TOP - 2.0, CASE_TOP - 0.6)
+    step = [(8.8, CASE_TOP - 2.6), (PROFILE_WIDTH, CASE_TOP - 2.8), (PROFILE_WIDTH, CASE_BOTTOM), (0.0, CASE_BOTTOM)]
+    return outer + inner + step
+
+
+def _frame(name: str, parent: bpy.types.Object, section: Sequence[tuple[float, float]], colour: str) -> bpy.types.Object:
+    """A cross-section swept once round the case, with mitred corners."""
     (x_low, x_high), (y_low, y_high) = _case_outline()
-    loops = [
-        _rounded_rectangle((x_low + inset, y_low + inset), (x_high - inset, y_high - inset), max(CASE_CORNER_RADIUS - inset, 0.5))
-        for inset in (outer_inset, inner_inset)
-    ]
     built = bmesh.new()
-    outer_low, outer_high, inner_low, inner_high = (
-        [built.verts.new((point.x, point.y, z)) for point in outline] for outline, z in (
-            (loops[0], z_low), (loops[0], z_high), (loops[1], z_low), (loops[1], z_high)
-        )
-    )
-    count = len(loops[0])
-    for index in range(count):
-        following = (index + 1) % count
-        for quad in (
-            (outer_low[index], outer_low[following], outer_high[following], outer_high[index]),
-            (inner_low[following], inner_low[index], inner_high[index], inner_high[following]),
-            (outer_high[index], outer_high[following], inner_high[following], inner_high[index]),
-            (outer_low[following], outer_low[index], inner_low[index], inner_low[following]),
-        ):
-            built.faces.new(quad)
-    return kit.add(name, parent, kit.from_bmesh(name, built, smooth=False), "aluminium")
+    loops = []
+    for inset, z in section:
+        outline = _rounded_rectangle((x_low + inset, y_low + inset), (x_high - inset, y_high - inset), max(CASE_CORNER_RADIUS - inset, 0.3))
+        loops.append([built.verts.new((point.x, point.y, z)) for point in outline])
+    for loop, next_loop in zip(loops, loops[1:] + loops[:1]):
+        for index in range(len(loop)):
+            following = (index + 1) % len(loop)
+            built.faces.new((loop[index], loop[following], next_loop[following], next_loop[index]))
+    bmesh.ops.recalc_face_normals(built, faces=built.faces[:])
+    return kit.add(name, parent, kit.from_bmesh(name, built, smooth=True), colour)
 
 
 def _case_outline() -> tuple[tuple[float, float], tuple[float, float]]:
@@ -179,27 +193,35 @@ def _screw(name: str, parent: bpy.types.Object, x: float, y: float, z: float, co
     kit.cylinder(name, parent, (x, y, z), (x, y, z + 1.0), radius, colour, segments=12, end_radius=radius * 0.8)
 
 
+def _dome(name: str, parent: bpy.types.Object, x: float, y: float, z: float) -> None:
+    """Black cap over a screw of the front plate: about 15 mm wide (photo 1: 27 px where the 270 mm plate has 465)."""
+    built = bmesh.new()
+    bmesh.ops.create_uvsphere(built, u_segments=20, v_segments=10, radius=1.0)
+    bmesh.ops.delete(built, geom=[vert for vert in built.verts if vert.co.z < -0.01], context="VERTS")
+    bmesh.ops.scale(built, vec=(7.5, 7.5, 3.0), verts=built.verts)
+    bmesh.ops.translate(built, vec=(x, y, z), verts=built.verts)
+    kit.add(name, parent, kit.from_bmesh(name, built, smooth=True), "ft_black")
+
+
 def build_case(base: bpy.types.Object) -> None:
     case = kit.group("case", base, "transport case 560840, lower part: size from the fischertechnik product sheet, profile from photos")
     (x_low, x_high), (y_low, y_high) = _case_outline()
-    inner = PROFILE_WIDTH
-    # Profile, outside in: outer wall, outer ridge, groove, inner ridge, inner wall down to the foam (photos 1 and 5).
-    _ring("profile_outer_wall", case, 0.0, 1.6, CASE_BOTTOM, CASE_TOP - 0.5)
-    _ring("profile_outer_ridge", case, 0.0, 3.5, CASE_TOP - 3.0, CASE_TOP)
-    _ring("profile_groove", case, 3.5, inner - 3.5, CASE_TOP - 3.0, CASE_TOP - 1.4)
-    _ring("profile_inner_ridge", case, inner - 3.5, inner, CASE_TOP - 3.0, CASE_TOP)
-    _ring("profile_inner_wall", case, inner - 1.6, inner, FOAM_TOP, CASE_TOP - 0.5)
-    _ring("profile_bottom_flange", case, 0.0, inner, CASE_BOTTOM, CASE_BOTTOM + 1.5)
-    # Mitre seams: the profile runs are cut at 45 degrees and butt at the corners (photo 1, front left).
-    for index, (corner_x, corner_y, out_x, out_y) in enumerate(((x_low, y_low, -1, -1), (x_high, y_low, 1, -1), (x_high, y_high, 1, 1), (x_low, y_high, -1, 1))):
-        reach = inner - 0.5
-        start = Vector((corner_x - out_x * 2.0, corner_y - out_y * 2.0))
-        end = Vector((corner_x - out_x * reach, corner_y - out_y * reach))
-        across = Vector((-(end - start).y, (end - start).x)).normalized() * 0.3
-        seam = [start - across, end - across, end + across, start + across]
-        kit.prism(f"profile_mitre_{index + 1}", case, [(p.x, p.y) for p in seam], CASE_TOP - 3.2, CASE_TOP + 0.05, "rubber")
-    kit.box("foam", case, (x_low + inner - 1.0, y_low + inner - 1.0, CASE_BOTTOM + 1.0), (x_high - inner + 1.0, y_high - inner + 1.0, FOAM_TOP), "rubber")
-    kit.box("board", case, (TRAY_X[0], TRAY_Y[0], FOAM_TOP), (TRAY_X[1], TRAY_Y[1], TRAY_TOP), "tray_laminate", bevel=0.6)
+    _frame("profile", case, _profile_section(), "aluminium_profile")
+    inner = PROFILE_WIDTH - 0.5
+    kit.box("case_floor", case, (x_low + inner, y_low + inner, CASE_BOTTOM), (x_high - inner, y_high - inner, CASE_BOTTOM + SHEET), "aluminium")
+    (bx0, bx1), (by0, by1) = TRAY_X, TRAY_Y
+    # The foam under the board is set back, so that the board overhangs it at the open corners (photo 1).
+    kit.box("foam", case, (bx0 + 10.0, by0 + 10.0, CASE_BOTTOM + SHEET), (bx1 - 10.0, by1 - 10.0, TRAY_TOP - BOARD_THICKNESS), "case_foam")
+    # Strips between board and profile, 1 mm off the board: photos 1 and 2 show a black line there.
+    gap, wall = 1.0, PROFILE_WIDTH - 0.1
+    for side, low, high in (
+        ("front", (bx0 + FOAM_CORNER_GAP, y_low + wall), (bx1 - FOAM_CORNER_GAP, by0 - gap)),
+        ("back", (bx0 + FOAM_CORNER_GAP, by1 + gap), (bx1 - FOAM_CORNER_GAP, y_high - wall)),
+        ("left", (x_low + wall, by0 + FOAM_CORNER_GAP), (bx0 - gap, by1 - FOAM_CORNER_GAP)),
+        ("right", (bx1 + gap, by0 + FOAM_CORNER_GAP), (x_high - wall, by1 - FOAM_CORNER_GAP)),
+    ):
+        kit.box(f"foam_{side}", case, (*low, CASE_BOTTOM + SHEET), (*high, FOAM_TOP), "case_foam", bevel=0.6)
+    kit.box("board", case, (bx0, by0, TRAY_TOP - BOARD_THICKNESS), (bx1, by1, TRAY_TOP), "tray_laminate", bevel=0.8)
 
 
 def build_plates(base: bpy.types.Object) -> None:
@@ -217,30 +239,37 @@ def build_plates(base: bpy.types.Object) -> None:
     (sx0, sy0), (sx1, sy1) = SPARE_PLATE
     kit.box("front_plate", plates, (sx0, sy0, TRAY_TOP), (sx1, sy1, SPARE_PLATE_TOP), "black_plate", bevel=0.8)
     for index, (x, y) in enumerate(((sx0 + 12.0, sy0 + 12.0), (sx1 - 12.0, sy0 + 12.0), (sx1 - 12.0, sy1 - 22.0), (sx0 + 12.0, sy1 - 22.0))):
-        _screw(f"front_plate_screw_{index + 1}", plates, x, y, SPARE_PLATE_TOP, "ft_black", radius=4.5)
+        _dome(f"front_plate_screw_{index + 1}", plates, x, y, SPARE_PLATE_TOP)
 
 
 def _fish_logo(name: str, parent: bpy.types.Object, centre: Sequence[float], width: float, z: float) -> None:
-    """The fischer fish: a white fish outline with the red word on a dark plate, reduced to its shapes."""
-    height = width * 0.48
+    """The fischer fish of photos 1 and 2: two arcs that cross at the tail, white with a red line inside, the word in it."""
+    height = width * 0.5
     x, y = centre
     kit.box(name, parent, (x - width / 2, y - height / 2, z), (x + width / 2, y + height / 2, z + STICKER_FILM), "print_black")
-    body = [
-        (x - 0.42 * width + 0.36 * width * (1 + math.cos(math.radians(a))), y + 0.3 * height * math.sin(math.radians(a)))
-        for a in range(180, -180, -30)
-    ]
-    kit.prism(f"{name}_fish", parent, list(reversed(body)), z + STICKER_FILM, z + 2 * STICKER_FILM, "print_white")
-    tail = [(x + 0.28 * width, y), (x + 0.44 * width, y - 0.32 * height), (x + 0.44 * width, y + 0.32 * height)]
-    kit.prism(f"{name}_tail", parent, tail, z + STICKER_FILM, z + 2 * STICKER_FILM, "print_white")
-    kit.box(f"{name}_word", parent, (x - 0.26 * width, y - 0.05 * height, z + 2 * STICKER_FILM), (x + 0.12 * width, y + 0.07 * height, z + 3 * STICKER_FILM), "logo_red")
+
+    def lens(scale: float) -> list[tuple[float, float]]:
+        half_l, half_h, middle = 0.38 * width * scale, 0.3 * height * scale, x - 0.05 * width
+        run = [step / 8 for step in range(9)]
+        lower = [(middle + half_l * (2 * t - 1), y - half_h * 4 * t * (1 - t)) for t in run]
+        upper = [(middle + half_l * (1 - 2 * t), y + half_h * 4 * t * (1 - t)) for t in run]
+        return lower[:-1] + upper[:-1]
+
+    for level, (scale, colour) in enumerate(((1.0, "print_white"), (0.88, "logo_red"), (0.76, "print_white")), start=1):
+        kit.prism(f"{name}_body_{level}", parent, lens(scale), z + level * STICKER_FILM, z + (level + 1) * STICKER_FILM, colour)
+    root = x + 0.29 * width
+    for side in (-1, 1):
+        stroke = [(root, y - side * 0.06 * height), (x + 0.46 * width, y + side * 0.28 * height), (x + 0.46 * width, y + side * 0.4 * height), (root, y + side * 0.06 * height)]
+        kit.prism(f"{name}_tail_{(side + 3) // 2}", parent, stroke if side > 0 else stroke[::-1], z + STICKER_FILM, z + 2 * STICKER_FILM, "print_white")
+    _lettering(f"{name}_word", parent, "fischer", (x - 0.05 * width, y, z + 4 * STICKER_FILM), 0.17 * height, "print_black", align="CENTER", bold=0.004 * width)
 
 
 def _brand(name: str, parent: bpy.types.Object, start: Sequence[float], size: float, z: float) -> float:
     """fischertechnik in its colours, bold italic. Returns the x where the word ends."""
-    fischer = _lettering(f"{name}_fischer", parent, "fischer", (start[0], start[1], z), size, "logo_red", shear=0.25, bold=size * 0.045)
+    fischer = _lettering(f"{name}_fischer", parent, "fischer", (start[0], start[1], z), size, "logo_red", shear=0.2, bold=size * 0.06)
     bpy.context.view_layer.update()
     split = start[0] + fischer.dimensions.x / MM + size * 0.04
-    technik = _lettering(f"{name}_technik", parent, "technik", (split, start[1], z), size, "logo_blue", shear=0.25, bold=size * 0.045)
+    technik = _lettering(f"{name}_technik", parent, "technik", (split, start[1], z), size, "logo_blue", shear=0.2, bold=size * 0.06)
     bpy.context.view_layer.update()
     return split + technik.dimensions.x / MM
 
@@ -262,9 +291,9 @@ def build_stickers(base: bpy.types.Object) -> None:
     kit.box("paper", label, (-31.0, -16.0, 0.0), (31.0, 16.0, STICKER_FILM), "print_white")
     lines = ("Art.: 560840    Rev. M3.10", "Training Factory 4.0 24V", "with PLC S7-1500", "Made in Germany")
     for index, line in enumerate(lines):
-        _lettering(f"line_{index + 1}", label, line, (-27.0, 11.0 - 5.0 * index, STICKER_FILM), 2.6, "print_black")
-    brand_end = _brand("brand", label, (-12.0, -10.5), 3.6, STICKER_FILM)
-    _fish_logo("fish", label, (brand_end + 5.0, -10.5), 7.0, STICKER_FILM)
+        _lettering(f"line_{index + 1}", label, line, (-26.0, 11.8 - 5.6 * index, STICKER_FILM), 3.2, "print_black")
+    brand_end = _brand("brand", label, (-16.0, -11.6), 4.0, STICKER_FILM)
+    _fish_logo("fish", label, (brand_end + 5.0, -11.6), 7.0, STICKER_FILM)
 
 
 def build(factory: bpy.types.Object) -> None:

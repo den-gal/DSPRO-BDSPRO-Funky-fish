@@ -285,11 +285,10 @@ def _vendor_mesh(article: str, kind: str, housing: str) -> bpy.types.Mesh | None
     return mesh
 
 
-# Photo 2: module and CPU fronts are neutral light grey only in their upper
-# part and anthracite below (the module from about half its height, 36 mm
-# above its bottom edge, the CPU below its card-slot block, 40 mm). The
-# Siemens housings are one colour, so faces below these heights (STEP y, mm)
-# get the dark colour.
+# Photo 2: the smooth upper part of the module and CPU fronts reads as light blue-grey, the grid below it
+# darker (the module from about half its height, 36 mm above its bottom edge, the CPU below its card-slot
+# block, 40 mm). The Siemens housings are one colour, so faces below these heights (STEP y, mm) get the
+# darker shade.
 DARK_BELOW = {"module": 36.5, "cpu": 40.0}
 
 
@@ -345,13 +344,13 @@ def _cpu(station: bpy.types.Object) -> None:
         kit.box("supply_blue", station, (12.0, -5.3, 18.0), (17.0, -5.0, 21.0), "wire_blue"),
         # BusAdapter BA 2xRJ45: 20 mm wide, 73 mm tall, its two sockets at the lower end.
         kit.box("bus_adapter", station, (22.5, -4.0, 40.0), (42.0, 8.0, HEIGHT - 1.0), "plc_front"),
-        kit.box("bus_adapter_code", station, (25.0, -4.3, 98.0), (39.0, -4.0, 110.0), "plc_label"),
+        kit.box("bus_adapter_code", station, (25.0, -4.3, 98.0), (39.0, -4.0, 110.0), "plc_flap"),
         # Right section: light flap above, vented block below (photo 2).
         kit.box("upper", station, (42.5, 0.0, 62.0), (CPU_WIDTH - 0.5, 8.0, HEIGHT), "plc_front"),
         kit.box("flap", station, (43.0, -1.5, 63.0), (CPU_WIDTH - 1.5, 0.0, HEIGHT - 1.0), "plc_flap"),
         kit.box("logo_strip", station, (45.0, -1.8, 111.5), (66.0, -1.5, 115.5), "siemens_petrol"),
         kit.box("label_strip", station, (68.0, -1.8, 112.0), (96.0, -1.5, 114.5), "siemens_petrol"),
-        kit.box("flap_code", station, (80.0, -1.8, 70.0), (90.0, -1.5, 80.0), "plc_label"),
+        kit.box("flap_code", station, (80.0, -1.8, 70.0), (90.0, -1.5, 80.0), "plc_flap"),
         kit.box("lower_right", station, (42.5, -2.0, 40.0), (CPU_WIDTH - 0.5, 8.0, 62.0), "plc_front"),
         kit.box("card_slot", station, (90.0, -2.3, 42.0), (93.0, -2.0, 55.0), "plc_hole"),
         kit.box("vent_block", station, (22.5, -8.0, 6.0), (CPU_WIDTH - 0.5, 8.0, 40.0), "plc_housing"),
@@ -360,7 +359,7 @@ def _cpu(station: bpy.types.Object) -> None:
         # Label on the outer end face (photo 2 shows a white sticker there).
         kit.box("side_label", station, (-0.3, 12.0, 20.0), (0.5, 50.0, 45.0), "plc_label"),
     ]
-    for led, colour in enumerate(("led_green", "led_off", "led_off", "led_green")):
+    for led, colour in enumerate(("sensor_green", "led_off", "led_off", "sensor_green")):
         pieces.append(kit.box(f"led_{led}", station, (88.0 + 2.6 * (led % 3), -1.8, 105.0 - 3.0 * (led // 3)), (89.6 + 2.6 * (led % 3), -1.5, 106.2 - 3.0 * (led // 3)), colour))
     for socket in range(2):
         z = 44.0 + 9.0 * socket
@@ -430,7 +429,7 @@ def _module(station: bpy.types.Object, index: int) -> None:
     # LEDs and the type-colour patch at its lower edge; below, in the dark zone,
     # the openings of the anthracite lower front.
     pieces += [
-        kit.box("matrix_code", station, (left + 3.0, -0.5, 99.0), (left + 11.0, -0.2, 106.5), "plc_label"),
+        kit.box("matrix_code", station, (left + 3.0, -0.5, 99.0), (left + 11.0, -0.2, 106.5), "plc_flap"),
         kit.box("diag_led", station, (left + 2.0, -0.5, 108.5), (left + 3.5, -0.2, 109.5), "led_off"),
         kit.box("type_patch", station, (left + 9.0, -0.5, 82.0), (left + 13.0, -0.2, 86.0), code),
         kit.box("pwr_led", station, (left + 9.5, -0.5, 88.0), (left + 11.0, -0.2, 89.0), "led_off"),
@@ -442,7 +441,7 @@ def _module(station: bpy.types.Object, index: int) -> None:
     for column in range(2):
         for row in range(8):
             x, z = left + 2.0 + 2.6 * column, 81.4 + 1.25 * row
-            colour = "led_green" if lit.random() < 0.04 else "led_off"
+            colour = "sensor_green" if lit.random() < 0.04 else "led_off"
             pieces.append(kit.box(f"led_{column}_{row}", station, (x, -0.5, z), (x + 1.5, -0.2, z + 0.8), colour))
     for column in range(2):
         for row in range(3):
@@ -466,32 +465,32 @@ def _module(station: bpy.types.Object, index: int) -> None:
 SLOT_Z = CARRIER_LOW + 9.0
 
 
-# Accent colour of the band each module has besides its orange/white pairs (photo 2: blue and violet on the first DQs, yellow and green further right).
-ACCENTS = ("wire_blue", "wire_violet", "wire_yellow", "wire_blue", "wire_yellow", "wire_green", "wire_yellow",
-           "wire_blue", "wire_violet", "wire_yellow", "wire_yellow", "wire_blue", "wire_yellow")
+# Colour of a wire by the row of its terminal, top to bottom (photo 2: brown at the top, then the order of the
+# resistor code; white from the lowest row, L+/M). The 16-channel modules show the whole run, the others only
+# the first rows and the white pair.
+ROW_COLOURS = ("plc_wire_brown", "plc_wire_red", "wire_orange", "wire_yellow", "wire_green", "wire_blue", "wire_violet", "wire_white", "wire_white")
+# Width of a bundle at its slot against its width at the terminals (photo 2: 43 of 45, 51 of 75 and 56 of 75 mm).
+BUNDLE_NARROWING = (0.85, 0.68, 0.75)
 
 
 def _wires(station: bpy.types.Object) -> None:
     """Single wires straight down from the push-in terminals, parallel per module, into a slot of the carrier (photo 2)."""
     rng = random.Random(560840)
-    for bundle, (modules, slot_x) in enumerate(BUNDLES):
+    for bundle, ((modules, slot_x), narrowing) in enumerate(zip(BUNDLES, BUNDLE_NARROWING)):
         wires = []
         for index in modules:
             count = MODULES[index][5]
-            terminals = sorted(rng.sample(range(18), count))
-            # Colours in bands: orange/white pairs, one band of the module's accent colour.
-            band_start = rng.randrange(0, max(1, count - 3))
-            for order, terminal in enumerate(terminals):
+            # Channels fill the rows from the top, two terminals each; L+ and M are the lowest row.
+            terminals = [*range(count - 2), 16, 17]
+            for terminal in terminals:
                 row, column = terminal // 2, terminal % 2
                 start = _terminal(index, row, column)
-                if band_start <= order < band_start + 3:
-                    colour = ACCENTS[index]
-                else:
-                    colour = ("wire_orange", "wire_white")[order % 2]
+                colour = ROW_COLOURS[row]
                 # Wires from higher rows hang further out, so the bundle reads as parallel lines over the terminal field.
                 out = TERMINAL_FACE - 2.5 - 0.55 * (8 - row) - 0.3 * column
-                x = start.x + rng.uniform(-0.3, 0.3)
-                end_x = slot_x + (x - slot_x) * 0.35 + rng.uniform(-1.5, 1.5)
+                # Each column hangs as a fan, the top row on the right (photo 2), so no wire hides behind another.
+                x = CPU_WIDTH + (index + 0.27 + 0.48 * column) * MODULE_WIDTH + 0.8 * (4 - row) + rng.uniform(-0.3, 0.3)
+                end_x = slot_x + (x - slot_x) * narrowing + rng.uniform(-0.8, 0.8)
                 points = [
                     start,
                     (x, out, start.z - 2.0),
@@ -515,7 +514,7 @@ def _carrier_front(station: bpy.types.Object) -> None:
     near = CPU_END_Y - CARRIER_Y[1]
     far = CPU_END_Y - CARRIER_Y[0]
     server = (Vector((STATION_LENGTH - SERVER_MODULE_WIDTH + 0.25, RAIL_FACE - 36.0, 0.0)), Vector((STATION_LENGTH, RAIL_FACE, HEIGHT)))
-    vendor_server = _vendor_part("server_module", station, VENDOR_SERVER, "server", "plc_housing", STATION_LENGTH - SERVER_MODULE_WIDTH, RAIL_FACE, 0.0)
+    vendor_server = _vendor_part("server_module", station, VENDOR_SERVER, "server", "plc_dark", STATION_LENGTH - SERVER_MODULE_WIDTH, RAIL_FACE, 0.0)
     pieces = [
         kit.box("din_rail", station, (-14.0, RAIL_FACE, 40.5), (STATION_LENGTH + 14.0, DEPTH, 75.5), "steel"),
         # Lip along the lower edge, higher at both ends (photo 2).
@@ -530,7 +529,7 @@ def _carrier_front(station: bpy.types.Object) -> None:
     for x0 in (-11.0, STATION_LENGTH + 1.0):
         pieces.append(kit.box("end_clamp", station, (x0, DEPTH - 24.0, 36.0), (x0 + 9.0, RAIL_FACE, 80.0), "terminal_grey"))
         pieces.append(kit.cylinder("end_clamp_screw", station, (x0 + 4.5, DEPTH - 24.0, 66.0), (x0 + 4.5, DEPTH - 25.5, 66.0), 2.2, "steel", segments=12))
-    for slot_x, width in ((14.0, 12.0), *((x, 34.0) for _, x in BUNDLES)):
+    for slot_x, width in ((14.0, 12.0), *((x, 48.0) for _, x in BUNDLES)):
         pieces.append(kit.box(f"slot_{slot_x:.0f}", station, (slot_x - width / 2, DEPTH - 0.3, SLOT_Z - 3.0), (slot_x + width / 2, DEPTH, SLOT_Z + 3.0), "plc_hole"))
     outward = Vector((0.0, -1.0, 0.0))
     for x, z in ((near + 9.0, CARRIER_HIGH - 6.0), (far - 9.0, CARRIER_HIGH - 6.0), (near + 9.0, 20.0), (far - 9.0, 20.0)):

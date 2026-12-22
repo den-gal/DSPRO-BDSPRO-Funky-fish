@@ -57,8 +57,13 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "terminal_grey": ("#8e9294", 0.0, 0.6, 0.0),
     "siemens_petrol": ("#1f8f99", 0.0, 0.5, 0.0),
     "plc_code_blue": ("#3f7fe6", 0.0, 0.4, 0.0),
-    "plc_light": ("#a9acae", 0.0, 0.5, 0.0),
-    "plc_anthracite": ("#3a3e43", 0.0, 0.55, 0.0),
+    # Siemens blue-grey. Upper fronts between photo 1 (138, 157, 178) and photo 2 (171, 178, 188), read against
+    # the board and renders from the same cameras; the grid below them is the same plastic in its own shade.
+    "plc_light": ("#8795a6", 0.0, 0.5, 0.0),
+    "plc_anthracite": ("#59626d", 0.0, 0.55, 0.0),
+    # Single wires of the PLC in photo 2: a light orange brown and a brick red.
+    "plc_wire_brown": ("#b06a35", 0.0, 0.5, 0.0),
+    "plc_wire_red": ("#b5391f", 0.0, 0.5, 0.0),
     "wire_orange": ("#e2701c", 0.0, 0.5, 0.0),
     "wire_white": ("#e6e4dc", 0.0, 0.5, 0.0),
     "wire_red": ("#c21f1f", 0.0, 0.5, 0.0),
@@ -70,6 +75,11 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "wire_grey": ("#8a8c8f", 0.0, 0.5, 0.0),
     "wire_black": ("#161618", 0.0, 0.5, 0.0),
     "ribbon_grey": ("#b4b6b8", 0.0, 0.55, 0.0),
+    # Flat cable as cables.py draws it: PVC with a slight gloss, lighter than the tray in photo 1 and in the
+    # official top-down photo; the dark line between two pairs of conductors; the red conductor 1.
+    "ribbon_flat": ("#c3c5c6", 0.0, 0.36, 0.0),
+    "ribbon_groove": ("#8b8e91", 0.0, 0.45, 0.0),
+    "ribbon_mark": ("#b5303a", 0.0, 0.4, 0.0),
     "hose_blue": ("#1f5fd0", 0.0, 0.3, 0.0),
     "circuit_board": ("#1c6b34", 0.0, 0.4, 0.0),
     "solder": ("#c9cbcc", 1.0, 0.4, 0.0),
@@ -86,13 +96,22 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "router_white": ("#e6e7e5", 0.0, 0.4, 0.0),
     "print_black": ("#101012", 0.0, 0.6, 0.0),
     "print_white": ("#f2f2ee", 0.0, 0.6, 0.0),
-    "logo_red": ("#d2141c", 0.0, 0.5, 0.0),
-    "logo_blue": ("#17479e", 0.0, 0.5, 0.0),
-    "screen_light_blue": ("#86ace6", 0.0, 0.2, 0.5),
-    "screen_ink": ("#4f74b8", 0.0, 0.3, 0.6),
+    "logo_red": ("#b3181f", 0.0, 0.5, 0.0),
+    "logo_blue": ("#124a90", 0.0, 0.5, 0.0),
+    "screen_light_blue": ("#3f7de4", 0.0, 0.2, 0.5),
+    "screen_ink": ("#c9dcfb", 0.0, 0.3, 0.6),
     "glass_black": ("#060608", 0.0, 0.06, 0.0),
     "tray_laminate": ("#9a9c98", 0.0, 0.42, 0.0),
-    "sticker_film": ("#c4c5c0", 0.0, 0.25, 0.0),
+    # Clear film on the board: in photos 1 and 2 only its gloss tells it from the laminate.
+    "sticker_film": ("#9fa19d", 0.0, 0.25, 0.0),
+    # Hard foam of the case: dark grey, lighter than the black plates in photos 1, 2 and 5.
+    "case_foam": ("#434446", 0.0, 0.95, 0.0),
+    # Adapter boards: dark blue-green between the pads in photos 1 and 2, not the lawn green of "circuit_board".
+    "adapter_pcb": ("#1d5540", 0.0, 0.35, 0.0),
+    # Tinned pads and vias: a bright pale gold in photo 1; not metallic, a mirror would turn them dark.
+    "solder_pad": ("#d8d6b4", 0.0, 0.35, 0.0),
+    # Glossy front of the travel router (photo 1): it mirrors the dark rack, so it reads darker than its white shell.
+    "router_face": ("#b4b1ae", 0.0, 0.08, 0.0),
     "puck_white": ("#ecebe6", 0.0, 0.18, 0.0),
     "puck_red": ("#b51e1e", 0.0, 0.18, 0.0),
     "puck_blue": ("#1d5fc8", 0.0, 0.18, 0.0),

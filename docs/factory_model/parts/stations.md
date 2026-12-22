@@ -73,6 +73,27 @@ axis at the front end of the barrel; axes as the CAD node. Measured in the facto
 
 The return spring of the pusher stays with `FeederPiston`, the rear guide caps of the SLD rods with `SLDPiston*`.
 
+## Head of the gripper tower (VGR)
+
+The CAD head already has the layout of the 24 V tower, so `stations.py` moves nothing there. Heights are mm
+in the factory frame. Checked against the official picture of the 24 V gripper robot and photo 05:
+
+| part | CAD, z | pictures |
+|---|---|---|
+| frame of the head | 335.6..350.6 | reference for the other rows |
+| gears | on top of the frame | on top of the frame |
+| `VGREncoderMotorVertical` | x 105.7..138.8, top at the frame top | outside the columns, top at the frame top |
+| `VGRMiniSwitchVertical` | body 315.6..330.6, plunger down to 312.6, below a 5 mm red plate | the same stack: red plate, switch body, red plunger |
+
+The arm meets the head only at the switch. In the CAD pose the profile top of `VGRVerticalArm` is at z 268.3.
+It touches the plunger when it is 44.3 mm higher and the switch body when it is 47.3 mm higher. Photo 05 shows
+the arm about 48 mm (+-1.5) higher than the CAD, so it rests with the plunger pressed. The head allows a CAD
+pose (`cad` of `vgr_lift` in `joints.py`) of 47.3 mm at most; with 49 the arm cuts 1.7 mm into the switch body
+and the red block beside it at the top. The plunger does not move in the model, so the arm covers it at the
+top. Gears and motor are never touched: only the box of the arm with its sign overlaps theirs. Do not move the
+switch up to make room: the red plate is there.
+The arm cuts into the column profiles and the worm at every height; that is how the CAD draws the guides.
+
 ## What is simplified or uncertain
 
 - The CAD colours are codes, not measured colours; the kind of part behind a grey was read off renders.

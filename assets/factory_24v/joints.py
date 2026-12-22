@@ -119,6 +119,9 @@ VGR_TARGETS = {
     "park": (1750, 150, 3000),
 }
 
+# How far the CAD draws the arm of the VGR below the zero of the PLC, mm; the joint says why.
+VGR_LIFT_CAD = 47.0
+
 JOINTS: tuple[Joint, ...] = (
     # The crane rides on the worm HBWWormGear along Y. The CAD draws the fork (y 127) 2.3 mm short of
     # column 1 (y 129.3, parts/workpieces.py); column 1 is 290.7 from the PLC.
@@ -142,9 +145,15 @@ JOINTS: tuple[Joint, ...] = (
     Joint("VGR", "vgr_rotate", None, ("VGRRotor",), "revolute", (46.2, -155.9, 93.1), "+Z",
           (0.0, 272.0), -2.9, 0.0, MANUAL + " (270 deg); " + PLC,
           "deg from the reference; delivery in at 1.5, HBW at 270.9"),
-    # The CAD draws the arm at the top, against VGRMiniSwitchVertical.
+    # The CAD draws the arm against VGRMiniSwitchVertical, but that is not the zero of the PLC: with
+    # the CAD pose as 0, the cup is below the surface at nine PLC targets (oven feeder 41, bins 49,
+    # delivery 45 to 52, HBW conveyor 55 mm). An offset, not a scale: the error does not grow with the
+    # value; the tenth target, reject, does not fit (22 mm). Photo 5 agrees: from its solved camera the
+    # arm rests about 48 mm above the CAD pose. Their mean is 49, but the arm meets the body of the
+    # switch at 47.3 (docs/factory_model/parts/stations.md), so 47. Not measured on the factory.
     Joint("VGR", "vgr_lift", "vgr_rotate", ("VGRVerticalArm",), "prismatic", (68.5, -157.0, 240.0), "-Z",
-          (0.0, 120.0), 0.0, 0.0, MANUAL, "mm down from the top reference"),
+          (0.0, 120.0), VGR_LIFT_CAD, VGR_LIFT_CAD, MANUAL + "; zero fitted to the PLC targets",
+          "mm down from the top reference; the CAD draws 47"),
     # The CAD draws the arm retracted, against VGRMiniSwitchHorizontal.
     Joint("VGR", "vgr_extend", "vgr_lift", ("VGRHorizontalArmStructure",), "prismatic", (32.5, -63.0, 245.5), "-Y",
           (0.0, 140.0), 0.0, 0.0, MANUAL, "mm out from the reference"),
@@ -172,9 +181,9 @@ JOINTS: tuple[Joint, ...] = (
     Joint("MPO", "mpo_saw", None, ("MPOSaw",), "continuous", (231.6, 249.5, 171.0), "+Z",
           None, 0.0, 0.0, CAD_GEOMETRY, "spindle of the saw"),
     Joint("MPO", "mpo_belt", None, ("MPOConveyorStartGear",), "continuous", (351.0, 211.5, 100.5), "+X",
-          None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt; the links of the belt stay"),
+          None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt"),
     Joint("SLD", "sld_belt", None, ("SLDConveyorGearDriver",), "continuous", (350.0, 76.5, 100.5), "+X",
-          None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt; the links of the belt stay"),
+          None, 0.0, 0.0, CAD_GEOMETRY, "drive roller of the belt"),
     # Rods cut free by stations.split_rods. Drawn retracted (plate at x 358); 24 mm bring the plate to
     # the edge of the chute (x 334), the rod guide (x 361..432) allows 37.
     *(
@@ -217,7 +226,8 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
         "HBW": hbw,
         "VGR": vgr,
         "MPO": {
-            "oven_open": {"mpo_oven_door": 30.0, "mpo_oven_feeder": 70.0},
+            # 51 brings the well of the tray under the cup of the crane; the stroke of the real feeder is not measured.
+            "oven_open": {"mpo_oven_door": 30.0, "mpo_oven_feeder": 51.0},
             "gripper_at_oven": {"mpo_crane_travel": 0.0},
             "gripper_at_turntable": {"mpo_crane_travel": 193.7},
             "turntable_at_gripper": {"mpo_turntable": 0.0},
@@ -236,6 +246,10 @@ def _named_poses() -> dict[str, dict[str, dict[str, float]]]:
 
 NAMED_POSES = _named_poses()
 DEFAULT_POSE = {joint.name: joint.default for joint in JOINTS}
+
+# The links of the belts that the CAD draws link by link, numbered along the loop in the running
+# direction. The belt of the HBW is one mesh with its frame and has none.
+BELT_LINKS = {"mpo_belt": "MPOTrailnodeLinks", "sld_belt": "SLDTrailnodeLinks"}
 
 # Transform of every joint in the pose of the CAD, to measure pose() against.
 _cad_basis: dict[str, Matrix] = {}
@@ -262,6 +276,7 @@ def table() -> dict:
                 "range_source": joint.range_from,
                 "note": joint.note,
                 **({"belt_mm_per_deg": BELT_MM_PER_DEG} if joint.name.endswith("_belt") else {}),
+                **({"links": BELT_LINKS[joint.name]} if joint.name in BELT_LINKS else {}),
             }
             for joint in JOINTS
         ],

@@ -34,7 +34,7 @@ per degree (VGR, calibrated on two targets in the CAD).
 | `hbw_fork` | `hbw_lift` | prismatic | +X | 0 .. 76 | 0 | retracted | CAD (limit switches) |
 | `hbw_belt` | - | continuous | -Z | - | 0 | drive roller | CAD |
 | `vgr_rotate` | - | revolute | +Y | 0 .. 272 | 0 | reference, arm to the front | manual 270 deg, PLC |
-| `vgr_lift` | `vgr_rotate` | prismatic | -Y | 0 .. 120 | 0 | top; positive is down | manual, PLC |
+| `vgr_lift` | `vgr_rotate` | prismatic | -Y | 0 .. 120 | 47 (CAD) | top; positive is down | manual; zero fitted to the PLC targets and photo 5 |
 | `vgr_extend` | `vgr_lift` | prismatic | +Z | 0 .. 140 | 0 | retracted | manual, PLC |
 | `mpo_oven_door` | - | prismatic | +Y | 0 .. 30 | 0 | closed | estimate |
 | `mpo_oven_feeder` | - | prismatic | +Z | 0 .. 70 | 0 | in the oven | estimate |
@@ -58,11 +58,12 @@ In the CAD, the cylinder rods are one mesh with their barrels.
 `SLDPiston*Rod` move with `sld_eject_*`, `FeederPistonRod` with `mpo_eject`,
 and `MPOOvenDoorRod` (the two rod tips) with `mpo_oven_door`.
 
-The belts themselves do not move; only the drive rollers turn. The pneumatic
+The links of the MPO and SLD belts run with their rollers (`links` in the JSON);
+the HBW belt is one mesh and stays. The pneumatic
 hoses are static and fit the CAD pose only.
 
 ## Open points
 
-Check on the real factory: the VGR angle scale (calibrated on the CAD only),
+Check on the real factory: the zero of `vgr_lift` (47 mm above the CAD pose), the VGR angle scale (calibrated on the CAD only),
 the strokes of the oven door, the feeder and the MPO gripper, and the angles
 of the turntable.
