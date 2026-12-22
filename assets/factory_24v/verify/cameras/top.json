@@ -1,0 +1,20 @@
+{
+ "W": 1302,
+ "H": 968,
+ "fx": 1107.1479181435186,
+ "cx": 651.0,
+ "cy": 484.0,
+ "k1": 0.031613730585175255,
+ "k2": 0.0,
+ "rvec": [
+  3.0109135199912775,
+  -0.005639961558210931,
+  -0.009623681501858853
+ ],
+ "tvec": [
+  113.09905850676293,
+  10.936699441686205,
+  1273.6608127928482
+ ],
+ "about": "official picture of a 560840 from above (another unit than ours). Solved on 240 points of the fixed station parts, board and case; median error 1.1 px."
+}

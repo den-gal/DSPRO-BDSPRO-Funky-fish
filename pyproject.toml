@@ -52,6 +52,11 @@ analysis = [
     "matplotlib",
     "pandas",
 ]
+# For the checks of the 3D model against pictures (assets/factory_24v/verify): uv run --group model
+model = [
+    "numpy",
+    "opencv-python-headless",
+]
 # For fine-tuning the camera model: uv sync --group train
 # onnx is the hand-off format: PyTorch -> ONNX -> ovc -> NES.
 train = [
