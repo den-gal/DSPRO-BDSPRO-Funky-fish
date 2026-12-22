@@ -16,7 +16,8 @@ const SAME = 0.5;
 export class Motion {
   /** @param {JointsFile} file @param {Joints} joints @param {Player | null} player */
   constructor(file, joints, player) {
-    const specs = file.joints.filter((spec) => joints.has(spec.name));
+    // A joint that follows another one is no axis: Joints turns it with its leader.
+    const specs = file.joints.filter((spec) => joints.has(spec.name) && !spec.follows);
     this.file = { ...file, joints: specs };
     this.joints = joints;
     this.player = player;

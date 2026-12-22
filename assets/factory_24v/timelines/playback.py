@@ -18,6 +18,7 @@ from glb import (
     inverse_rigid,
     joint_motion,
     multiply,
+    with_followers,
 )
 
 IDENTITY: Matrix = [[float(i == j) for j in range(4)] for i in range(4)]
@@ -118,7 +119,8 @@ class Playback:
 
     def at(self, t: float) -> None:
         t = min(max(t, 0.0), self.duration)
-        self.values = {name: value_at(track, t) for name, track in self.tracks.items()}
+        values = {name: value_at(track, t) for name, track in self.tracks.items()}
+        self.values = with_followers(self.model.joints, values)
         for node in self.home:
             self.held[node] = self._held(node, t)
 

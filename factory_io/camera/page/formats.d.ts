@@ -16,6 +16,8 @@ export interface JointSpec {
   acceleration: number;
   belt_mm_per_deg?: number;
   links?: string;
+  /** Turned by another joint, ratio times as far; nobody sets it. */
+  follows?: { joint: string; ratio: number };
 }
 
 /** Joint name to value, in the unit of the joint. */

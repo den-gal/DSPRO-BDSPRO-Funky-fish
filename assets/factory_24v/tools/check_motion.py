@@ -191,6 +191,7 @@ class Scene:
                         if n in self.model.joints
                         and n not in STILL_JOINTS
                         and "belt_mm_per_deg" not in self.model.joints[n]
+                        and "follows" not in self.model.joints[n]
                     ),
                     None,
                 )

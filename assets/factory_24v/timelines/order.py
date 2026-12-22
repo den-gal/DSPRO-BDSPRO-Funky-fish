@@ -25,15 +25,11 @@ MM = 1000.0
 # Height of a puck with its lid (docs/factory_model/parts/workpieces.md).
 PUCK_HEIGHT_MM = 14.0
 PUCK_RADIUS_MM = 13.0
-# Air between the fork and the underside of a container when the fork goes in or out below it.
-# The rack leaves little more: the puck of the row below ends 12 mm under the container.
+# Air between the plate of the fork and the container when the plate goes in or out. A container has a channel in
+# its underside for the plate, 3.3 mm high, so little of the plate is below it: the lift has no room for more in row C.
 FORK_AIR_MM = 3.0
 # How far the fork lifts a container off its supports, and lowers it onto the belt.
 FORK_LIFT_MM = 6.0
-FORK_OUT_MM = 76.0
-# How far the fork comes back with a container on it. Further in, the container cuts into the post
-# of the arm (HBWCraneArmStructure, ends at x -299); further out, it does not clear the conveyor.
-FORK_LOADED_MM = 33.0
 # Middle of the container at the end of the belt, x in mm: there it touches the stop
 # (HBWConveyorStructure, x -125.8).
 BELT_END_X_MM = -141.0
@@ -213,10 +209,7 @@ class Warehouse:
     slot_centre: Vector
     slot_travel: float
     lift_touch: float  # the fork touches the container in the slot; the lift counts down, more is lower
-    lift_under: float
-    fork_sunk: (
-        float  # how deep the fork sits in the container, where the lift ends too early
-    )
+    fork_out: dict[str, float]
     belt_drop: Vector  # under the middle of the container when it is set on the belt
     belt_end: Vector  # the same when the belt has brought it to the gripper
     lift_place: float  # the container touches the belt
@@ -237,23 +230,17 @@ def measure_warehouse(run: Run) -> Warehouse:
     in_slot = dict(
         run.poses["HBW"][f"slot_{run.slot}"], hbw_travel=(belt_z - centre[2]) * MM
     )
-    fork_top = model.top(
-        ["hbw_fork"], dict(in_slot, hbw_fork=FORK_OUT_MM), centre[0], centre[2]
-    )
-    wanted = in_slot["hbw_lift"] + (fork_top - underside) * MM
-    lift_touch = clamp_lift(
-        timeline, "hbw_lift", wanted, "HBW fork below the container"
-    )
+    fork_out = {"hbw_fork": timeline.joints["hbw_fork"]["range"][1]}
+    plate = model.top(["hbw_fork"], in_slot | fork_out, centre[0], centre[2])
+    channel = model.bottom([run.container], {}, centre[0], centre[2])
+    lift_touch = in_slot["hbw_lift"] + (plate - channel) * MM
     # The container stands on the rims of the wheels, which are a little higher than the cables.
     belt_top = model.box("HBWConveyorAxeWheelStartLeft", {})[1][1]
     return Warehouse(
         slot_centre=centre,
         slot_travel=in_slot["hbw_travel"],
         lift_touch=lift_touch,
-        lift_under=min(
-            lift_touch + FORK_AIR_MM, timeline.joints["hbw_lift"]["range"][1]
-        ),
-        fork_sunk=wanted - lift_touch,
+        fork_out=fork_out,
         belt_drop=(centre[0], belt_top, belt_z),
         belt_end=(BELT_END_X_MM / MM, belt_top, belt_z),
         lift_place=lift_touch + (underside - belt_top) * MM,
@@ -289,23 +276,27 @@ def fetch_container(run: Run, rack: Warehouse, start: float) -> tuple[float, flo
     Returns when the fork is back in, and when the container is at the gripper.
     """
     timeline, move = run.timeline, run.timeline.move
+    fork_back = {"hbw_fork": 0.0}
     run.look(start, rack.slot_centre)
     timeline.mark("hbw_start", start)
-    t = move(start, {"hbw_travel": rack.slot_travel, "hbw_lift": rack.lift_under})
-    t = move(t, {"hbw_fork": FORK_OUT_MM})
+    t = move(
+        start,
+        {"hbw_travel": rack.slot_travel, "hbw_lift": rack.lift_touch + FORK_AIR_MM},
+    )
+    t = move(t, rack.fork_out)
     t = move(t, {"hbw_lift": rack.lift_touch})
     timeline.hand_over(t, run.container, "hbw_fork", station="HBW")
     t = move(t, {"hbw_lift": rack.lift_touch - FORK_LIFT_MM})
     timeline.mark("container_out", t)
-    t = move(t, {"hbw_fork": FORK_LOADED_MM})
+    t = move(t, fork_back)
     run.look(t, rack.belt_drop)
     t = move(t, {"hbw_travel": 0.0, "hbw_lift": rack.lift_place - FORK_LIFT_MM})
-    t = move(t, {"hbw_fork": FORK_OUT_MM})
+    t = move(t, rack.fork_out)
     t = move(t, {"hbw_lift": rack.lift_place})
     timeline.hand_over(t, run.container, "hbw_belt", station="HBW")
-    t = move(t, {"hbw_lift": rack.lift_place + rack.fork_sunk + FORK_AIR_MM})
+    t = move(t, {"hbw_lift": rack.lift_place + FORK_AIR_MM})
     timeline.mark("belt_starts", t)
-    fork_in = move(t, {"hbw_fork": 0.0})
+    fork_in = move(t, fork_back)
     run.look(t, rack.belt_end)
     at_gripper = run.run_belt(t, "hbw_belt", rack.belt_way)
     timeline.mark("container_at_gripper", at_gripper)
@@ -337,24 +328,25 @@ def take_puck(run: Run, rack: Warehouse, start: float, at_gripper: float) -> flo
 def return_container(run: Run, rack: Warehouse, puck_up: float, fork_in: float) -> None:
     """HBW: the empty container back to its slot, while the puck goes on."""
     timeline, move = run.timeline, run.timeline.move
+    fork_back = {"hbw_fork": 0.0}
     timeline.mark("container_leaves", puck_up)
     t = run.run_belt(puck_up, "hbw_belt", tuple(-way for way in rack.belt_way))
     # The fork goes in below the container only when that has stopped.
-    t = move(max(t, fork_in), {"hbw_fork": FORK_OUT_MM})
+    t = move(max(t, fork_in), rack.fork_out)
     t = move(t, {"hbw_lift": rack.lift_place})
     timeline.hand_over(t, run.container, "hbw_fork", station="HBW")
     t = move(t, {"hbw_lift": rack.lift_place - FORK_LIFT_MM})
-    t = move(t, {"hbw_fork": FORK_LOADED_MM})
+    t = move(t, fork_back)
     t = move(
         t, {"hbw_travel": rack.slot_travel, "hbw_lift": rack.lift_touch - FORK_LIFT_MM}
     )
-    t = move(t, {"hbw_fork": FORK_OUT_MM})
+    t = move(t, rack.fork_out)
     t = move(t, {"hbw_lift": rack.lift_touch})
     timeline.hand_over(t, run.container, "WORKPIECES", station="HBW")
     timeline.mark("container_back", t)
-    t = move(t, {"hbw_lift": rack.lift_under})
-    t = move(t, {"hbw_fork": 0.0})
-    timeline.mark("hbw_parked", move(t, run.poses["HBW"]["park"]))
+    t = move(t, {"hbw_lift": rack.lift_touch + FORK_AIR_MM})
+    t = move(t, fork_back)
+    timeline.mark("hbw_parked", move(t, run.poses["HBW"]["idle"]))
 
 
 def load_oven(run: Run, oven: Oven, puck_up: float) -> tuple[float, float, float]:
@@ -610,9 +602,8 @@ def order(
     """
     timeline = Timeline(joints["joints"])
     # Where the stations wait for an order; the others wait as the parts are exported.
-    timeline.value.update(
-        joints["poses"]["VGR"]["idle"] | joints["poses"]["MPO"]["idle"]
-    )
+    for poses in joints["poses"].values():
+        timeline.value.update(poses.get("idle", {}))
     container = f"container_{slot}"
     # The colour is not read from the name: the page paints pucks, but their nodes keep their names.
     puck = next(

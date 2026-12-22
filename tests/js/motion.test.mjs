@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Drive } from '../../factory_io/camera/page/drive.js';
-import { Movers, idleMoves, movesOf } from '../../factory_io/camera/page/moves.js';
+import { Movers, idleMoves, idlePose, movesOf } from '../../factory_io/camera/page/moves.js';
 import { Motion } from '../../factory_io/camera/page/motion.js';
 import { valueAt } from '../../factory_io/camera/page/track.js';
 
 const FILE = JSON.parse(readFileSync(new URL('../../assets/factory_24v/joints.json', import.meta.url)));
+// What Motion makes of the file: a joint that follows another one is no axis.
+const AXES = { ...FILE, joints: FILE.joints.filter((joint) => !joint.follows) };
 const LIMITS = Object.fromEntries(FILE.joints.map((joint) => [joint.name, joint]));
 const FRAME = 1 / 60;
 
@@ -53,7 +55,7 @@ function runUntil(motion, done, limit = 60, look = () => {}) {
 
 test('a joint reaches its target exactly, without passing it, at any frame time', () => {
   for (const frame of [1 / 144, 1 / 60, 0.1]) {
-    const drive = new Drive(FILE.joints);
+    const drive = new Drive(AXES.joints);
     drive.aim({ vgr_rotate: 177.2 });
     let last = 0;
     for (let t = 0; t < 20 && !drive.settled(['vgr_rotate']); t += frame) {
@@ -66,7 +68,7 @@ test('a joint reaches its target exactly, without passing it, at any frame time'
 });
 
 test('a new target on the way changes the speed smoothly', () => {
-  const drive = new Drive(FILE.joints);
+  const drive = new Drive(AXES.joints);
   drive.aim({ hbw_travel: 300 });
   for (let i = 0; i < 120; i++) drive.step(FRAME);
   const { speed, acceleration } = LIMITS.hbw_travel;
@@ -83,7 +85,7 @@ test('a new target on the way changes the speed smoothly', () => {
 });
 
 test('targets stay in range, and a mistake is an error', () => {
-  const drive = new Drive(FILE.joints);
+  const drive = new Drive(AXES.joints);
   drive.aim({ vgr_lift: 999 });
   assert.equal(drive.axis('vgr_lift').target, 120);
   assert.throws(() => drive.aim({ vgr_lfit: 1 }), /no joint/);
@@ -93,7 +95,7 @@ test('targets stay in range, and a mistake is an error', () => {
 });
 
 test('a belt runs up, runs on and runs down', () => {
-  const drive = new Drive(FILE.joints);
+  const drive = new Drive(AXES.joints);
   drive.spin('sld_belt', 150);
   for (let i = 0; i < 120; i++) drive.step(FRAME);
   assert.ok(Math.abs(drive.axis('sld_belt').velocity - 150) < 1e-6);
@@ -126,9 +128,9 @@ test('idle can interrupt every named move at any moment and ends at rest', () =>
       for (let t = 0; t < after; t += FRAME) motion.step(FRAME);
       motion.idle();
       runUntil(motion, () => !motion.movers.busy);
-      runUntil(motion, () => motion.drive.settled(FILE.joints.filter((joint) => joint.station !== 'SSC').map((joint) => joint.name)));
+      runUntil(motion, () => motion.drive.settled(AXES.joints.filter((joint) => joint.station !== 'SSC').map((joint) => joint.name)));
       for (const [joint, value] of Object.entries(FILE.poses.VGR.idle)) assert.equal(joints.value(joint), value);
-      for (const [joint, value] of Object.entries(FILE.poses.HBW.park)) assert.equal(joints.value(joint), value);
+      for (const [joint, value] of Object.entries(idlePose(FILE, 'HBW'))) assert.equal(joints.value(joint), value);
       assert.equal(joints.value('mpo_crane_travel'), FILE.poses.MPO.idle.mpo_crane_travel);
       assert.equal(joints.value('mpo_oven_door'), 0);
     }
@@ -222,9 +224,18 @@ test('another timeline takes over at the same time, and by hand nothing moves', 
   assert.equal(joints.value('vgr_rotate'), byHand);
 });
 
+test('a wheel that a belt turns is no axis', () => {
+  const file = { ...FILE, joints: [...AXES.joints, { ...LIMITS.hbw_belt, name: 'wheel', node: 'wheel', follows: { joint: 'hbw_belt', ratio: 1.4 } }] };
+  const motion = new Motion(file, new FakeJoints(file), null);
+  assert.ok(!motion.drive.axes.has('wheel'));
+  assert.ok(!motion.movers.jointsOf.get('HBW').includes('wheel'));
+  motion.idle();
+  motion.step(FRAME);
+});
+
 test('every idle move names joints of its own station', () => {
-  const movers = new Movers(new Drive(FILE.joints), FILE.joints);
-  for (const { station, steps } of idleMoves(FILE)) {
+  const movers = new Movers(new Drive(AXES.joints), AXES.joints);
+  for (const { station, steps } of idleMoves(AXES)) {
     for (const step of steps) {
       for (const name of Object.keys({ ...step.aim, ...step.spin })) assert.ok(movers.jointsOf.get(station).includes(name), `${station} ${name}`);
     }

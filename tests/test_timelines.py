@@ -96,6 +96,7 @@ def test_every_track_moves_a_joint_inside_its_range(name: str) -> None:
     timeline = TIMELINES[name]
     for joint, keys in timeline["tracks"].items():
         assert joint in BY_NAME, f"no joint {joint}"
+        assert "follows" not in BY_NAME[joint], f"{joint} is turned by another joint"
         times = [key[0] for key in keys]
         assert times == sorted(set(times)), f"times of {joint} do not increase"
         assert 0 <= times[0] and times[-1] <= timeline["duration"]
@@ -144,12 +145,12 @@ def test_each_slot_pose_puts_the_fork_under_its_own_container() -> None:
     places = {slot: model().point(f"container_{slot}", {}) for slot in slots}
     belt = model().box("HBWConveyorAxeWheelStartLeft", {})[0]
     assert min(slots, key=lambda slot: abs(places[slot][2] - belt[2]))[1] == "1"
+    fork_out = BY_NAME["hbw_fork"]["range"][1]
     for slot in slots:
-        fork = model().point("hbw_fork", dict(poses[f"slot_{slot}"], hbw_fork=76.0))
-        nearest = min(slots, key=lambda other: math.dist(fork[1:], places[other][1:]))
-        assert nearest == slot, f"the fork of {slot} is at {nearest}"
-        # The PLC is up to 14 mm off the model along the rack; order.py measures the rest. Columns are 90 mm apart.
-        assert abs(fork[2] - places[slot][2]) < 0.02, f"{slot}: beside the container"
+        x, underside, z = places[slot]
+        pose = dict(poses[f"slot_{slot}"], hbw_fork=fork_out)
+        # Fails if the plate is not below the middle of the container. The rows are 53 mm apart.
+        assert abs(model().top(["hbw_fork"], pose, x, z) - underside) < 0.015, slot
 
 
 @needs_parts
@@ -235,5 +236,6 @@ def test_the_page_plays_a_queue_as_python_does() -> None:
     for t, places in zip(times, page["found"]):
         playback.at(t)
         for name, place in places.items():
-            off = math.dist(place, place_of(playback.world(name))) * 1000
+            here = glb.transform(playback.world(name), (0.1, 0.1, 0.1))
+            off = math.dist(place, here) * 1000
             assert off < 0.01, f"{name} at {t:.3f} s is {off:.3f} mm off"

@@ -5,8 +5,7 @@ parts that the axis moves hang below the joint node. A joint that rides on
 another joint hangs below it (HBW: travel, lift, fork). The data is
 `JOINTS` in `assets/factory_24v/joints.py`. The same data is in
 `assets/factory_24v/joints.json`: joints, named poses (`slot_A1`, `dps_in`,
-`eject_red`, ...) and blocked axes (none at the moment). `build.py` writes the
-JSON on export.
+`eject_red`, ...) and speeds. `build.py` writes the JSON on export.
 
 ## How a value moves a node
 
@@ -18,7 +17,8 @@ JSON on export.
   of the node. Use the frame of the node itself; this is the camera rule of
   `docs/camera/model.md`.
 - The joints of `joints.py` are not turned in the world. Their axes are thus
-  the glTF axes of the model (Y up).
+  the glTF axes of the model (Y up). One is turned: `vgr_extend`, by -1.67 degrees, because the arm does not run
+  along the axis of the factory.
 - Keep `v` in `range`. A belt moves `belt_mm_per_deg` per degree of its roller.
 
 ## Joints
@@ -29,41 +29,75 @@ per degree (VGR, calibrated on two targets in the CAD).
 
 | Joint | Rides on | Kind | Axis | Range | Rest | Zero | Source |
 |---|---|---|---|---|---|---|---|
-| `hbw_travel` | - | prismatic | -Z | 0 .. 304.1 | 23.1 (park) | switch at the conveyor end | PLC |
-| `hbw_lift` | `hbw_travel` | prismatic | -Y | 0 .. 129 | 123.2 (park) | top; positive is down | PLC |
-| `hbw_fork` | `hbw_lift` | prismatic | +X | 0 .. 76 | 0 | retracted | CAD (limit switches) |
-| `hbw_belt` | - | continuous | -Z | - | 0 | drive roller | CAD |
+| `hbw_travel` | - | prismatic | -Z | 0 .. 304.1 | 0 | switch at the conveyor end | PLC; zero from photos 1 and 2 |
+| `hbw_lift` | `hbw_travel` | prismatic | -Y | 0 .. 129 | 0 | top; positive is down | PLC; zero from photos 1 and 2 |
+| `hbw_fork` | `hbw_lift` | prismatic | +X | 0 .. 38.8 | 0 | retracted; 38.8 below the container and over the belt | photos 1 and 2 |
+| `hbw_belt` | - | continuous | -Z | - | 0 | drive drum | CAD |
+| `hbw_wheel_end`, `_left`, `_right` | - | follows `hbw_belt` | -Z | - | 0 | wheels that the belt turns | CAD |
 | `vgr_rotate` | - | revolute | +Y | 0 .. 272 | 0 | reference, arm to the front | manual 270 deg, PLC |
-| `vgr_lift` | `vgr_rotate` | prismatic | -Y | 0 .. 120 | 47 (CAD) | top; positive is down | manual; zero fitted to the PLC targets and photo 5 |
-| `vgr_extend` | `vgr_lift` | prismatic | +Z | 0 .. 140 | 0 | retracted | manual, PLC |
+| `vgr_lift` | `vgr_rotate` | prismatic | -Y | 0 .. 120 | 0 | top; positive is down; the CAD draws 47 | manual; zero from 3 photos and 12 frames |
+| `vgr_extend` | `vgr_lift` | prismatic | +Z | 0 .. 140 | 0 | retracted; the CAD draws -5 | manual; zero from photos and frames |
 | `mpo_oven_door` | - | prismatic | +Y | 0 .. 30 | 0 | closed | estimate |
 | `mpo_oven_feeder` | - | prismatic | +Z | 0 .. 70 | 0 | in the oven | estimate |
-| `mpo_crane_travel` | - | prismatic | +X | 0 .. 193.7 | 124 | cup over the feeder | CAD |
+| `mpo_crane_travel` | - | prismatic | +X | 0 .. 193.7 | 124 (CAD) | cup over the feeder | CAD |
 | `mpo_crane_lower` | `mpo_crane_travel` | prismatic | -Y | 0 .. 40 | 0 | up | estimate |
 | `mpo_turntable` | - | revolute | +Y | 0 .. 180 | 0 | at the gripper; 90 conveyor, 180 saw | estimate |
 | `mpo_eject` | `mpo_turntable` | prismatic | +Z | 0 .. 31 | 0 | retracted; 31 at the turntable edge | CAD |
-| `sld_eject_white`, `_red`, `_blue` | - | prismatic | -X | 0 .. 37 | 0 | retracted; 24 at the chute edge, 37 end of the guide | CAD |
+| `sld_eject_white`, `_red`, `_blue` | - | prismatic | -X | 0 .. 28 | 0 | retracted; 24 at the chute edge, at 28 the axle meets its bearing | CAD |
 | `mpo_saw`, `mpo_belt`, `sld_belt` | - | continuous | +Y, +X, +X | - | 0 | - | CAD |
-| `pan` (SSC) | - | revolute | -Y | -88.8 .. 89 | 22.5 | camera to the front | measured |
-| `tilt` (SSC) | `pan` | revolute | +X | -88.8 .. 88.4 | -15 | level; negative is down | measured |
+| `pan` (SSC) | - | revolute | -Y | -88.1 .. 49.7 | -12.3 (home) | camera to the front | measured |
+| `tilt` (SSC) | `pan` | revolute | +X | -77.1 .. 66.6 | -10 (home) | level; negative is down | measured |
 
-DPS has no axes. The default pose: HBW in its park position at the conveyor
-end, the camera turned 22.5 degrees to the left and 15 degrees down (photos),
-all other axes as in the CAD.
+DPS has no axes. `pan` and `tilt` are real degrees. The unit reports other numbers: `docs/camera/pan_tilt_unit.md` has the conversion.
+
+## Joints that follow
+
+A joint with `follows` in the JSON has no motor. Another joint turns it:
+value = `rest` + `ratio` x (value of the leader - `rest` of the leader).
+No timeline and no move may set it. The page (`joint_player.js`) and Python (`with_followers` in `glb.py`) calculate it.
+The three wheels of the warehouse conveyor turn 1.4 times as far as the drum `hbw_belt`.
+
+## Idle poses
+
+The pose `idle` of a station is where the camera frames and photos show it before and after an order. Orders start and end there.
+`park` of the PLC is another position; nothing uses it as a rest.
+
+| Pose | Values | Seen in |
+|---|---|---|
+| `HBW.idle` | travel 0, lift 0, fork 0 | photos 1 and 2 |
+| `VGR.idle` | arm to the front, in, lift 0 | 3 photos, 12 frames |
+| `MPO.idle` | crane over the turntable (193.7) | frame 233 of `errors/sorting_line_error` |
+
+The other stations wait as exported (`rest`).
+
+## Speeds
+
+`speed` and `acceleration` are in the JSON, with the source of each number (`LIMITS` in `joints.py`).
+
+| Joints | Speed | From |
+|---|---|---|
+| `hbw_travel`, `hbw_lift`, `hbw_fork` | 18 mm/s | recordings |
+| `vgr_lift`, `vgr_extend` | 16 mm/s | recordings |
+| `vgr_rotate` | 16 deg/s | recordings |
+| `mpo_crane_travel` | 17.5 mm/s | recordings |
+| `mpo_oven_feeder` | 60 mm/s | recordings |
+| belts | about 50 mm/s (190 deg/s) | recordings, HBW only |
+| `mpo_turntable`, cylinders, saw | 60 deg/s, 80 mm/s, 900 deg/s | estimate |
+| `pan`, `tilt` | 90 deg/s | set higher than the real 20, so that the model catches up |
 
 ## Cylinder rods and what does not move
 
 In the CAD, the cylinder rods are one mesh with their barrels.
-`stations.split_rods` cuts them free before the joints are made:
+`stations/cylinders.py` takes them apart before the joints are made:
 `SLDPiston*Rod` move with `sld_eject_*`, `FeederPistonRod` with `mpo_eject`,
 and `MPOOvenDoorRod` (the two rod tips) with `mpo_oven_door`.
 
-The links of the MPO and SLD belts run with their rollers (`links` in the JSON);
-the HBW belt is one mesh and stays. The pneumatic
-hoses are static and fit the CAD pose only.
+The links of the MPO and SLD belts run with their rollers (`links` in the JSON).
+The belt of the HBW is two smooth cords: only its drum and its wheels are seen to turn.
+Hoses with `flex_points` bend with the axes (`animation.md`); the others are static.
 
 ## Open points
 
-Check on the real factory: the zero of `vgr_lift` (47 mm above the CAD pose), the VGR angle scale (calibrated on the CAD only),
+Check on the real factory: the VGR targets (single ones are up to 3 mm and 2 degrees off in the frames),
 the strokes of the oven door, the feeder and the MPO gripper, and the angles
 of the turntable.

@@ -1,6 +1,6 @@
 // Plays a queue of orders with the player of the page, for tests/test_timelines.py to compare with playback.py.
 // Reads {nodes: [{name, parent, matrix, rest, links}], wishes, specs, book, times} from stdin and writes the joined timeline and
-// the world position of every piece and joint (metres) at each time. Needs THREE_JS_DIR.
+// the world position of a point of every piece and joint (metres) at each time. Needs THREE_JS_DIR.
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -38,6 +38,7 @@ const place = new THREE.Vector3();
 const found = times.map((time) => {
   player.setState(time);
   root.updateMatrixWorld(true);
-  return Object.fromEntries(watched.map((name) => [name, objects.get(name).getWorldPosition(place).toArray()]));
+  // A point beside the origin also shows a wrong turn.
+  return Object.fromEntries(watched.map((name) => [name, place.set(0.1, 0.1, 0.1).applyMatrix4(objects.get(name).matrixWorld).toArray()]));
 });
 console.log(JSON.stringify({ timeline, problems: player.problems, found }));

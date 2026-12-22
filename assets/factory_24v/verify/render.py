@@ -11,29 +11,16 @@ the point of the model that each pixel shows; overlay.places() reads it.
 
 import colorsys
 import json
-import math
 import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from posing import PosedParts
+
 UNDERSIDE_Z = 37.0  # build.py puts the underside of the case at 0 (parts/base.py)
-AXES = {"X": (1, 0, 0), "Y": (0, 0, 1), "Z": (0, -1, 0)}  # glTF axes in Blender
-
-
-def set_joints(joints: dict, values: dict) -> None:
-    for name, joint in joints.items():
-        node = bpy.data.objects.get(name)
-        if node is None:
-            continue
-        sign = -1.0 if joint["axis_gltf"][0] == "-" else 1.0
-        axis = Vector(AXES[joint["axis_gltf"][1]]) * sign
-        # The file knows the pose it was exported in; joints.json may be newer.
-        rest = node.get("rest", joint["rest"])
-        delta = values.get(name, rest) - rest
-        motion = Matrix.Translation(axis * delta / 1000.0) if joint["kind"] == "prismatic" else Matrix.Rotation(math.radians(delta), 4, axis)
-        node.matrix_basis = exported[name] @ motion
 
 
 def place_camera(shot: dict) -> None:
@@ -79,7 +66,7 @@ joints = {joint["name"]: joint for joint in json.loads(Path(jobs["joints"]).read
 for obj in bpy.data.objects:
     obj.rotation_mode = "QUATERNION"
 bpy.context.view_layer.update()
-exported = {name: bpy.data.objects[name].matrix_basis.copy() for name in joints if name in bpy.data.objects}
+parts = PosedParts({obj.name: obj for obj in bpy.data.objects}, joints)
 top_nodes = sorted((obj for obj in bpy.data.objects if obj.parent is None), key=lambda obj: obj.name)
 
 lens = bpy.data.objects.new("lens", bpy.data.cameras.new("lens"))
@@ -102,7 +89,7 @@ scene.collection.objects.link(sun)
 
 def draw(kind: str) -> None:
     for shot in jobs["shots"]:
-        set_joints(joints, shot.get("values", {}))
+        parts.pose(shot.get("values", {}))
         place_camera(shot)
         scene.render.filepath = f"{shot['out']}_{kind}.png"
         bpy.ops.render.render(write_still=True)

@@ -62,7 +62,7 @@ export function movesOf(file) {
   /** @type {Record<string, Move>} */
   const moves = {};
   for (const [name, pose] of Object.entries(poses.VGR ?? {})) {
-    const lift = name === 'park' ? pose.vgr_lift : Math.max(GRIPPER_TRAVEL_LIFT_MM, pose.vgr_lift - GRIPPER_CLEARANCE_MM);
+    const lift = name === 'park' || name === 'idle' ? pose.vgr_lift : Math.max(GRIPPER_TRAVEL_LIFT_MM, pose.vgr_lift - GRIPPER_CLEARANCE_MM);
     moves['gripper ' + name] = { station: 'VGR', steps: gripperSteps({ ...pose, vgr_lift: lift }) };
   }
   for (const [name, pose] of Object.entries(poses.HBW ?? {})) {

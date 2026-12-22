@@ -88,6 +88,19 @@ def joint_motion(joint: dict, value: float) -> Matrix:
     )
 
 
+def height_at(triangle: list[Vector], x: float, z: float) -> float | None:
+    """Height of a triangle straight above or below (x, z); None beside it."""
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = triangle
+    det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+    if abs(det) < 1e-15:
+        return None
+    u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det
+    v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det
+    if u < 0 or v < 0 or u + v > 1:
+        return None
+    return u * ay + v * by + (1 - u - v) * cy
+
+
 @cache
 def read_glb(path: Path) -> tuple[dict, bytes]:
     """The JSON of a glTF binary and the whole file. Kept in memory: the callers ask for one mesh after the other."""
@@ -110,6 +123,19 @@ def digest(parts_dir: Path = PARTS_DIR, joints_file: Path = JOINTS_FILE) -> str:
         found = pointer[1].decode() if pointer else hashlib.sha256(data).hexdigest()
         hashes.append(f"{path.name} {found}")
     return hashlib.sha256("\n".join(hashes).encode()).hexdigest()
+
+
+def with_followers(
+    joints: dict[str, dict], values: dict[str, float]
+) -> dict[str, float]:
+    """values, and those of the joints that others turn: such a joint has "follows" and never a value of its own."""
+    found = dict(values)
+    for name, joint in joints.items():
+        leader = joint.get("follows", {}).get("joint")
+        if leader in values:
+            turned = values[leader] - joints[leader]["rest"]
+            found[name] = joint["rest"] + joint["follows"]["ratio"] * turned
+    return found
 
 
 class Model:
@@ -248,6 +274,26 @@ class Model:
         """Height of the highest face of the meshes below names straight above or below (x, z), in metres."""
         return self.highest(names, values, [(x, z)])
 
+    def bottom(
+        self, names: list[str], values: dict[str, float], x: float, z: float
+    ) -> float:
+        """Height of the lowest face of the meshes below names straight above or below (x, z), in metres."""
+        heights = [
+            height
+            for node in (node for name in names for node in self.subtree(name))
+            if node in self.meshes
+            for triangle in self.triangles(node)
+            if (
+                height := height_at(
+                    [self.point(node, values, p) for p in triangle], x, z
+                )
+            )
+            is not None
+        ]
+        if not heights:
+            raise ValueError(f"no face of {names} above or below {(x, z)}")
+        return min(heights)
+
     def highest(
         self,
         names: list[str],
@@ -269,17 +315,13 @@ class Model:
                 continue
             m = self.world(node, values)
             for triangle in self.triangles(node):
-                (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (
-                    transform(m, p) for p in triangle
-                )
-                det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
-                if abs(det) < 1e-15 or max(ay, by, cy) <= best:
+                corners = [transform(m, p) for p in triangle]
+                if max(y for _, y, _ in corners) <= best:
                     continue
                 for x, z in under:
-                    u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det
-                    v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det
-                    if u >= 0 and v >= 0 and u + v <= 1:
-                        best = max(best, u * ay + v * by + (1 - u - v) * cy)
+                    height = height_at(corners, x, z)
+                    if height is not None:
+                        best = max(best, height)
         if best == -math.inf:
             raise ValueError(f"no face of {names} above or below {spots[0]}")
         return best

@@ -75,6 +75,11 @@ export class Joints {
         chain: joint.links ? chainOf(root.getObjectByName(joint.links)) : null,
       });
     }
+    /** Which joints a joint turns with it. @type {Map<string, { name: string, ratio: number }[]>} */
+    this.followers = new Map();
+    for (const { name, follows } of this.byName.values()) {
+      if (follows) this.followers.set(follows.joint, [...(this.followers.get(follows.joint) ?? []), { name, ratio: follows.ratio }]);
+    }
   }
 
   /** @param {string} name */
@@ -96,6 +101,9 @@ export class Joints {
       joint.object.quaternion.copy(joint.restQuaternion).multiply(new THREE.Quaternion().setFromAxisAngle(joint.axis, THREE.MathUtils.degToRad(delta)));
     }
     if (joint.chain) runChain(joint.chain, delta * (joint.belt_mm_per_deg ?? 0) * MM);
+    for (const follower of this.followers.get(name) ?? []) {
+      this.setJoint(follower.name, (this.byName.get(follower.name)?.rest ?? 0) + follower.ratio * delta);
+    }
     return true;
   }
 

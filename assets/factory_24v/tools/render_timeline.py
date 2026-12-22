@@ -34,7 +34,6 @@ timelines/playback.py; --dump writes the world matrices for other checks.
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import math
 import re
@@ -58,6 +57,9 @@ sys.path[:0] = [str(ASSET_DIR), str(ASSET_DIR / "timelines")]
 import glb
 from playback import Playback
 
+if bpy is not None:
+    from posing import PosedParts, from_gltf, matrix_from_gltf, put
+
 MM = 0.001
 # From the front like FRONT_DIRECTION of factory.html, but higher and from the left: from straight ahead the
 # gripper hides the oven, and the open side of the warehouse rack (it is on the left) is not seen.
@@ -73,157 +75,23 @@ MODEL_NOTE = "States and times are recorded; the moves between them are a model.
 # --- The scene in Blender -------------------------------------------------------
 
 
-def from_gltf(v) -> Vector:
-    return Vector((v[0], -v[2], v[1]))
-
-
-def matrix_from_gltf(m: list[list[float]]) -> Matrix:
-    """A transform between two frames in glTF axes as one between the same frames in Blender axes."""
-    axes = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-    return axes @ Matrix(m) @ axes.transposed()
-
-
 class Scene:
-    """The imported parts. Playback says where joints and workpieces are; belt links and hoses are bent here.
-
-    World matrices are worked out in Playback and not by the dependency graph: pieces that change their
-    parent would make Blender rebuild its graph.
-    """
+    """The imported parts at a time of the timeline: Playback has the values and the workpieces, PosedParts sets them."""
 
     def __init__(self, nodes: dict, playback: Playback) -> None:
         self.nodes = nodes
         self.playback = playback
         self.duration = playback.duration
-        self.problems: list[str] = []
-        self.joints = {name: joint for name, joint in playback.model.joints.items() if name in nodes}
-        self.problems += [f"no joint node {name}" for name in playback.model.joints if name not in nodes]
-        self.chains = {name: chain for name, joint in self.joints.items() if joint.get("links") for chain in [self._chain(joint["links"])] if chain}
-        self.hoses = [hose for node in nodes.values() if node.get("flex_points") for hose in [self._hose(node)] if hose]
+        self.parts = PosedParts(nodes, playback.model.joints)
         for piece in playback.home:
             nodes[piece].parent = None
 
-    def world(self, name: str) -> Matrix:
-        return matrix_from_gltf(self.playback.world(name))
-
-    def _chain(self, group_name: str) -> dict | None:
-        group = self.nodes.get(group_name)
-        links = [] if group is None else [node for node in self.nodes.values() if node.parent == group]
-        if len(links) < 3:
-            self.problems.append(f"no belt links {group_name}")
-            return None
-        links.sort(key=lambda node: int((re.search(r"(\d+)$", node.name) or [0, 0])[1]))
-        rest = [node.matrix_basis.decompose() for node in links]
-        return {"links": links, "rest": rest, "pitch": (rest[0][0] - rest[1][0]).length}
-
-    def _run_chain(self, joint: dict, chain: dict) -> None:
-        """Every link goes along the loop to where the links ahead of it are at rest."""
-        turned = self.playback.values.get(joint["name"], joint["rest"]) - joint["rest"]
-        steps = turned * joint["belt_mm_per_deg"] * MM / chain["pitch"]
-        whole, rest = math.floor(steps), chain["rest"]
-        share = steps - whole
-        for i, node in enumerate(chain["links"]):
-            here, turn, scale = rest[(i + whole) % len(rest)]
-            there, next_turn, _ = rest[(i + whole + 1) % len(rest)]
-            put(node, Matrix.LocRotScale(here.lerp(there, share), turn.slerp(next_turn, share), scale))
-
-    def _hose(self, node) -> dict | None:
-        anchors = []
-        for point in node["flex_points"]:
-            holder = self.nodes.get(point["node"])
-            if holder is None:
-                self.problems.append(f"{node.name}: no node {point['node']}")
-                return None
-            anchors.append((point["node"], Vector(point["mm"]) * MM))
-        family = [node, *node.children_recursive]
-        materials = [m for item in family if item.type == "MESH" for m in item.data.materials]
-        for item in family:
-            item.hide_render = True
-        rings = max(16, 12 * len(anchors)) + 1
-        mesh = bpy.data.meshes.new(node.name + "_flex")
-        faces = [
-            (r * TUBE_SIDES + s, r * TUBE_SIDES + (s + 1) % TUBE_SIDES, (r + 1) * TUBE_SIDES + (s + 1) % TUBE_SIDES, (r + 1) * TUBE_SIDES + s)
-            for r in range(rings - 1)
-            for s in range(TUBE_SIDES)
-        ]
-        mesh.from_pydata([(0.0, 0.0, 0.0)] * (rings * TUBE_SIDES), [], faces)
-        mesh.polygons.foreach_set("use_smooth", [True] * len(faces))
-        for material in materials[:1]:
-            mesh.materials.append(material)
-        tube = bpy.data.objects.new(mesh.name, mesh)
-        bpy.context.scene.collection.objects.link(tube)
-        return {"mesh": mesh, "anchors": anchors, "rings": rings, "radius": node.get("flex_radius_mm", 2.0) * MM, "points": None}
-
-    def _bend_hoses(self) -> None:
-        for hose in self.hoses:
-            points = [self.world(holder) @ local for holder, local in hose["anchors"]]
-            if hose["points"] and all((a - b).length < 1e-6 for a, b in zip(points, hose["points"])):
-                continue
-            hose["points"] = points
-            flat = [c for v in tube_vertices(points, hose["rings"], hose["radius"]) for c in v]
-            hose["mesh"].vertices.foreach_set("co", flat)
-            hose["mesh"].update()
-
     def set_state(self, t: float) -> None:
         self.playback.at(t)
-        for name in self.joints:
-            put(self.nodes[name], matrix_from_gltf(self.playback.local(name)))
-        for name, chain in self.chains.items():
-            self._run_chain(self.joints[name], chain)
+        # A piece changes what it hangs on; with its place in the world Blender need not build its graph again.
         for piece in self.playback.home:
-            put(self.nodes[piece], self.world(piece))
-        self._bend_hoses()
-
-
-def put(node, matrix: Matrix) -> None:
-    # An unchanged matrix is not written, so that the renderer has less to update.
-    if node.matrix_basis != matrix:
-        node.matrix_basis = matrix
-
-
-TUBE_SIDES = 10
-
-
-def curve_points(points: list, count: int) -> list:
-    """count points at equal distances on the centripetal Catmull-Rom curve of three.js through points."""
-    ends = [points[0] * 2 - points[1], *points, points[-1] * 2 - points[-2]]
-    fine = [points[0].copy()]
-    for p0, p1, p2, p3 in zip(ends, ends[1:], ends[2:], ends[3:]):
-        d0, d1, d2 = (math.sqrt((b - a).length) for a, b in ((p0, p1), (p1, p2), (p2, p3)))
-        # The same guards as three.js against control points that are repeated.
-        d1 = d1 if d1 >= 1e-4 else 1.0
-        d0 = d0 if d0 >= 1e-4 else d1
-        d2 = d2 if d2 >= 1e-4 else d1
-        m1 = ((p1 - p0) / d0 - (p2 - p0) / (d0 + d1) + (p2 - p1) / d1) * d1
-        m2 = ((p2 - p1) / d1 - (p3 - p1) / (d1 + d2) + (p3 - p2) / d2) * d1
-        for i in range(1, 41):
-            u = i / 40
-            fine.append(p1 + m1 * u + (p2 * 3 - p1 * 3 - m1 * 2 - m2) * u**2 + (p1 * 2 - p2 * 2 + m1 + m2) * u**3)
-    along = [0.0]
-    for a, b in itertools.pairwise(fine):
-        along.append(along[-1] + (b - a).length)
-    found, k = [], 0
-    for i in range(count):
-        want = along[-1] * i / (count - 1)
-        while k < len(along) - 2 and along[k + 1] < want:
-            k += 1
-        found.append(fine[k].lerp(fine[k + 1], (want - along[k]) / max(along[k + 1] - along[k], 1e-12)))
-    return found
-
-
-def tube_vertices(points: list, rings: int, radius: float) -> list:
-    centres = curve_points(points, rings)
-    tangents = [(centres[min(i + 1, rings - 1)] - centres[max(i - 1, 0)]).normalized() for i in range(rings)]
-    side = tangents[0].orthogonal().normalized()
-    found = []
-    for i, (centre, tangent) in enumerate(zip(centres, tangents)):
-        if i:
-            # Carried along the curve without twist, so that the tube does not wring itself.
-            side = (tangents[i - 1].rotation_difference(tangent) @ side).normalized()
-        other = tangent.cross(side)
-        for k in range(TUBE_SIDES):
-            angle = 2 * math.pi * k / TUBE_SIDES
-            found.append(centre + (side * math.cos(angle) + other * math.sin(angle)) * radius)
-    return found
+            put(self.nodes[piece], matrix_from_gltf(self.playback.world(piece)))
+        self.parts.pose(self.playback.values)
 
 
 # --- In Blender ----------------------------------------------------------------
@@ -267,7 +135,7 @@ def check_joints(scene: Scene, times: list[float]) -> None:
         scene.set_state(t)
         bpy.context.view_layer.update()
         worst = (0.0, "")
-        for name in scene.joints:
+        for name in scene.parts.joints:
             # A point 100 mm off the origin of the node also shows a wrong turn.
             wanted = from_gltf(glb.transform(scene.playback.world(name), (0.1, 0.1, 0.1)))
             found = scene.nodes[name].matrix_world @ from_gltf((0.1, 0.1, 0.1))
@@ -287,7 +155,7 @@ def dump(scene: Scene, path: Path, times: list[float]) -> None:
             {
                 "t": t,
                 "nodes": {name: [list(row) for row in node.matrix_world] for name, node in scene.nodes.items()},
-                "hoses": {hose["mesh"].name: [list(v.co) for v in hose["mesh"].vertices] for hose in scene.hoses},
+                "hoses": {hose["mesh"].name: [list(v.co) for v in hose["mesh"].vertices] for hose in scene.parts.hoses},
             }
         )
     path.write_text(json.dumps(found))
@@ -332,7 +200,7 @@ def work(args: argparse.Namespace) -> None:
     nodes = import_parts(json.loads(args.assembly.read_text()), args.model_dir)
     model = glb.Model(args.model_dir / "parts", json.loads(args.joints.read_text())["joints"])
     scene = Scene(nodes, Playback(model, json.loads(args.timeline.read_text())))
-    for problem in scene.problems:
+    for problem in scene.parts.problems:
         print(f"PROBLEM {problem}", flush=True)
     print(f"LOADED {len(nodes)} nodes in {time.monotonic() - started:.0f} s", flush=True)
     jobs = [(int(number), float(t)) for number, t in (job.split(":") for job in args.jobs.split(",") if job)]

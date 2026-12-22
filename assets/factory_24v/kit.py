@@ -88,8 +88,22 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     # Flat cable as cables.py draws it: PVC with a slight gloss, lighter than the tray in photo 1 and in the
     # official top-down photo; the dark line between two pairs of conductors; the red conductor 1.
     "ribbon_flat": ("#b6bcb8", 0.0, 0.36, 0.0),
-    "ribbon_groove": ("#8b8e91", 0.0, 0.45, 0.0),
-    "ribbon_mark": ("#b5303a", 0.0, 0.4, 0.0),
+    "ribbon_groove": ("#a2a7a5", 0.0, 0.45, 0.0),
+    "ribbon_mark": ("#b9666a", 0.0, 0.4, 0.0),
+    # Wires and strands of the stations: paler and warmer than the PLC wiring. Peaks across the packs at the warehouse and
+    # the sorting line in photos 1 and 3.
+    "coded_brown": ("#8a4a30", 0.0, 0.45, 0.0),
+    "coded_red": ("#b0502c", 0.0, 0.45, 0.0),
+    "coded_orange": ("#cc7f3a", 0.0, 0.45, 0.0),
+    "coded_yellow": ("#d8b05c", 0.0, 0.45, 0.0),
+    "coded_green": ("#6f9160", 0.0, 0.45, 0.0),
+    "coded_blue": ("#36568a", 0.0, 0.45, 0.0),
+    "coded_violet": ("#544c6a", 0.0, 0.45, 0.0),
+    "coded_grey": ("#99948f", 0.0, 0.45, 0.0),
+    "coded_white": ("#dcd7cb", 0.0, 0.45, 0.0),
+    "coded_black": ("#28221e", 0.0, 0.45, 0.0),
+    # Print on the grey cables: faded, not black (photos 2 and 3).
+    "ribbon_print": ("#6f7274", 0.0, 0.5, 0.0),
     "hose_blue": ("#244b92", 0.0, 0.3, 0.0),
     "circuit_board": ("#1c6b34", 0.0, 0.4, 0.0),
     "solder": ("#c9cbcc", 1.0, 0.4, 0.0),
@@ -455,6 +469,8 @@ def text(
     curve.align_y = "CENTER"
     curve.extrude = depth * MM / 2
     curve.shear = shear
+    # Blender cuts each curve of a letter into 12 pieces; nobody sees that on a print of a few millimetres.
+    curve.resolution_u = 2 if size < 4.0 else 4
     drawn = bpy.data.objects.new(name, curve)
     bpy.context.scene.collection.objects.link(drawn)
     mesh = bpy.data.meshes.new_from_object(drawn.evaluated_get(bpy.context.evaluated_depsgraph_get()))

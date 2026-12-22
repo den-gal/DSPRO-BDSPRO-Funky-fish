@@ -127,7 +127,8 @@ A hose node with the extras `flex_points` and `flex_radius_mm` is drawn as a tub
 the named node, in Blender axes (see the section "Flexible hoses" in `parts/pneumatics.md`).
 The page hides the exported mesh of the hose. It builds the tube again when one of its points moves.
 In the exported pose the tube and the exported mesh are the same curve.
-Now: `hose_vgr_vacuum`, `hose_mpo_vacuum`, `hose_mpo_feeder_piston`.
+Now: `hose_vgr_vacuum`, `hose_mpo_vacuum`, `hose_mpo_ejector`, `hose_mpo_lower`, and wires that ride with an axis.
+The renderers in Blender do the same: `assets/factory_24v/posing.py`.
 
 ## The orders
 
@@ -155,7 +156,7 @@ uv run python assets/factory_24v/timelines/make_orders.py
 
 The positions come from the named poses (positions of the PLC). Where these are not exact enough, `order.py` measures on the
 part files: how far a lift goes down, how far a belt runs. All stations end where they began: the arm of the gripper to
-the front (pose `VGR.idle`), the crane of the oven over the turntable (`MPO.idle`), the crane of the warehouse at `HBW.park`.
+the front (pose `VGR.idle`), the crane of the oven over the turntable (`MPO.idle`), the crane of the warehouse at its switches (`HBW.idle`).
 
 **Speeds.** `LIMITS` in `joints.py` has the speed and the acceleration of each joint, and the source of each number. The order
 and the page both read them from `joints.json`. A move of 100 mm at 18 mm/s needs 5.8 s, so slot A1 is faster than A3. The camera
@@ -163,12 +164,12 @@ frames show about half the speed of the data sheet, which is for a motor without
 
 | Move | Order | Recording |
 |---|---|---|
-| Start until the container of A1 is at the gripper | 26 s | 26 s |
-| The same for B3 | 45 s | 46 s (`errors/color_recognition_failure`) |
-| Gripper turns from the front to the conveyor | 17.2 s | 16.8 s |
+| Start until the container of A1 is at the gripper | 24 s | 26 s |
+| The same for B3 | 44 s | 46 s (`errors/color_recognition_failure`) |
+| Gripper turns from the front to the conveyor | 17.7 s | 16.8 s |
 | Gripper from the conveyor to the oven | 14.7 s | 14.0 s |
 | Puck in the oven until the crane is there | 15.8 s | 15.2 s |
-| Whole order, A1, white | 146 s | 159 s |
+| Whole order, A1, white | 145 s | 159 s |
 
 The factory waits longer when it takes a puck (1 to 2 s) and at the NFC reader (8 s, in the order 1.5 s).
 The times for baking (4 s) and for the saw (2 s) are not measured.
@@ -199,19 +200,23 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 
 ## Known limits
 
-- The belts of the MPO and of the sorting line run link by link (`links` in `joints.json`). The belt of the HBW is one mesh and does not move
-  until the part has separate links and `joints.json` names them.
+- The belts of the MPO and of the sorting line run link by link (`links` in `joints.json`). The belt of the HBW is two smooth cords:
+  its drum and wheels turn, the cords do not.
 - A hand-over does not tilt a piece. The puck slides down the chute without leaning, and cuts about 2 mm into
   the lip of the turntable and the roof of the conveyor.
 - `assets/factory_24v/tools/check_motion.py` lists what passes through what in a timeline. What is left is
   mostly geometry of the 9 V CAD, for example the switches beside the turntable.
-- The zero of `vgr_lift` is fitted, not measured (`joints.md`). With it, the PLC heights agree with the
-  model within 8 mm (the reject bin does not: 25 mm). `order.py` calculates the lift itself.
-- Row C: the fork must go 3.8 mm lower than the soft limit of the PLC lets it. It stops at the limit and sits this deep in the container.
-  `make_orders.py` prints a warning.
+- The PLC heights of `vgr_lift` agree with the model within 8 mm (the reject bin does not: 25 mm).
+  `order.py` calculates the lift itself.
+- The plate of the fork goes into the channel in the underside of the container. Row C needs this: below the container
+  the lift would pass its soft limit.
 - The tool closes in, but there is no vacuum or contact. A hand-over happens at the time of the timeline, also if the tool is not there.
 - In some poses of the grippers a hose passes 10 to 25 mm through the rotor or the vertical arm,
   and its length changes between 94 and 119 % of the length in the exported pose. A real hose keeps its length.
 - The speeds of the turntable, the cylinders and the saw are estimates.
-- `check_motion.py` finds the same 45 contacts in the recorded order and in an order of slot A1. Six of them are new since
-  the turntable turns back: it touches its two switches again. An order of row C has 8 more, all from the fork in the container.
+- `check_motion.py` finds 16 contacts in an order, all at the oven station. None can be avoided by another movement:
+  - 10 (and 2 of the puck among them): the platform of the turntable sweeps through its two switches. The CAD draws them
+    18 mm too high; a camera frame of the real turntable shows nothing there.
+  - 3: the feeder and the crane press their end switches. This is real.
+  - 1: the saw is 2.5 mm in the puck while it works.
+  - 2: the puck cannot tilt over the lip of the turntable (see above).
