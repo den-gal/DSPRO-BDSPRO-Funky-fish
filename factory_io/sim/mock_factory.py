@@ -19,8 +19,9 @@ What each station reports, and when, is in factory_state/. This module adds how 
 - f/i/order is sent at once, and every second while the order is IN_PROCESS.
 - One order at a time. A second one waits; what the real factory does with it is not known.
 
-It is a normal order each time: nothing fails, and every order takes the time of the 3D model, which is a
-little faster than the real one (145 s against 159 s for the recorded order). i/bme680 and i/ldr are not sent.
+It is a normal order each time: nothing fails, and every order of a slot and colour takes the same time, that of
+the 3D model. It is too fast: until the delivery the four recorded orders needed 152 to 182 s, the model
+133 to 153 s, 19 to 33 s less for the same slot. So do not learn step durations from it. i/bme680 and i/ldr are not sent.
 """
 
 import heapq

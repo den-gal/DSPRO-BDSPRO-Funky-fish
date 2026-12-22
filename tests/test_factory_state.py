@@ -111,7 +111,7 @@ def test_the_delivery_is_occupied_until_the_piece_is_taken_away() -> None:
     assert factory.stations["dso"] == StationState(code=1)
 
 
-def test_the_first_slot_of_the_colour_is_taken_as_the_real_factory_does() -> None:
+def test_the_first_slot_of_the_colour_is_taken_unless_one_is_named() -> None:
     factory = Factory(PLANS)
     assert factory.place_order("white", 0.0).plan.slot == "A1"
     assert factory.place_order("white", 1.0).plan.slot == "A2"

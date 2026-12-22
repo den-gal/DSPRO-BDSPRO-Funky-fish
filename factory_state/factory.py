@@ -90,7 +90,8 @@ class Factory:
     ) -> PlacedOrder:
         """Take the first piece of this colour, or the one in slot. The order starts when the one before it is over."""
         taken = {order.plan.slot for order in self.orders}
-        # The real factory does not get a slot either: it takes the first one of the colour.
+        # The real factory does not get a slot either. In six of seven recorded orders it took the first one of the
+        # colour; once (TwoOrdersComplete, white) it took A3 with another in A1. Its rule is not known.
         wanted = [
             name
             for name, colour_there in sorted(self.rack.items())
