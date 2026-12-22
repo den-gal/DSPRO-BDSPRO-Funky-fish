@@ -11,8 +11,9 @@ Everything that talks MQTT to the factory, or stands in for it.
 | `record/runs.py` | Where a run writes its output; the `run.json` manifest |
 | `sim/mock_broker.py` | A local MQTT broker (mosquitto on loopback) that stands in for the factory's broker at home |
 | `sim/replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
-| `sim/mock_camera.py` | A virtual pan-tilt camera on the mock broker: `o/ptu` moves it, `i/ptu/pos` reports it. With `--frames datasets/camera/poses/poses.jsonl` it also publishes on `i/cam` the recorded frame nearest to its pose; with `--room-view` a drawn room instead. With `--viewer` it serves the 3D model itself, turned from its own state, so the model also shows the camera on its way |
-| `sim/room_view.py` | The picture behind `mock_camera --room-view`: an empty room with a marker where each station is seen, drawn for the pose the camera points at, also in the middle of a move. A stand-in until a real view or a factory model replaces it |
+| `sim/mock_camera.py` | A virtual pan-tilt camera on the mock broker: `o/ptu` moves it, `i/ptu/pos` reports it. With `--frames datasets/camera/poses/poses.jsonl` it also publishes on `i/cam` the recorded frame nearest to its pose; with `--room-view` a drawn room instead, and with `--model-view` the 3D model seen by its own camera. With `--viewer` it serves the 3D model itself, turned from its own state, so the model also shows the camera on its way |
+| `sim/room_view.py` | The picture behind `mock_camera --room-view`: an empty room with a marker where each station is seen, drawn for the pose the camera points at, also in the middle of a move. It needs no browser, unlike `--model-view` |
+| `camera/model_view.py` | The picture behind `mock_camera --model-view`: asks the open page `/factory` for it, frame by frame |
 | `camera/viewer.py` | A local page with the 3D model of the camera station, turned to the position on `i/ptu/pos`, and the latest frame of `i/cam` beside it. At `/factory` the same for the whole factory, from the parts in `assets/factory_24v/assembly.json`, with the view of the station's camera beside its picture; `?timeline=demo` plays a timeline of `assets/factory_24v/timelines/` (`docs/factory_model/animation.md`). Serves the web-weight parts of `parts_web/` where they exist, gzipped. Read-only |
 
 One rule: `experiments/` at the repo root may import from here, never the
@@ -63,6 +64,17 @@ To let NES, a capture or an experiment consume the simulation, set
 - Only the camera reacts. An order published to the mock broker reaches
   nobody: the stations are a recording.
 
+- With `--model-view` the mock camera sends what the camera of the 3D model sees:
+
+  ```sh
+  uv run python -m factory_io.sim.mock_camera --model-view   # then open http://localhost:8137/factory
+  ```
+
+  The page draws the pictures, so i/cam is silent until it is open. Commands
+  on `o/ptu` turn the camera, and what moves on the page, an order from the
+  rack for example, moves in the frames. A page in the background goes on. Of two open pages
+  only the one opened last gives pictures. The pictures are cleaner than
+  those of the real camera: no blur, no bent lines, no room behind the factory.
 - The mock broker only listens on loopback and refuses any other address,
   so it cannot stand in for the real factory broker by accident.
 - It refuses to start when something already listens on the port (often a

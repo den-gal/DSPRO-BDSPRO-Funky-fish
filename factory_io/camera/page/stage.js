@@ -152,6 +152,8 @@ export class Stage {
     );
     /** @type {THREE.LineSegments | null} */
     this.overlay = null;
+    /** What lensPicture() draws with; made for the first picture. @type {{ light: THREE.WebGLRenderTarget, picture: THREE.WebGLRenderTarget, output: OutputPass } | null} */
+    this.film = null;
 
     // Multisampled, because the composer's targets do not get the antialiasing of the canvas.
     const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -269,6 +271,33 @@ export class Stage {
     this.lensShown = on;
     if (this.overlay) this.overlay.visible = on;
     this.invalidate();
+  }
+
+  /** What the camera of the station takes: a frame in its own size, whatever the window shows.
+   * @returns {Promise<Uint8Array>} RGBA, rows from the bottom up */
+  async lensPicture() {
+    const { renderer } = this;
+    const { width, height } = LENS;
+    // Like the big picture: light is added up in linear colours, then turned into those of a screen.
+    this.film ??= {
+      light: new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 }),
+      picture: new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }),
+      output: new OutputPass(),
+    };
+    const { light, picture, output } = this.film;
+    output.renderToScreen = false;
+    // The shadow map may be that of a single station; this camera sees them all.
+    if (this.isolated !== null) renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(light);
+    renderer.render(this.scene, this.lens);
+    if (this.isolated !== null) renderer.shadowMap.needsUpdate = true;
+    output.render(renderer, picture, light, 0, false);
+    renderer.setRenderTarget(null);
+    const pixels = new Uint8Array(4 * width * height);
+    // Waiting for the graphics card would make the big picture stumble. A hidden page has none, and its timers sleep.
+    if (document.hidden) renderer.readRenderTargetPixels(picture, 0, 0, width, height, pixels);
+    else await renderer.readRenderTargetPixelsAsync(picture, 0, 0, width, height, pixels);
+    return pixels;
   }
 
   // --- Moving the eye ---

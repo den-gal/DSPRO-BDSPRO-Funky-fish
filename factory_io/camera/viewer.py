@@ -36,6 +36,12 @@ from urllib.parse import unquote, urlsplit
 import paho.mqtt.client as mqtt
 
 from factory_io.camera.cam_frame import CAM_TOPIC
+from factory_io.camera.model_view import (
+    LARGEST_PICTURE_BYTES,
+    PAGE_HEADER,
+    PICTURE_PATH,
+    ModelView,
+)
 from factory_io.camera.ptu_client import PTU_POSITION_TOPIC
 from factory_io.camera.ptu_position import PtuPosition
 from settings import REPO_ROOT, factory_broker, setting
@@ -67,6 +73,8 @@ DEFAULT_PORT = 8137
 
 # An idle event stream is only noticed as dead when something is written to it.
 KEEPALIVE_INTERVAL_S = 15.0
+# How long a page that draws the camera picture is kept waiting for the next one.
+PICTURE_REQUEST_S = 10.0
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -194,8 +202,12 @@ def make_server(
     assembly: Path = ASSEMBLY_FILE,
     factory_dir: Path = FACTORY_MODEL_DIR,
     timelines_dir: Path = TIMELINES_DIR,
+    model_view: ModelView | None = None,
 ) -> ThreadingHTTPServer:
-    """The HTTP server for the pages, the models, three.js and the streams of poses and frames, on loopback."""
+    """The HTTP server for the pages, the models, three.js and the streams of poses and frames, on loopback.
+
+    With model_view the factory page also draws the picture of the camera.
+    """
     three_root = three_dir.resolve()
     factory_root = factory_dir.resolve()
     timelines_root = timelines_dir.resolve()
@@ -257,6 +269,34 @@ def make_server(
         def do_HEAD(self) -> None:
             # The factory page asks for the sizes of the parts first, to load the light ones first.
             self.send_file(file_for(unquote(urlsplit(self.path).path)), with_body=False)
+
+        def do_POST(self) -> None:
+            page = self.headers.get(PAGE_HEADER)
+            length = self.headers.get("Content-Length", "")
+            if self.path != PICTURE_PATH:
+                self.send_error(404)
+            elif not page or not length.isdecimal():
+                self.send_error(400)
+            elif int(length) > LARGEST_PICTURE_BYTES:
+                self.send_error(413)
+            else:
+                picture = self.rfile.read(int(length))
+                # An answer and not an error status, which every browser would log as a fault of the page.
+                answer = (
+                    model_view.exchange(page, picture, PICTURE_REQUEST_S)
+                    if model_view is not None
+                    else "none"
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(answer)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    self.wfile.write(answer.encode())
+                except BrokenPipeError, ConnectionResetError:
+                    # A page that was closed while it waited.
+                    pass
 
         def send_file(self, file: Path | None, with_body: bool) -> None:
             if file is None or not file.is_file():
@@ -339,7 +379,12 @@ def make_server(
     return Server(("127.0.0.1", port), Handler)
 
 
-def page_server(port: int, feed: LatestFeed, frames: LatestFeed) -> ThreadingHTTPServer:
+def page_server(
+    port: int,
+    feed: LatestFeed,
+    frames: LatestFeed,
+    model_view: ModelView | None = None,
+) -> ThreadingHTTPServer:
     """make_server with the three.js and the model of this checkout; the error says what is missing."""
     three_dir = Path(setting("THREE_JS_DIR"))
     model = model_file()
@@ -347,7 +392,7 @@ def page_server(port: int, feed: LatestFeed, frames: LatestFeed) -> ThreadingHTT
         raise FileNotFoundError(
             f"{model} is missing; build it with assets/factory_24v/build.py"
         )
-    return make_server(feed, port, three_dir, model, frames)
+    return make_server(feed, port, three_dir, model, frames, model_view=model_view)
 
 
 def main() -> int:

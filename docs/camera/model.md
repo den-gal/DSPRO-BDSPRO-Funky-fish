@@ -53,6 +53,7 @@ The page of the station alone shows the part SSC of the same list.
 A part file that is missing is listed as missing; the other parts are shown.
 The box "Model, seen by the camera" shows the model from the node `optical_centre`, beside the latest frame.
 That view has the measured field of view: 49.5 degrees wide and 38.1 degrees high (focal length 347.3 pixels at 320 x 240).
+`mock_camera --model-view` publishes this view as `i/cam` (`factory_io/README.md`).
 The real lens also bends straight lines a little (k1 = -0.17). The view does not show this: near its corners, things are some pixels off.
 Other options in the address: `?station=SSC` starts at a station, `?ao=0` without ambient occlusion, `?lens=0` without the view of the camera, `?exposure=1.2`.
 

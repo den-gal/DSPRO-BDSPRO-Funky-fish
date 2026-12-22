@@ -38,6 +38,12 @@ i/ptu/pos, which still shows the old pose.
 
     uv run python -m factory_io.sim.mock_camera --frames datasets/camera/poses/poses.jsonl
 
+With --model-view the frames are the 3D model of the factory, seen by its own
+camera. The page of the model draws them, so it has to be open in a browser;
+its address is printed. What moves on the page moves in the frames.
+
+    uv run python -m factory_io.sim.mock_camera --model-view
+
 With --viewer the mock camera serves the 3D model itself. The model is its
 hardware: it is turned straight from the state of the mock camera, not from
 i/ptu/pos, so it also shows the camera on its way, at the speed of the move.
@@ -63,6 +69,7 @@ import paho.mqtt.client as mqtt
 
 from factory_io.camera.cam_frame import CAM_TOPIC
 from factory_io.camera.dummy_camera import DummyCamera
+from factory_io.camera.model_view import ModelView
 from factory_io.camera.ptu_client import (
     PTU_COMMAND_TOPIC,
     PTU_POSITION_TOPIC,
@@ -483,6 +490,11 @@ def argument_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="publish frames on i/cam: a drawn empty room with a marker per station, turned to where the camera points",
     )
+    frames.add_argument(
+        "--model-view",
+        action="store_true",
+        help="publish frames on i/cam: the 3D model seen by its camera, drawn by the page /factory while it is open in a browser (serves it like --viewer)",
+    )
     parser.add_argument(
         "--frame-interval",
         type=positive_seconds,
@@ -502,8 +514,10 @@ def argument_parser() -> argparse.ArgumentParser:
 
 
 def viewer_port_from_arguments(arguments: list[str]) -> int | None:
-    port: int | None = argument_parser().parse_args(arguments).viewer
-    return port
+    args = argument_parser().parse_args(arguments)
+    port: int | None = args.viewer
+    # The page draws the frames, so there has to be one.
+    return DEFAULT_PORT if port is None and args.model_view else port
 
 
 def show_true_pose(
@@ -518,6 +532,8 @@ def show_true_pose(
 
 def frames_from_arguments(arguments: list[str]) -> tuple[FrameSource | None, float]:
     args = argument_parser().parse_args(arguments)
+    if args.model_view:
+        return ModelView(), args.frame_interval
     return (room_view_frame if args.room_view else args.frames), args.frame_interval
 
 
@@ -542,11 +558,20 @@ def delay_from_arguments(arguments: list[str]) -> MoveDelay:
     return delay
 
 
+def frame_kind(frames: FrameSource) -> str:
+    if isinstance(frames, ModelView):
+        return "the 3D model seen by its camera"
+    if frames is room_view_frame:
+        return "drawn room with station markers"
+    return "nearest recorded pose"
+
+
 def main() -> int:
     delay = delay_from_arguments(sys.argv[1:])
     start = start_from_arguments(sys.argv[1:])
     frames, frame_interval_s = frames_from_arguments(sys.argv[1:])
     viewer_port = viewer_port_from_arguments(sys.argv[1:])
+    model_view = frames if isinstance(frames, ModelView) else None
     host, port = mock_factory_broker()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
@@ -561,7 +586,7 @@ def main() -> int:
     )
     if frames is not None:
         print(
-            f"frames on {CAM_TOPIC} every {frame_interval_s} s, {'drawn room with station markers' if frames is room_view_frame else 'nearest recorded pose'}",
+            f"frames on {CAM_TOPIC} every {frame_interval_s} s, {frame_kind(frames)}",
             flush=True,
         )
     poses, pictures = LatestFeed(), LatestFeed()
@@ -580,7 +605,7 @@ def main() -> int:
     )
     try:
         if viewer_port is not None:
-            server = page_server(viewer_port, poses, pictures)
+            server = page_server(viewer_port, poses, pictures, model_view)
             # Daemon threads: the page and its feed end with the camera.
             threading.Thread(target=server.serve_forever, daemon=True).start()
             threading.Thread(
@@ -590,6 +615,11 @@ def main() -> int:
                 f"3D model on http://localhost:{viewer_port}, turned from the state of the mock camera",
                 flush=True,
             )
+            if model_view is not None:
+                print(
+                    f"no frames until http://localhost:{viewer_port}/factory is open in a browser",
+                    flush=True,
+                )
         camera.run(host, port, stop)
     except KeyboardInterrupt:
         return 0

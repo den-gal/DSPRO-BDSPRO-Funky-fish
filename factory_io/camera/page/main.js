@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { applyPose, findJoints, followFrames, followPose, showPoseNumbers, showState } from '../station_pose.js';
 import { Hoses, Joints, Player } from '../joint_player.js';
+import { answerPictures, askMockCamera, jpegOf, pauseBeforeRetry } from './camera_picture.js';
 import { element, numberIn } from './dom.js';
 import { Motion } from './motion.js';
 import { OrderStatus } from './order_status.js';
@@ -32,6 +33,8 @@ const TRY_MOVES = [
   ['Belt: stop', 'belt stop'],
 ];
 const TRAY_PART = 'BASE';
+// Between two pictures of the mock camera while the page is hidden.
+const LONGEST_HIDDEN_STEP_S = 1;
 // A page packed into one file (pack_page.py) has no address with options, so it brings its own.
 const query = new URLSearchParams(document.body.dataset.options ?? '');
 for (const [name, value] of new URLSearchParams(location.search)) query.set(name, value);
@@ -279,6 +282,10 @@ async function start() {
   if (!absent.length || motion?.player) setTimeout(() => element('loading', HTMLElement).classList.add('done'), 1500);
   // For a headless browser that takes a screenshot: everything that will be drawn is there.
   document.body.dataset.loaded = 'true';
+  sendPictures().catch((error) => {
+    console.error(error);
+    showNotice('The mock camera gets no picture: ' + error.message);
+  });
 }
 
 // --- Every frame -----------------------------------------------------------------
@@ -294,9 +301,8 @@ function followCamera(seconds) {
   return motion.followCamera(pose.target);
 }
 
-const clock = new THREE.Clock();
-stage.renderer.setAnimationLoop(() => {
-  const seconds = Math.min(clock.getDelta(), 0.1);
+/** Moves the model on by this time; true if it moved. @param {number} seconds */
+function advance(seconds) {
   let modelMoved = followCamera(seconds);
   if (motion) {
     motion.loop = loop.checked && !queue?.orders.length;
@@ -307,6 +313,26 @@ stage.renderer.setAnimationLoop(() => {
     }
     showTransport();
   }
+  return modelMoved;
+}
+
+const clock = new THREE.Clock();
+
+/** The pictures of a mock camera that asks for them, as long as the page is open. */
+async function sendPictures() {
+  const draw = async () => {
+    // A hidden page has no frames, but its factory must go on: the mock camera still sees it.
+    if (document.hidden && advance(Math.min(clock.getDelta(), LONGEST_HIDDEN_STEP_S))) stage.shadowsChanged();
+    return jpegOf(await stage.lensPicture());
+  };
+  if (await answerPictures({ ask: askMockCamera, draw, pause: pauseBeforeRetry }) === 'replaced') {
+    showNotice('Another page gives the mock camera its picture now. Reload this one to take over.');
+  }
+}
+
+stage.renderer.setAnimationLoop(() => {
+  const seconds = Math.min(clock.getDelta(), 0.1);
+  const modelMoved = advance(seconds);
   showState(element('state', HTMLElement), pose.state());
   showState(element('frame-state', HTMLElement), frames.state());
   stage.frame(seconds, modelMoved);
