@@ -9,10 +9,10 @@ from dataclasses import replace
 
 import bmesh
 import bpy
-from mathutils import Vector
-
+import kit
 from kit import MM
-from stations.cad import Cad, Part
+
+from stations.cad import Cad, Part, box_of
 
 # Cylinder of the CAD -> node of the model that its rod moves with. The two vacuum cylinder pairs (gripper robot,
 # oven) are not here: the model has no joint for them.
@@ -41,25 +41,8 @@ BORE, DISC_LENGTH = 13.0, 5.0
 RED, BLACK = "color_ff0000", "color_666666"
 
 
-def _pieces(built: bmesh.types.BMesh) -> list[list[bmesh.types.BMFace]]:
-    """Faces that hang together and have one colour."""
-    seen: set[int] = set()
-    found = []
-    for first in built.faces:
-        if first.index in seen:
-            continue
-        seen.add(first.index)
-        piece, stack = [], [first]
-        while stack:
-            face = stack.pop()
-            piece.append(face)
-            for edge in face.edges:
-                for other in edge.link_faces:
-                    if other.index not in seen and other.material_index == first.material_index:
-                        seen.add(other.index)
-                        stack.append(other)
-        found.append(piece)
-    return found
+def _one_colour(face: bmesh.types.BMFace, other: bmesh.types.BMFace) -> bool:
+    return face.material_index == other.material_index
 
 
 def _slides(part: Part, piece: list[bmesh.types.BMFace]) -> bool:
@@ -74,7 +57,7 @@ def _slides(part: Part, piece: list[bmesh.types.BMFace]) -> bool:
 def _with(part: Part, name: str, node: str | None, slides: bool) -> Part:
     built = bmesh.new()
     built.from_mesh(part.mesh)
-    gone = [face for piece in _pieces(built) if _slides(part, piece) != slides for face in piece]
+    gone = [face for piece in kit.patches(built, _one_colour) if _slides(part, piece) != slides for face in piece]
     if len(gone) in (0, len(built.faces)):
         raise RuntimeError(f"{part.name} ({part.article}): rod and barrel are not two bodies")
     bmesh.ops.delete(built, geom=gone, context="FACES")
@@ -84,12 +67,12 @@ def _with(part: Part, name: str, node: str | None, slides: bool) -> Part:
     for made in part.mesh.materials:
         mesh.materials.append(made)
     mesh.use_fake_user = True
-    points = [part.matrix @ vertex.co / MM for vertex in mesh.vertices]
-    low, high = (Vector(tuple(pick(point[axis] for point in points) for axis in range(3))) for pick in (min, max))
+    low, high = box_of([part.matrix @ vertex.co / MM for vertex in mesh.vertices])
     return replace(part, name=f"{part.name}_{name}", node=node, low=low, high=high, mesh=mesh)
 
 
 def rods_apart(cad: Cad) -> None:
+    cad.must_match(names=(*RODS, *SPRINGS))
     parts: list[Part] = []
     for part in cad.parts:
         if part.name in RODS:

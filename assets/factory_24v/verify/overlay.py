@@ -3,8 +3,8 @@
     BLENDER=/path/to/blender uv run --group model python assets/factory_24v/verify/overlay.py OUT_DIR \
         --refs photo_01,frame_16 [--parts DIR] [--joints FILE] [--crop X0,Y0,X1,Y1] [--set vgr_lift=40]
 
-A reference is photo_01 .. photo_05, top (official picture from above), video (frame 43 of our video), or frame_N:
-frame N of the 49 frames of the pan-tilt camera with a known position. For each it writes OUT_DIR/REF.jpg: the
+A reference is the name of a file in cameras/ (photo_01, top: official picture from above, video: frame 43 of our
+video) or frame_N: frame N of the 49 frames of the pan-tilt camera with a known position. For each it writes OUT_DIR/REF.jpg: the
 picture, the model, both mixed, and the picture with the outlines of the parts of the model.
 
 The pictures are not in the repository: `uv run python -m datasets.fetch` gets them (datasets/README.md).
@@ -21,19 +21,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cameras  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+import cameras
+import layout
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-EXTERNAL = REPO_ROOT / "datasets" / "external"
-PICTURES = {
-    **{f"photo_0{n}": EXTERNAL / "factory_photos" / f"photo_0{n}.jpg" for n in range(1, 6)},
-    "top": EXTERNAL / "official_images" / "high_quality" / "official_560840_plc_1302x968.jpg",
-    "video": EXTERNAL / "factory_video" / "video" / "frames" / "f_0043.jpg",
-}
-POSE_FRAMES = REPO_ROOT / "datasets" / "camera" / "poses" / "poses.jsonl"
-# build.py puts the underside of the case at 0 (parts/base.py).
-UNDERSIDE_Z = 37.0
+REPO_ROOT = cameras.REPO_ROOT
+PICTURES = cameras.pictures()
+POSE_FRAMES = REPO_ROOT / cameras.load(cameras.RIG)["picture"]
 # Wider than the picture, so that bending to the lens finds model outside the straight picture.
 MARGIN = 1.35
 
@@ -50,7 +44,7 @@ def reference(name: str, rig: dict | None = None) -> tuple[np.ndarray, dict, dic
     """The picture, its camera, and the joint values that belong to it."""
     if name.startswith("frame_"):
         row = pose_frames()[int(name.removeprefix("frame_"))]
-        rig = rig or cameras.load("pan_tilt")
+        rig = rig or cameras.load(cameras.RIG)
         pan, tilt = row["pan_deg"], row["tilt_deg"]
         real = cameras.real_angles(rig, pan, tilt)
         return decode(row), cameras.at(rig, pan, tilt), dict(zip(("pan", "tilt"), real))
@@ -62,16 +56,17 @@ def reference(name: str, rig: dict | None = None) -> tuple[np.ndarray, dict, dic
 
 
 def at_rest(joints: Path) -> dict[str, float]:
-    """The axes as the factory stands when nothing runs: the pose "idle" of each station."""
+    """The axes as the factory stands when nothing runs: the pose "idle" of each station. A station without one stands
+    as it was exported, which posing.py does for every joint that has no value."""
     poses = json.loads(joints.read_text())["poses"]
-    return {joint: value for station in poses.values() for joint, value in (station.get("idle") or station.get("park") or {}).items()}
+    return {joint: value for station in poses.values() for joint, value in station.get("idle", {}).items()}
 
 
 def render(shots: list[dict], parts: Path, joints: Path, work: Path, samples: int = 16, places: bool = False) -> None:
     jobs = work / "jobs.json"
     jobs.write_text(json.dumps({"parts": str(parts), "joints": str(joints), "samples": samples, "shots": shots, "places": places}))
     command = [os.environ.get("BLENDER", "blender"), "-b", "-P", str(Path(__file__).with_name("render.py")), "--", str(jobs)]
-    done = subprocess.run(command, capture_output=True, text=True)
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode or "Traceback" in done.stdout + done.stderr:
         sys.exit("overlay: Blender failed\n" + (done.stdout + done.stderr)[-3000:])
 
@@ -92,7 +87,7 @@ def bend(drawn: np.ndarray, camera: dict, scale: float, nearest: bool = False) -
 def places(prefix: str) -> np.ndarray:
     """The point of the factory, mm, that each pixel of a render shows (render.py with "places")."""
     drawn = cv2.imread(f"{prefix}_places.png", cv2.IMREAD_UNCHANGED)[..., 2::-1].astype(np.float32) / 65535.0
-    return (drawn - 0.5) * 4000.0 + np.array([0.0, 0.0, UNDERSIDE_Z], np.float32)
+    return (drawn - 0.5) * 4000.0 + np.array([0.0, 0.0, layout.CASE_UNDERSIDE], np.float32)
 
 
 def outlines(ids: np.ndarray) -> np.ndarray:

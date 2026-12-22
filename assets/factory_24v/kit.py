@@ -1,19 +1,22 @@
 """Drawing helpers shared by the parts of the factory model.
 
 Every length a caller gives is in millimetres, in the frame of the parent
-object. Blender data is in metres; the conversion happens here and nowhere
-else.
+object. Blender data is in metres; the helpers convert. A helper that a second
+module needs moves here; one with a single user stays with it. The smooth
+curves are in curves.py, the places of the parts in layout.py.
 
 Colours are names of PALETTE. A part that needs a new colour adds it there,
 so that one plastic has one colour in the whole model.
 """
 
+import itertools
 import math
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Sequence
 
 import bmesh
 import bpy
+import curves
 import numpy as np
 from mathutils import Matrix, Vector
 
@@ -24,10 +27,6 @@ MM = 0.001
 FROM_CAD = "fischertechnik CAD of the 9 V factory"
 FROM_PHOTOS = "drawn from photos of our factory; shape simplified, position good to a few centimetres"
 FROM_DATA_SHEET = "drawn from the data sheet of the part; position from photos of our factory"
-
-# Heights in the frame of the factory, which is the frame of the 9 V CAD.
-TRAY_TOP = 63.0
-STATION_PLATE_TOP = 71.0
 
 Point = Sequence[float]
 
@@ -102,6 +101,8 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "coded_grey": ("#99948f", 0.0, 0.45, 0.0),
     "coded_white": ("#dcd7cb", 0.0, 0.45, 0.0),
     "coded_black": ("#28221e", 0.0, 0.45, 0.0),
+    # Plugs of the stations: a duller, bluer green than the bricks (photos 1 to 3, by eye).
+    "plug_green": ("#3a8456", 0.0, 0.4, 0.0),
     # Print on the grey cables: faded, not black (photos 2 and 3).
     "ribbon_print": ("#6f7274", 0.0, 0.5, 0.0),
     "hose_blue": ("#244b92", 0.0, 0.3, 0.0),
@@ -160,20 +161,6 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "valve_frame": ("#d6d8da", 0.6, 0.32, 0.0),
 }
 
-RAINBOW = (
-    "wire_brown",
-    "wire_red",
-    "wire_orange",
-    "wire_yellow",
-    "wire_green",
-    "wire_blue",
-    "wire_violet",
-    "wire_grey",
-    "wire_white",
-    "wire_black",
-)
-
-
 def _linear(channel: float) -> float:
     return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
 
@@ -228,6 +215,9 @@ def add(
     colours: str | Sequence[str],
 ) -> bpy.types.Object:
     """Put a mesh in the scene below parent. Faces pick a colour by their material_index."""
+    if not mesh.polygons:
+        # The exporter leaves such a node out of the file with no more than a warning.
+        raise ValueError(f"{name}, below {parent.name}: the mesh has no faces")
     for colour in (colours,) if isinstance(colours, str) else colours:
         mesh.materials.append(material(colour))
     obj = bpy.data.objects.new(name, mesh)
@@ -265,6 +255,35 @@ def box(
     if bevel > 0.0:
         bmesh.ops.bevel(built, geom=built.edges[:], offset=bevel, segments=2, affect="EDGES", profile=0.5)
     return add(name, parent, from_bmesh(name, built, smooth=bevel > 0.0), colour)
+
+
+def boxes(name: str, parent: bpy.types.Object, corners: Sequence[tuple[Point, Point]], colour: str) -> bpy.types.Object:
+    """Many small boxes, given by two corners each, as one mesh; a node per solder pad would bloat the glTF."""
+    built = bmesh.new()
+    for low, high in corners:
+        made = bmesh.ops.create_cube(built, size=1.0)["verts"]
+        bmesh.ops.scale(built, vec=Vector(high) - Vector(low), verts=made)
+        bmesh.ops.translate(built, vec=(Vector(low) + Vector(high)) / 2, verts=made)
+    return add(name, parent, from_bmesh(name, built), colour)
+
+
+def rounded_rectangle(low: Point, high: Point, radius: float, steps: int = 4, start_deg: int = 0) -> list[tuple[float, float]]:
+    """Counter-clockwise outline between two corners. Every corner has steps + 1 points, so two outlines with equal
+    steps pair up. It starts at the corner whose arc begins at start_deg: 0 is the one at high, -90 the one before it."""
+    corners = {
+        0: (high[0] - radius, high[1] - radius),
+        90: (low[0] + radius, high[1] - radius),
+        180: (low[0] + radius, low[1] + radius),
+        270: (high[0] - radius, low[1] + radius),
+    }
+    outline = []
+    for quarter in range(4):
+        start = start_deg + 90 * quarter
+        x, y = corners[start % 360]
+        for step in range(steps + 1):
+            angle = math.radians(start + 90.0 * step / steps)
+            outline.append((x + radius * math.cos(angle), y + radius * math.sin(angle)))
+    return outline
 
 
 def cylinder(
@@ -318,42 +337,6 @@ def prism(
     return add(name, parent, from_bmesh(name, built), colour)
 
 
-def _spline(points: Sequence[Point], step: float) -> tuple[list[Vector], list[float]]:
-    """Points on a smooth curve through the given points, about step apart, and where each lies (0 at the first given point, 1 at the second, ...)."""
-    given = [Vector(point) for point in points]
-    if len(given) < 2:
-        raise ValueError("a path needs two points or more")
-    # A Catmull-Rom curve needs a neighbour on both sides of every span; the ends mirror theirs.
-    padded = [2 * given[0] - given[1], *given, 2 * given[-1] - given[-2]]
-    path, where = [], []
-    for span in range(len(given) - 1):
-        p0, p1, p2, p3 = padded[span : span + 4]
-        pieces = max(1, math.ceil((p2 - p1).length / step))
-        for piece in range(pieces):
-            t = piece / pieces
-            path.append(
-                0.5
-                * (
-                    2 * p1
-                    + (p2 - p0) * t
-                    + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
-                    + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t
-                )
-            )
-            where.append(span + t)
-    path.append(given[-1])
-    where.append(float(len(given) - 1))
-    return path, where
-
-
-def _tangents(path: list[Vector]) -> list[Vector]:
-    last = len(path) - 1
-    return [
-        (path[min(index + 1, last)] - path[max(index - 1, 0)]).normalized()
-        for index in range(len(path))
-    ]
-
-
 def tube(
     name: str,
     parent: bpy.types.Object,
@@ -364,8 +347,8 @@ def tube(
     step: float | None = None,
 ) -> bpy.types.Object:
     """A round cable or hose on a smooth curve through the points."""
-    path, _ = _spline(points, step or max(2.0, 2.0 * radius))
-    tangents = _tangents(path)
+    path, _ = curves.uniform(points, step or max(2.0, 2.0 * radius))
+    tangents = curves.tangents(path)
     # The ring is carried along the path without twist; a fixed "up" would flip where the cable runs straight up.
     across = tangents[0].orthogonal().normalized()
     built = bmesh.new()
@@ -382,12 +365,34 @@ def tube(
                 for side in range(sides)
             ]
         )
-    for before, after in zip(rings, rings[1:]):
+    for before, after in itertools.pairwise(rings):
         for side in range(sides):
             built.faces.new((before[side], before[(side + 1) % sides], after[(side + 1) % sides], after[side]))
     built.faces.new(reversed(rings[0]))
     built.faces.new(rings[-1])
     return add(name, parent, from_bmesh(name, built, smooth=True), colour)
+
+
+def flex_tube(
+    name: str,
+    parent: bpy.types.Object,
+    points: Sequence[Point],
+    riding: Sequence[tuple[str, Point]],
+    radius: float,
+    colour: str,
+    sides: int = 8,
+    step: float | None = None,
+) -> bpy.types.Object:
+    """A tube that bends when the joints move (docs/factory_model/parts/pneumatics.md).
+
+    points: its course in the pose of the part file, in the frame of parent. riding: the control points from which a
+    viewer draws it again in every pose, each as (node that it moves with, its place in the frame of that node).
+    """
+    made = tube(name, parent, points, radius, colour, sides, step)
+    made["flex_radius_mm"] = radius
+    # ID properties take no mixed lists, so each point is a small record.
+    made["flex_points"] = [{"node": node, "mm": [round(value, 2) for value in place]} for node, place in riding]
+    return made
 
 
 def ribbon(
@@ -405,15 +410,14 @@ def ribbon(
     normals says, for every given point, which way the flat side faces
     there (default: up). Between two points the cable turns evenly from one
     to the other, which is how a twist or a fold is drawn. With several
-    colours the cable has that many strands side by side (RAINBOW gives the
-    ten of a colour-coded cable).
+    colours the cable has that many strands side by side.
     """
     strands = (colours,) if isinstance(colours, str) else tuple(colours)
     hints = [Vector(normal).normalized() for normal in (normals or [(0.0, 0.0, 1.0)] * len(points))]
     if len(hints) != len(points):
         raise ValueError("ribbon: one normal for every point")
-    path, where = _spline(points, step)
-    tangents = _tangents(path)
+    path, where = curves.uniform(points, step)
+    tangents = curves.tangents(path)
     built = bmesh.new()
     rows = []
     for centre, tangent, at in zip(path, tangents, where):
@@ -437,7 +441,7 @@ def ribbon(
             ]
             for centre, facing, side in rows
         ]
-        for before, after in zip(rings, rings[1:]):
+        for before, after in itertools.pairwise(rings):
             for corner in range(4):
                 face = built.faces.new(
                     (before[corner], before[(corner + 1) % 4], after[(corner + 1) % 4], after[corner])
@@ -459,8 +463,14 @@ def text(
     align: str = "CENTER",
     depth: float = 0.15,
     shear: float = 0.0,
+    bold: float = 0.0,
+    resolution: int | None = None,
 ) -> bpy.types.Object:
-    """Raised lettering. Unturned it lies in XY and reads from +Z; size is the height of a capital."""
+    """Raised lettering, or a flat print with depth 0. Unturned it lies in XY and reads from +Z.
+
+    size is the height of a capital. bold thickens the strokes by that many mm. resolution: pieces of each curve of a
+    letter, by default as many as can be seen.
+    """
     curve = bpy.data.curves.new(name, "FONT")
     curve.body = body
     # The size of a font is that of its em box; a capital of the built-in font is 0.72 of it.
@@ -469,8 +479,11 @@ def text(
     curve.align_y = "CENTER"
     curve.extrude = depth * MM / 2
     curve.shear = shear
+    curve.offset = bold * MM
+    # Thickened strokes would run into each other; the gap between letters grows with them.
+    curve.space_character = 1.0 + 2.5 * bold / size
     # Blender cuts each curve of a letter into 12 pieces; nobody sees that on a print of a few millimetres.
-    curve.resolution_u = 2 if size < 4.0 else 4
+    curve.resolution_u = resolution or (2 if size < 4.0 else 4)
     drawn = bpy.data.objects.new(name, curve)
     bpy.context.scene.collection.objects.link(drawn)
     mesh = bpy.data.meshes.new_from_object(drawn.evaluated_get(bpy.context.evaluated_depsgraph_get()))
@@ -481,6 +494,27 @@ def text(
     obj.location = Vector(at) * MM
     obj.rotation_euler = tuple(math.radians(angle) for angle in turn_deg)
     return obj
+
+
+def patches(built: bmesh.types.BMesh, joined: Callable[[bmesh.types.BMFace, bmesh.types.BMFace], bool]) -> list[list[bmesh.types.BMFace]]:
+    """The faces in groups: two faces with a common edge are in one group where joined says so."""
+    seen: set[int] = set()
+    found = []
+    for first in built.faces:
+        if first.index in seen:
+            continue
+        seen.add(first.index)
+        patch, stack = [], [first]
+        while stack:
+            face = stack.pop()
+            patch.append(face)
+            for edge in face.edges:
+                for other in edge.link_faces:
+                    if other.index not in seen and joined(face, other):
+                        seen.add(other.index)
+                        stack.append(other)
+        found.append(patch)
+    return found
 
 
 def world_points(obj: bpy.types.Object) -> np.ndarray:
@@ -511,17 +545,3 @@ def empty(name: str, parent: bpy.types.Object | None, location: Vector) -> bpy.t
     if parent is not None:
         adopt(node, parent)
     return node
-
-
-def lowest_point(root: bpy.types.Object) -> float:
-    """Lowest Z of every mesh below root, in metres in the world."""
-    return min(
-        float(world_points(obj)[:, 2].min())
-        for obj in (root, *root.children_recursive)
-        if obj.type == "MESH" and len(obj.data.vertices)
-    )
-
-
-def remove_tree(root: bpy.types.Object) -> None:
-    for obj in (*root.children_recursive, root):
-        bpy.data.objects.remove(obj)

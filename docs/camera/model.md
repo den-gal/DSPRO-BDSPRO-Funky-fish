@@ -15,7 +15,7 @@ Thus the same model follows the real camera and the mock camera.
 
 | File | Content |
 |---|---|
-| `assets/factory_24v/camera_station.py` | Gives the station of the CAD its joints and the extras of our station. A step of `assets/factory_24v/build.py`. |
+| `assets/factory_24v/stations/camera_station.py` | Gives the station of the CAD its joints and the extras of our station. A step of `assets/factory_24v/build.py`. |
 | `factory_models/factory_24v/parts/ssc.glb` | The model in glTF format: the part SSC of the factory. The unit is the metre. Stored in Git LFS. |
 | `factory_models/factory_24v/parts_web/ssc.glb` | The same part, a tenth of the size, for the page. |
 | `docs/camera/img/model_*.png` | Images of the earlier model, drawn by hand. |
@@ -66,16 +66,16 @@ Other options in the address: `?station=SSC` starts at a station, `?ao=0` withou
 The CAD model of the factory is on the Internet in some research repositories. It is the property of fischertechnik.
 fischertechnik gives it to owners of a factory on request.
 
-`assets/factory_24v/camera_station.py` takes the camera station of such a model and gives it the nodes and axes of the section "Structure of the model".
-The build of the factory reads `factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb`.
+`assets/factory_24v/stations/camera_station.py` takes the camera station of such a model and gives it the nodes and axes of the section "Structure of the model".
+The build of the factory reads `factory_models/sources/base/modular_gui/Gesamtmodell_5_18_09.fbx`.
 
 The folder `factory_models/` is stored in Git LFS. Put all CAD models from the Internet in `factory_models/sources/`, each source in its own folder: in `base/` if a script reads it, in `ref/` if not.
 
 | Folder | Content | Source in the references |
 |---|---|---|
-| `sources/base/imt_atlantique/` | Full factory, glTF binary | IMT Atlantique |
+| `sources/ref/imt_atlantique/` | Full factory, glTF binary | IMT Atlantique |
 | `sources/ref/smart_factory_digital_twin/` | Full factory, glTF with a `.bin` file of 400 MB | jonathangu0 |
-| `sources/ref/modular_gui/` | Full factory, FBX | TomasSedlacek99 |
+| `sources/base/modular_gui/` | Full factory, FBX, one object per piece; the build reads it | TomasSedlacek99 |
 | `sources/ref/sintef_sindit/` | Four stations, STEP. Blender cannot read STEP. | SINTEF |
 | `sources/ref/aws_lowpoly/` | Simple model made by hand | FabianBellgardt |
 `camera_station.py` was made for the file `training_factory_industry_simplified.glb` of IMT Atlantique
@@ -125,7 +125,7 @@ Rules for a viewer:
 - Pan increases to the right. Tilt increases upward. This agrees with `i/ptu/pos`.
 - The angles of the joints are real degrees. The values of `i/ptu/pos` are not: convert them first with `real_angles()`
   in `factory_io/camera/ptu_position.py`, or `realAngles()` in `factory_io/camera/page/camera_lens.js`.
-- Each joint node has the properties `joint_axis_gltf`, `range_deg` and `rest` in its `extras`.
+- Each joint node has the properties `joint_axis_gltf`, `range` and `rest` in its `extras`.
 
 Another model can replace this model. It must have the same node names and the same axes.
 

@@ -16,10 +16,10 @@ State of 2026-12-22. What is done, what is half done, and what could be done nex
 - **Base**: tray, frame and black plates at the measured outline, screws at the measured spots.
 - **Signs, 24 V valves, cylinder pistons, workpieces, pneumatic hoses** (three hoses follow
   their joints through control points in the glTF extras).
-- **Studio**: plain backdrop, fixed exposure, the five photo views, a turntable.
+- **Studio**: plain backdrop, fixed exposure, the views of the four photos with a solved camera.
 - **Sources**: no public 24 V model exists; all local models are the same 9 V CAD
   ([sources.md](sources.md)). Vendor CAD found for Siemens, TE headers and a Pi 5 board.
-- **Photo measurements**: cameras solved for the five photos; overlays of render and photo.
+- **Photo measurements**: cameras solved for photos 1, 2, 3 and 5, the video, the official picture and the pan-tilt camera ([verify.md](verify.md)); overlays of render and photo.
 
 ## Half done (not verified)
 
@@ -30,7 +30,7 @@ State of 2026-12-22. What is done, what is half done, and what could be done nex
   makes a video of it, `tools/check_motion.py` lists collisions (39 left in that timeline: oven tray and hoses,
   turntable and its switches, fork and its own arm). The belt of the HBW does not move. The zero of
   `vgr_lift` is fitted, not measured ([animation.md](animation.md)).
-- **Camera station**: since 2026-12-19 a step of the factory build (`assets/factory_24v/camera_station.py`);
+- **Camera station**: since 2026-12-19 a step of the factory build (`assets/factory_24v/stations/camera_station.py`);
   the page of the station alone shows the part `ssc.glb`. The hand-drawn model and the separate file are removed.
 - **Studio second pass**: bevels on the CAD edges and a phone look, render only.
 - **Exported model files**: the parts, `parts_web/`, `joints.json` and the timelines were built from the
@@ -50,7 +50,6 @@ State of 2026-12-22. What is done, what is half done, and what could be done nex
 1. **Restructure**: done on 2026-12-19 as far as the owner wanted it. Downloads are in
    `factory_models/sources/base/` (read by the build) and `sources/ref/` (not read); the camera
    station is part of the factory build. The scripts stay in `assets/factory_24v/`.
-   Still open: rename `detail_mpo_sld.py` to `cylinder_pistons.py`.
 2. **Finish the video measurements**. Settled: the board size is the data sheet's 1140 x 740
    (the video gives a side ratio of 1.485 +-0.02 for the case; the 1195 x 757 from photo 1
    was lens distortion, so readings near the left edge of photo 1 are about 35 mm off).
@@ -58,17 +57,15 @@ State of 2026-12-22. What is done, what is half done, and what could be done nex
    solution), orthophotos, the adapter boards hidden in the photos, the MPO board against
    the saw tower, the cable routes from above, a motion log as a reference timeline.
 3. **9 V parts in the way**: the MPO compressor on the SSC board, the saw tower on the MPO board.
-4. **FBX as station source**: `factory_models/sources/ref/modular_gui/Gesamtmodell_5_18_09.fbx` has named
-   parts and axis groups and 36 % fewer triangles. Try it behind a flag, switch only if
-   nothing looks worse ([notes/local_models.md](notes/local_models.md)).
 5. **Coincident CAD faces** (NFC controller, gripper turntable gear) flicker in the viewer.
 6. **Camera simulation**: a `FrameSource` for `factory_io/sim/mock_camera.py` that draws the
    model at the pose of the camera (a panorama per time step, cut per pose), a geometric
    check of what a pose sees, and a comparison with the 49 recorded poses.
 7. **Timelines of more runs**: only the white order of 2026-11-30 is done; the reader needs `all_topics.jsonl`.
 8. **Photogrammetry on site** ([capture.md](capture.md)): a ruler, printed tags, a photo set.
-9. **Clean-up**: `ruff check assets/factory_24v` has findings; the scripts in
-   `assets/factory_24v/tools/` are scratch tools and still name `/dev/shm` paths.
+9. **Triangle order**: two builds of the same code give the same vertices and faces, but in 8 parts (base,
+   dps_detail, plc, router, signs, ssc, vgr, workpieces) Blender writes the triangles in another order each time. So
+   the files differ, Git LFS stores them again, and the timelines count as out of date.
 
 ## Where things are
 

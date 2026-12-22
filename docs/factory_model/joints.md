@@ -19,6 +19,9 @@ another joint hangs below it (HBW: travel, lift, fork). The data is
 - The joints of `joints.py` are not turned in the world. Their axes are thus
   the glTF axes of the model (Y up). One is turned: `vgr_extend`, by -1.67 degrees, because the arm does not run
   along the axis of the factory.
+- `travel` of `vgr_lift` (5 mm) is the lift at which the arm may turn and extend. The order and the moves of the page use it.
+- `travel`, if a joint has it, is where the joint stands while the station moves its other axes
+  (`vgr_lift`: 5, because the arm touches the head of the tower above that).
 - Keep `v` in `range`. A belt moves `belt_mm_per_deg` per degree of its roller.
 
 ## Joints
@@ -60,7 +63,7 @@ The three wheels of the warehouse conveyor turn 1.4 times as far as the drum `hb
 ## Idle poses
 
 The pose `idle` of a station is where the camera frames and photos show it before and after an order. Orders start and end there.
-`park` of the PLC is another position; nothing uses it as a rest.
+`park` of the PLC is another position; nothing uses it as a rest. A station without the pose `idle` waits as exported (`rest`).
 
 | Pose | Values | Seen in |
 |---|---|---|
@@ -68,11 +71,9 @@ The pose `idle` of a station is where the camera frames and photos show it befor
 | `VGR.idle` | arm to the front, in, lift 0 | 3 photos, 12 frames |
 | `MPO.idle` | crane over the turntable (193.7) | frame 233 of `errors/sorting_line_error` |
 
-The other stations wait as exported (`rest`).
-
 ## Speeds
 
-`speed` and `acceleration` are in the JSON, with the source of each number (`LIMITS` in `joints.py`).
+`speed` and `acceleration` are in the JSON, with the source of each number (last fields of each `Joint` in `joints.py`).
 
 | Joints | Speed | From |
 |---|---|---|

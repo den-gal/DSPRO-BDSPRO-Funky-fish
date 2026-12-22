@@ -16,5 +16,5 @@ blender -b -P ruler_mock.py -- factory_models/factory_24v/factory_24v.glb OUT
 uv run --no-project --with pillow python ruler_annotate.py OUT FONT.ttf
 ```
 
-The plate edges in `ruler_mock.py` are copied from `../topview/boxes.json`.
+The plate edges in `ruler_mock.py` are copied from `boxes.json`.
 Render again when a plate moves: the numbers in the plan are those of the model.

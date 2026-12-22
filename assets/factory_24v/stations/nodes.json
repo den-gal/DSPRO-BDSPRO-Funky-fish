@@ -1,7 +1,6 @@
 {
 "note": "Which part of the fischertechnik CAD (Gesamtmodell_5_18_09.fbx) belongs to which node of the model, and where the nodes stand (mm, frame of the factory). Made once: a part belongs to the node of the IMT Atlantique file whose mesh has the same surface. node null: our 24 V factory does not have the part, or nobody has placed it yet. Edit by hand.",
 "nodes": {
-"Console": {"parent": "training_factory_industry_simplified_root", "at": [-41.28, -301.98, 91.3], "turn": [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]},
 "DPSBasePlate": {"parent": "DPS", "at": [151.21, -283.48, 66.84]},
 "DPSBTSmartController": {"parent": "DPS", "at": [162.29, -314.29, 100.96]},
 "DPSLightBarriersLED": {"parent": "DPS", "at": [25.56, -327.92, 107.42], "turn": [[0.0, 1.0, 0.0], [-0.965926, 0.0, 0.25882], [0.25882, -0.0, 0.965926]]},
@@ -16,7 +15,6 @@
 "NAUO2661": {"parent": "DPS", "at": [173.7, -260.31, 78.09]},
 "NAUO2683": {"parent": "DPS", "at": [22.07, -312.93, 103.4]},
 "DPS": {"parent": "training_factory_industry_simplified_root", "at": [0.0, -0.0, 0.0]},
-"FactoryBasePlate": {"parent": "training_factory_industry_simplified_root", "at": [2.7, 17.07, 55.09]},
 "HBWBasePlates": {"parent": "HBW", "at": [-261.3, 219.06, 66.85]},
 "HBWBay": {"parent": "HBW", "at": [-231.3, 152.45, 163.91]},
 "HBWConveyorAxeWheelEnd": {"parent": "HBWConveyor", "at": [-141.3, -149.77, 168.1]},
@@ -56,7 +54,6 @@
 "HBWWormGear": {"parent": "HBWCrane", "at": [-343.8, -239.49, 83.09]},
 "HBWCrane": {"parent": "HBW", "at": [0.0, -0.0, 0.0]},
 "HBWOthers": {"parent": "HBW", "at": [-201.3, -58.23, 73.09]},
-"HBWRouter": {"parent": "HBW", "at": [-190.16, 190.83, 116.9]},
 "HBWRouteurStructure": {"parent": "HBW", "at": [-216.26, 193.21, 75.85]},
 "HBWEnvironmentalSensor": {"parent": "HBWSensorPole", "at": [-216.3, -253.0, 144.5]},
 "HBWPhotoResistor": {"parent": "HBWSensorPole", "at": [-216.3, -253.5, 165.27]},
@@ -599,7 +596,7 @@
 "Importiert1_1663": {"node": "DPSStructure", "article": "winkelstein_15_8"},
 "Importiert1_1679": {"node": "DPSStructure", "article": "winkelstein_15_9"},
 "Importiert1_1664": {"node": "DPSStructure", "article": "winkeltrager_60_3"},
-"Aufsatz-Linear_austragen1_24": {"node": "FactoryBasePlate", "article": "bodenplatte"},
+"Aufsatz-Linear_austragen1_24": {"node": null, "article": "bodenplatte"},
 "Aufsatz-Linear_austragen1_19": {"node": "FeederPiston", "article": "132875_feder_3"},
 "Importiert1_2411": {"node": "FeederPiston", "article": "31436_Gelenkwurfel_Klaue_20"},
 "Importiert1_2176": {"node": "FeederPiston", "article": "35087_rastachse_75_4"},

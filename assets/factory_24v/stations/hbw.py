@@ -6,17 +6,15 @@ within 0.6 mm. Below is what differs on our factory. t is the travel of the cran
 """
 
 import math
-from dataclasses import replace
 
 import bpy
+import kit
+import layout
+from kit import FROM_CAD, MM
 from mathutils import Matrix, Vector
 
-import kit
-from kit import FROM_CAD, MM
 from stations.cad import Cad, Part
 
-# The router of the 9 V factory; ours is drawn in parts/electronics.py.
-ROUTER = "HBWRouter"
 SENSOR_POLE = "HBWSensorPole"
 STRUTS = "ModulePhysicalLinks"
 # Containers and pucks are nodes of their own (parts/workpieces.py).
@@ -30,6 +28,7 @@ ROOF_PLATE, ROOF_ABOVE_Z = "38244_Bauplatte15x75", 215.0
 # together give 3.2 mm, the seam between post and head in P2 alone 4.6. The motor below it fits where the CAD has it.
 HEAD_SINKS = Vector((0.0, 0.0, -4.0))
 HEAD_NODES = ("HBWCraneVerticalArmWormGear", "HBWCraneVerticalDrivenGear", "HBWCraneVerticalMotorGear")
+MAST = "HBWCraneVerticalStructure"
 HEAD_FROM_Z = 291.0
 MAST_RODS = "159576_Metallachse260"
 # The posts end at the head, so they are shorter by as much; between the blocks they run from 113.1 to 323.1.
@@ -51,9 +50,7 @@ WHEEL_AXLE, WHEEL_AXLE_SHIFT = "stang90_3", Vector((0.0, 8.0, 0.0))
 
 # --- Environment sensor ----------------------------------------------------------------------------------------
 
-# The CAD of the 9 V factory has it behind the warehouse. Ours stands at the front edge of the plate: P1 cut with the
-# height of the CAD gives green face x -238.3 .. -195.3, y -261.2 (+-1.2); this is the nearest place on the grid.
-SENSOR_SHIFT = Vector((-45.0, -480.0, 0.0))
+SENSOR_SHIFT = Vector(layout.ENV_SENSOR_SHIFT)
 
 # --- Struts between the plates ---------------------------------------------------------------------------------
 
@@ -101,8 +98,7 @@ def _paint(part: Part, code: str) -> str | None:
     for article, of, colour in PAINT:
         if article in part.article and of in (None, code):
             return colour
-    # The CAD marks gears, bearings and caps as dark grey; on our factory they are black (P1 to P3).
-    return "ft_black" if code == "666666" else None
+    return None
 
 
 def _node_of(part: Part) -> str | None:
@@ -114,7 +110,7 @@ def _node_of(part: Part) -> str | None:
 def _shift(part: Part) -> Vector | None:
     if part.node in HEAD_NODES:
         return HEAD_SINKS
-    if part.node == "HBWCraneVerticalStructure" and MOTOR_SOCKETS not in part.article:
+    if part.node == MAST and MOTOR_SOCKETS not in part.article:
         return HEAD_SINKS if part.low.z >= HEAD_FROM_Z or part.article.startswith(MAST_RODS) else None
     if part.article == ARM_END:
         return ARM_END_SHIFT
@@ -126,9 +122,7 @@ def _shift(part: Part) -> Vector | None:
 def _turned(part: Part, about: Vector, turn: Matrix, to: Vector, node: str = STRUTS) -> Part:
     """The part turned about a point that then lies at another place."""
     move = Matrix.Translation(to * MM) @ turn @ Matrix.Translation(-about * MM)
-    corners = [move @ (Vector((x, y, z)) * MM) / MM for x in (part.low.x, part.high.x) for y in (part.low.y, part.high.y) for z in (part.low.z, part.high.z)]
-    low, high = (Vector(tuple(pick(corner[axis] for corner in corners) for axis in range(3))) for pick in (min, max))
-    return replace(part, name=part.name + "_turned", node=node, matrix=move @ part.matrix, low=low, high=high)
+    return part.moved(move, name=part.name + "_turned", node=node)
 
 
 def _aisle_strut(cad: Cad) -> list[Part]:
@@ -142,13 +136,19 @@ def _aisle_strut(cad: Cad) -> list[Part]:
 
 
 def build(factory: bpy.types.Object, cad: Cad) -> None:
+    cad.must_match(
+        names=(*FRONT_STRUT, *BACK_STRUT, *NOT_OURS),
+        nodes=(*HEAD_NODES, MAST, *ARM_SWITCHES),
+        articles=(ARM_END, WHEEL_AXLE),
+        articles_with=(*WORKPIECES, ROOF_PLATE, MAST_RODS, MAST_POST, MOTOR_SOCKETS, *(article for article, _, _ in PAINT)),
+    )
     cad.parts = [
         _turned(part, POST_FOOT, SHORTER_POST, POST_FOOT, part.node)
-        if part.node == "HBWCraneVerticalStructure" and part.article.startswith(MAST_POST)
+        if part.node == MAST and part.article.startswith(MAST_POST)
         else part
         for part in cad.parts
     ]
-    cad.station("HBW", factory, without=(ROUTER, SENSOR_POLE), node_of=_node_of, shift=_shift, paint=_paint)
+    cad.station("HBW", factory, without=(SENSOR_POLE,), node_of=_node_of, shift=_shift, paint=_paint)
 
     pole = cad.station(SENSOR_POLE, factory, shift=lambda part: SENSOR_SHIFT, paint=_paint)
     env = kit.group("ENV", factory, FROM_CAD, tuple(pole.matrix_world.translation / MM))

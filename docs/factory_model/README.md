@@ -1,18 +1,30 @@
 # 3D model of the factory
 
 A model of our factory (Training Factory Industry 4.0 24V with PLC S7-1500,
-Art. 560840) for the digital twin and for pictures. Status: 2026-12-19.
+Art. 560840) for the digital twin and for pictures. Status: 2026-12-22.
 
 The model is a set of parts. Each part is one glTF file. A list says which
 parts belong to the model, and one command puts them together.
 
 ```
 assets/factory_24v/            how the model is made (Blender scripts)
-  build.py                     makes the part files
+  build.py                     makes the part files and joints.json
   assemble.py                  puts the part files together into one file
+  optimise.sh                  makes the light part files for the page
   assembly.json                the list of the parts
+  layout.py                    where things stand that more than one script needs, with sources
+  joints.py                    the moving axes: ranges, speeds, named poses (data only)
+  joint_nodes.py               puts the axes into the model and moves them
+  kit.py, curves.py            drawing helpers and colours; smooth curves for cables and hoses
+  stations/                    one script per station: what differs from the CAD
+    cad.py, nodes.json         reads the CAD; which piece of it belongs to which node
   parts/                       one script per part that we draw ourselves
-  camera_station.py            the camera station: joints and what only our station has
+  cabling/                     helpers of parts/cables.py
+  verify/                      compares the model with data sheets and pictures (verify.md)
+  studio.py                    light and views for preview pictures
+  glb.py, posing.py            read the part files; set them to a pose (posing.py in Blender)
+  timelines/                   recorded and generated orders (animation.md)
+  tools/                       video of a timeline, collisions, page in one file, tags for the visit
 factory_models/factory_24v/    the result (Git LFS)
   parts/NAME.glb               one file per part
   parts_web/NAME.glb           the same parts, light, for the page (optimise.sh)
@@ -23,6 +35,9 @@ factory_models/sources/        downloads (Git LFS)
 docs/factory_model/
   parts/NAME.md                one page per part: sources, dimensions, open points
   joints.md                    the moving axes
+  animation.md                 how the model plays an order
+  look.md                      colours and light
+  verify.md                    how to check the model against documents and pictures
   sources.md                   what the model is built from; no public 24 V model exists
   capture.md                   what to photograph and measure at the factory on the next visit
   visit_steps.md               the visit step by step, with pictures (img/visit/)
@@ -34,7 +49,8 @@ docs/factory_model/
 ## Where the parts come from
 
 - The stations (HBW, VGR, DPS, MPO, SLD, SSC, ENV) are fischertechnik's CAD
-  of the 9 V factory. No CAD of the 24 V factory is public.
+  of the 9 V factory. No CAD of the 24 V factory is public. The scripts in
+  `stations/` say what stands elsewhere, has another colour or is missing on ours.
 - What only the 24 V factory has is drawn by scripts, from photos of our
   factory and from data sheets: the tray, the PLC, the TXT 4.0 controller,
   the adapter boards, the cables, the hoses, the workpieces.
@@ -50,15 +66,25 @@ nix shell nixpkgs#blender -c blender -b -P assets/factory_24v/build.py
 nix shell nixpkgs#blender -c blender -b -P assets/factory_24v/assemble.py -- --renders /tmp/pictures
 ```
 
-The first command writes the part files and takes about half a minute. The
-second command writes `factory_24v.glb` and five pictures from the places
-where our reference photos were taken.
+The first command writes the part files and `joints.json` and takes about two
+minutes. Run `optimise.sh` after it: the page reads the light files. The second
+command writes `factory_24v.glb` and five pictures: four from the places where
+our photos were taken, one from above.
 
-To change one part, change its script and build that part only:
+To change one part, change its script and look at that part alone. This is
+faster and writes no part files:
 
 ```
-blender -b -P assets/factory_24v/build.py -- --no-cad --parts plc
+blender -b -P assets/factory_24v/build.py -- --no-cad --parts base,plc --renders /tmp/look --views plc_side
 ```
+
+Then write its file. Everything is built, but only this part is written:
+
+```
+blender -b -P assets/factory_24v/build.py -- --parts plc
+```
+
+At last compare it with our photos ([verify.md](verify.md)).
 
 ## How to change a part by hand
 

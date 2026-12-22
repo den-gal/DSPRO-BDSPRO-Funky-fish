@@ -15,16 +15,13 @@ import math
 from collections.abc import Sequence
 
 import bpy
-from mathutils import Matrix, Vector
-
 import joints
 import kit
+import layout
 from kit import FROM_PHOTOS, MM
+from mathutils import Matrix, Vector
 
 Points = Sequence[tuple[float, float, float]]
-
-# The CAD draws tower and arm turned by this angle (direction of its aluminium profiles).
-CAD_TURN_DEG = -1.67
 
 # --- Terminal strips: two sockets in line, plugs in rows 1, 3, 4 and 6 on both sides ---------------------------------
 SOCKET, STRIP_DEPTH, ROW_PITCH = 15.0, 10.0, 5.0
@@ -152,7 +149,7 @@ ARM_BLOCK_STUD = (64.8, -272.0, 266.5), (67.8, -267.5, 271.0)
 def _frame(name: str, parent: bpy.types.Object, at: Sequence[float], axes: Sequence[Sequence[float]]) -> bpy.types.Object:
     """An empty whose x, y and z point along axes, turned as the CAD turns the robot."""
     node = kit.group(name, parent, FROM_PHOTOS)
-    turn = Matrix.Rotation(math.radians(CAD_TURN_DEG), 4, "Z") @ Matrix(axes).transposed().to_4x4()
+    turn = Matrix.Rotation(math.radians(layout.VGR_ARM_TURN_DEG), 4, "Z") @ Matrix(axes).transposed().to_4x4()
     node.matrix_basis = Matrix.Translation(Vector(at) * MM) @ turn
     bpy.context.view_layer.update()
     return node
@@ -192,15 +189,12 @@ def _ribbon(name: str, parent: bpy.types.Object, course: Sequence, colours: Sequ
 
 
 def _arm_ribbon(bodies: dict[str, bpy.types.Object]) -> None:
-    """One node for each wire with the extras flex_points and flex_radius_mm (docs/factory_model/parts/pneumatics.md)."""
+    """One node for each wire, which a viewer bends as it bends a hose."""
     rotor = bodies[ROTOR]
     for index, (colour, offset) in enumerate(_wires(ARM_WIRES)):
         riding = [(body, Vector(point) + offset * Vector(across)) for body, point, across in ARM_RIBBON]
         now = [(rotor.matrix_world.inverted() @ bodies[body].matrix_world @ (point * MM)) / MM for body, point in riding]
-        wire = kit.tube(f"vgr_arm_ribbon_{index}", rotor, now, WIRE_RADIUS, colour, sides=6, step=4.0)
-        wire["flex_radius_mm"] = WIRE_RADIUS
-        # ID properties take no mixed lists, so each point is a small record.
-        wire["flex_points"] = [{"node": body, "mm": [round(value, 2) for value in point]} for body, point in riding]
+        kit.flex_tube(f"vgr_arm_ribbon_{index}", rotor, now, riding, WIRE_RADIUS, colour, sides=6, step=4.0)
 
 
 def _tie(parent: bpy.types.Object) -> None:
@@ -224,8 +218,7 @@ def _body(name: str, factory: bpy.types.Object, joint_name: str) -> bpy.types.Ob
     if joint is None:
         # A build without the stations has no joints; the wiring then stands as the CAD would.
         return kit.group(name, factory, FROM_PHOTOS)
-    origin = next(entry.origin for entry in joints.JOINTS if entry.name == joint_name)
-    return kit.group(name, joint, FROM_PHOTOS, tuple(-value for value in origin))
+    return kit.group(name, joint, FROM_PHOTOS, tuple(-value for value in joints.BY_NAME[joint_name].origin))
 
 
 def build(factory: bpy.types.Object) -> None:

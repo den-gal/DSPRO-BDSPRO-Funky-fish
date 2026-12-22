@@ -6,11 +6,11 @@ factory_io/camera/joint_player.js; docs/factory_model/joints.md and animation.md
 World matrices are worked out here and not by the dependency graph, so that many poses can be set without an update.
 """
 
-import itertools
 import math
 import re
 
 import bpy
+import curves
 import glb
 from mathutils import Matrix, Vector
 
@@ -125,36 +125,9 @@ class PosedParts:
             hose["mesh"].update()
 
 
-def curve_points(points: list, count: int) -> list:
-    """count points at equal distances on the centripetal Catmull-Rom curve of three.js through points."""
-    ends = [points[0] * 2 - points[1], *points, points[-1] * 2 - points[-2]]
-    fine = [points[0].copy()]
-    for p0, p1, p2, p3 in zip(ends, ends[1:], ends[2:], ends[3:]):
-        d0, d1, d2 = (math.sqrt((b - a).length) for a, b in ((p0, p1), (p1, p2), (p2, p3)))
-        # The same guards as three.js against control points that are repeated.
-        d1 = d1 if d1 >= 1e-4 else 1.0
-        d0 = d0 if d0 >= 1e-4 else d1
-        d2 = d2 if d2 >= 1e-4 else d1
-        m1 = ((p1 - p0) / d0 - (p2 - p0) / (d0 + d1) + (p2 - p1) / d1) * d1
-        m2 = ((p2 - p1) / d1 - (p3 - p1) / (d1 + d2) + (p3 - p2) / d2) * d1
-        for i in range(1, 41):
-            u = i / 40
-            fine.append(p1 + m1 * u + (p2 * 3 - p1 * 3 - m1 * 2 - m2) * u**2 + (p1 * 2 - p2 * 2 + m1 + m2) * u**3)
-    along = [0.0]
-    for a, b in itertools.pairwise(fine):
-        along.append(along[-1] + (b - a).length)
-    found, k = [], 0
-    for i in range(count):
-        want = along[-1] * i / (count - 1)
-        while k < len(along) - 2 and along[k + 1] < want:
-            k += 1
-        found.append(fine[k].lerp(fine[k + 1], (want - along[k]) / max(along[k + 1] - along[k], 1e-12)))
-    return found
-
-
 def tube_vertices(points: list, rings: int, radius: float) -> list:
-    centres = curve_points(points, rings)
-    tangents = [(centres[min(i + 1, rings - 1)] - centres[max(i - 1, 0)]).normalized() for i in range(rings)]
+    centres = curves.centripetal_evenly(points, rings)
+    tangents = curves.tangents(centres)
     side = tangents[0].orthogonal().normalized()
     found = []
     for i, (centre, tangent) in enumerate(zip(centres, tangents)):

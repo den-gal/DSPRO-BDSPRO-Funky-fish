@@ -1,16 +1,15 @@
 """What is electronic and not a station: TXT controller, IoT gateway, router, adapter boards."""
 
-import math
+import itertools
 import random
-from typing import Sequence
+from collections.abc import Sequence
 
 import bmesh
 import bpy
-from mathutils import Vector
-
 import kit
 import layout
 from kit import FROM_DATA_SHEET, FROM_PHOTOS, Point
+from mathutils import Vector
 
 # --- Adapter boards ----------------------------------------------------------------------------------------------
 # One "adapter board 24V" per station with PLC I/O. Everything on it is placed from the drawing on occupancy plans p2:
@@ -48,16 +47,6 @@ PI_SIZE = (106.5, 67.0, 41.45)
 PI_FEET, PI_LID, PI_CORNER = 1.45, 2.4, 3.6
 
 
-def boxes(name: str, parent: bpy.types.Object, corners: Sequence[tuple[Point, Point]], colour: str) -> bpy.types.Object:
-    """Many small boxes as one mesh; a node per solder pad would bloat the glTF."""
-    built = bmesh.new()
-    for low, high in corners:
-        made = bmesh.ops.create_cube(built, size=1.0)["verts"]
-        bmesh.ops.scale(built, vec=Vector(high) - Vector(low), verts=made)
-        bmesh.ops.translate(built, vec=(Vector(low) + Vector(high)) / 2, verts=made)
-    return kit.add(name, parent, kit.from_bmesh(name, built), colour)
-
-
 def discs(
     name: str,
     parent: bpy.types.Object,
@@ -75,24 +64,16 @@ def discs(
     return kit.add(name, parent, kit.from_bmesh(name, built, smooth=True), colour)
 
 
-def _loop(size: tuple[float, float], radius: float) -> list[tuple[float, float]]:
-    """Rounded rectangle about the origin, counter-clockwise; loops of any size pair up corner by corner."""
-    half_x, half_y = size[0] / 2 - radius, size[1] / 2 - radius
-    places = ((half_x, half_y, 0), (-half_x, half_y, 90), (-half_x, -half_y, 180), (half_x, -half_y, 270))
-    return [
-        (x + radius * math.cos(math.radians(start + 22.5 * step)), y + radius * math.sin(math.radians(start + 22.5 * step)))
-        for x, y, start in places
-        for step in range(5)
-    ]
-
-
 def housing(name: str, parent: bpy.types.Object, levels: Sequence[tuple[float, tuple[float, float], float]], colour: str) -> bpy.types.Object:
     """A case with rounded corners, given as (height, size, corner radius) from the bottom up."""
     built = bmesh.new()
-    loops = [[built.verts.new((x, y, z)) for x, y in _loop(size, radius)] for z, size, radius in levels]
+    loops = [
+        [built.verts.new((x, y, z)) for x, y in kit.rounded_rectangle((-width / 2, -depth / 2), (width / 2, depth / 2), radius)]
+        for z, (width, depth), radius in levels
+    ]
     built.faces.new(reversed(loops[0]))
     built.faces.new(loops[-1])
-    for below, above in zip(loops, loops[1:]):
+    for below, above in itertools.pairwise(loops):
         for index in range(len(below)):
             following = (index + 1) % len(below)
             built.faces.new((below[index], below[following], above[following], above[index]))
@@ -125,7 +106,7 @@ def build_txt(factory: bpy.types.Object) -> None:
     screen_low, screen_high = (-screen_w / 2, screen_y - screen_h / 2), (screen_w / 2, screen_y + screen_h / 2)
     kit.box("screen", txt, (*screen_low, top + 0.15), (*screen_high, top + 0.2), "screen_light_blue")
     # Status bar and a few lines of text of the start screen (photo 1: "Cloud connected").
-    boxes(
+    kit.boxes(
         "screen_content",
         txt,
         [((-15.0, screen_high[1] - 2.4, top + 0.2), (15.0, screen_high[1] - 1.6, top + 0.23))]
@@ -171,14 +152,14 @@ def build_txt(factory: bpy.types.Object) -> None:
     prints += [((30.0, y - line / 2, top), (32.0, y + line / 2, top + 0.05)) for y in rows[4:]]
     # Frames of the servo outputs S1-S3.
     prints += [((-38.5, y - 1.6, top), (-30.1, y + 1.6, top + 0.05)) for y in (39.4, 35.0, 30.8)]
-    boxes("prints", txt, prints, "print_white")
-    boxes("servo_headers", txt, [((-38.1, y - 1.2, top), (-30.5, y + 1.2, top + 0.4)) for y in (39.4, 35.0, 30.8)], "connector")
+    kit.boxes("prints", txt, prints, "print_white")
+    kit.boxes("servo_headers", txt, [((-38.1, y - 1.2, top), (-30.5, y + 1.2, top + 0.4)) for y in (39.4, 35.0, 30.8)], "connector")
     for index, y in enumerate((39.4, 35.0, 30.8)):
         label(txt, f"S{index + 1}", (-27.6, y, top), 1.0)
 
     half = width / 2
     # Ports on the edges: EXT1/EXT2 on the sides, USB1, SD, USB2 and 9 V IN at the back, speaker slots at the front.
-    boxes(
+    kit.boxes(
         "ports",
         txt,
         [
@@ -305,7 +286,7 @@ def build_board(board: bpy.types.Object, station: str, seed: int) -> None:
         (x0, y1), (x1, y0) = _on_drawing(px0, py0), _on_drawing(px1, py1)
         put({"chip": [((x0, y0, high), (x1, y1, high + 2.0))]}, "chip")
     for colour, corners in solids.items():
-        boxes(f"parts_{colour}", board, corners, colour)
+        kit.boxes(f"parts_{colour}", board, corners, colour)
 
     # Solder pads and vias make the boards glitter in photos 1 and 2. They sit on the 2.54 mm grid of the terminals;
     # which places are taken is a scatter, not the layout.
@@ -329,7 +310,7 @@ def build_board(board: bpy.types.Object, station: str, seed: int) -> None:
             pads += [(_on_drawing(px, 0.0)[0] + side, relay_y + up, 0.8, 0.8) for side in (-2.5, 2.5) for up in (-7.0, -4.5, 4.5, 7.0)]
     tiles("solder_pads", board, pads, high + 0.04, "solder_pad")
     for colour, corners in small.items():
-        boxes(f"smd_{colour}", board, corners, colour)
+        kit.boxes(f"smd_{colour}", board, corners, colour)
     label(board, "ST1", (layout.ST1_ALONG - layout.header_length(34) / 2 - 3.5, layout.ST1_ACROSS - 2.0, high), 1.6)
 
 
@@ -346,7 +327,7 @@ def _patch_plug(name: str, parent: bpy.types.Object, end: Point) -> None:
     of the port (layout: PI_LAN_CABLE, ROUTER_LAN_CABLE)."""
     x, y, z = end
     kit.cylinder(f"{name}_boot", parent, (x, y, z), (x + 16.0, y, z), 3.2, "router_white", segments=12, end_radius=4.8)
-    boxes(f"{name}_ribs", parent, [((x + 2.6 + 3.4 * rib, y - 3.9 - 0.5 * rib, z - 3.6 - 0.3 * rib), (x + 4.6 + 3.4 * rib, y + 3.9 + 0.5 * rib, z + 3.6 + 0.3 * rib)) for rib in range(4)], "router_white")
+    kit.boxes(f"{name}_ribs", parent, [((x + 2.6 + 3.4 * rib, y - 3.9 - 0.5 * rib, z - 3.6 - 0.3 * rib), (x + 4.6 + 3.4 * rib, y + 3.9 + 0.5 * rib, z + 3.6 + 0.3 * rib)) for rib in range(4)], "router_white")
     kit.box(name, parent, (x + 15.0, y - 5.9, z - 4.2), (x + 32.5, y + 5.9, z + 4.2), "router_white", bevel=0.8)
 
 
@@ -363,12 +344,7 @@ def _upright_slab(
     foot: float = 0.0,
 ) -> bpy.types.Object:
     """A plate that stands on edge: rounded corners in XZ, its rims to front and back rounded by bevel."""
-    half, middle = width / 2 - radius, height / 2 - radius
-    outline = []
-    for centre_x, centre_z, start in ((half, middle, 0), (-half, middle, 90), (-half, -middle, 180), (half, -middle, 270)):
-        for step in range(7):
-            angle = math.radians(start + 15.0 * step)
-            outline.append((centre_x + radius * math.cos(angle), foot + height / 2 + centre_z + radius * math.sin(angle)))
+    outline = kit.rounded_rectangle((-width / 2, foot), (width / 2, foot + height), radius, steps=6)
     built = bmesh.new()
     front = built.faces.new([built.verts.new((x, y_low, z)) for x, z in outline])
     pulled = bmesh.ops.extrude_face_region(built, geom=[front])
@@ -394,25 +370,25 @@ def build_router(factory: bpy.types.Object) -> None:
     face = -depth / 2 - 0.4
     led_x = ROUTER_LED_X - width / 2
     # Three of the four LEDs are lit (photos 1 and 3); below them a dark line with the WPS button.
-    boxes("leds", router, [((led_x - 0.8, face, height - down - 2.4), (led_x + 0.8, face + 0.4, height - down + 2.4)) for down in ROUTER_LED_DOWN[:3]], "led_green")
-    boxes("wps_button", router, [((led_x - 0.35, face, height - 56.0), (led_x + 0.35, face + 0.4, height - 36.0))], "rubber")
+    kit.boxes("leds", router, [((led_x - 0.8, face, height - down - 2.4), (led_x + 0.8, face + 0.4, height - down + 2.4)) for down in ROUTER_LED_DOWN[:3]], "led_green")
+    kit.boxes("wps_button", router, [((led_x - 0.35, face, height - 56.0), (led_x + 0.35, face + 0.4, height - 36.0))], "rubber")
     # On the -X side the mode switch in its recess, the print beside it, and the port at the lower end (photo 2).
     side = -width / 2
-    boxes("mode_switch", router, [((side - 0.15, -1.0, height - 24.6), (side + 0.5, 5.0, height - 19.2))], "terminal_grey")
-    boxes("mode_switch_knob", router, [((side - 0.7, 0.2, height - 23.1), (side + 0.5, 3.8, height - 20.7))], "router_white")
-    boxes("print", router, [((side - 0.05, -8.0, height - down), (side + 0.1, -2.5, height - down + 0.4)) for down in (20.5, 22.0, 23.5)] + [((-14.0, y, height), (14.0, y + 0.7, height + 0.05)) for y in (-2.0, 0.0, 2.0)], "terminal_grey")
+    kit.boxes("mode_switch", router, [((side - 0.15, -1.0, height - 24.6), (side + 0.5, 5.0, height - 19.2))], "terminal_grey")
+    kit.boxes("mode_switch_knob", router, [((side - 0.7, 0.2, height - 23.1), (side + 0.5, 3.8, height - 20.7))], "router_white")
+    kit.boxes("print", router, [((side - 0.05, -8.0, height - down), (side + 0.1, -2.5, height - down + 0.4)) for down in (20.5, 22.0, 23.5)] + [((-14.0, y, height), (14.0, y + 0.7, height + 0.05)) for y in (-2.0, 0.0, 2.0)], "terminal_grey")
     port_y, port_z = layout.ROUTER_LAN_CABLE[1] - layout.ROUTER_AT[1], layout.ROUTER_LAN_CABLE[2] - layout.ROUTER_AT[2]
-    boxes("lan_port", router, [((side - 0.15, port_y - 7.0, port_z - 6.0), (side + 0.5, port_y + 7.0, port_z + 8.0))], "terminal")
-    boxes("lan_port_hole", router, [((side - 0.25, port_y - 6.0, port_z - 5.0), (side + 0.5, port_y + 6.0, port_z + 6.0))], "rubber")
-    boxes("lan_led", router, [((side - 0.3, port_y - 5.5, port_z + 6.2), (side + 0.4, port_y - 3.0, port_z + 7.6))], "led_green")
+    kit.boxes("lan_port", router, [((side - 0.15, port_y - 7.0, port_z - 6.0), (side + 0.5, port_y + 7.0, port_z + 8.0))], "terminal")
+    kit.boxes("lan_port_hole", router, [((side - 0.25, port_y - 6.0, port_z - 5.0), (side + 0.5, port_y + 6.0, port_z + 6.0))], "rubber")
+    kit.boxes("lan_led", router, [((side - 0.3, port_y - 5.5, port_z + 6.2), (side + 0.4, port_y - 3.0, port_z + 7.6))], "led_green")
     _patch_plug("lan_plug", router, tuple(Vector(layout.ROUTER_LAN_CABLE) - Vector(layout.ROUTER_AT)))
     power = Vector(ROUTER_POWER) - Vector(layout.ROUTER_AT)
     kit.box("usb_plug", router, power + Vector((-4.5, -3.2, -15.0)), power + Vector((4.5, 3.2, 0.3)), "wire_white", bevel=1.0)
     # The router leans on a red plate on a flat black girder at its right side (x -164 to -149, front y 202, top at
     # z 170 in photos 1 and 3, gaps 0.4; its top face is 4 px deep in photo 1, 5 mm).
     foot = layout.STATION_PLATE_TOP - layout.ROUTER_AT[2]
-    boxes("holder_plate", router, [((width / 2, -depth / 2 - 1.0, 4.0), (width / 2 + 1.6, depth / 2 + 7.0, 58.0))], "ft_red")
-    boxes("holder_girder", router, [((width / 2 + 1.6, depth / 2 + 2.0, foot), (width / 2 + 16.6, depth / 2 + 7.0, 54.0))], "ft_black")
+    kit.boxes("holder_plate", router, [((width / 2, -depth / 2 - 1.0, 4.0), (width / 2 + 1.6, depth / 2 + 7.0, 58.0))], "ft_red")
+    kit.boxes("holder_girder", router, [((width / 2 + 1.6, depth / 2 + 2.0, foot), (width / 2 + 16.6, depth / 2 + 7.0, 54.0))], "ft_black")
 
 
 def build_gateway(factory: bpy.types.Object) -> None:
@@ -444,12 +420,12 @@ def build_gateway(factory: bpy.types.Object) -> None:
         y, z = depth / 2 - across, PI_FEET + up
         kit.cylinder(f"vent_{index + 1}", gateway, (face - 0.15, y, z), (face + 0.4, y, z), 2.35, "rubber", segments=6)
     stacks = ((5.5, 20.8, "chip"), (23.5, 38.8, "ft_blue"))
-    boxes("usb_frames", gateway, [opening(left, right, 7.1, 23.3, 0.1) for left, right, _ in stacks] + [opening(41.6, 58.2, 6.5, 20.5, 0.1)], "steel")
+    kit.boxes("usb_frames", gateway, [opening(left, right, 7.1, 23.3, 0.1) for left, right, _ in stacks] + [opening(41.6, 58.2, 6.5, 20.5, 0.1)], "steel")
     levels_ = (8.2, 16.0)
-    boxes("usb_sockets", gateway, [opening(left + 1.0, right - 1.0, level, level + 6.0, 0.2) for left, right, _ in stacks for level in levels_] + [opening(43.4, 56.4, 7.5, 18.0, 0.2)], "rubber")
+    kit.boxes("usb_sockets", gateway, [opening(left + 1.0, right - 1.0, level, level + 6.0, 0.2) for left, right, _ in stacks for level in levels_] + [opening(43.4, 56.4, 7.5, 18.0, 0.2)], "rubber")
     for left, right, colour in stacks:
-        boxes(f"usb_tongues_{colour}", gateway, [opening(left + 2.0, right - 2.0, level + 3.4, level + 5.0, 0.3) for level in levels_], colour)
-    boxes("ethernet_led", gateway, [opening(56.6, 58.0, 8.0, 10.0, 0.3)], "led_yellow")
+        kit.boxes(f"usb_tongues_{colour}", gateway, [opening(left + 2.0, right - 2.0, level + 3.4, level + 5.0, 0.3) for level in levels_], colour)
+    kit.boxes("ethernet_led", gateway, [opening(56.6, 58.0, 8.0, 10.0, 0.3)], "led_yellow")
     at = Vector(layout.PI_AT)
     _patch_plug("lan_plug", gateway, tuple(Vector(layout.PI_LAN_CABLE) - at))
     # The Pi powers the router: a near-white plug in the lower USB 3 socket (photo 2). The start of the cable is matched
@@ -467,15 +443,3 @@ def build(factory: bpy.types.Object) -> None:
     build_gateway(factory)
     build_router(factory)
     build_adapter_boards(factory)
-
-
-# cables.py still reads these names.
-STANDOFF = 10.4
-BOARD_SIZE = layout.ADAPTER_BOARD_SIZE
-ADAPTER_BOARDS = {
-    f"adapter_board_{station}": ((*layout.BOARD_AT[station], layout.BOARD_PCB_TOP[station] - PCB - STANDOFF), layout.BOARD_TURN[station])
-    for station in layout.BOARD_AT
-}
-MODEL_HEADER_PINS = {f"adapter_board_{station}": pins for station, pins in layout.MODEL_HEADER_PINS.items()}
-RIBBON_HEADERS = {f"adapter_board_{station}": place for station, place in layout.ST1_HEADER.items()}
-ROUTER_AT = layout.ROUTER_AT

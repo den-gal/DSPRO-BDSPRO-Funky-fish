@@ -69,6 +69,8 @@ All scripts are in /dev/shm/factory_24v_work/photogrammetry/.
 
 ## Measure a new pixel (one command)
 
+Now `assets/factory_24v/verify/locate.py` ([verify.md](../verify.md)). The scripts below are gone.
+
     cd /dev/shm/factory_24v_work/photogrammetry
     uv run --no-project --with numpy --with opencv-python-headless python measure.py N u v Z          # ray of photo N meets plane z=Z
     uv run --no-project --with numpy --with opencv-python-headless python measure.py N1 u1 v1 N2 u2 v2 # triangulate (more photos allowed)
@@ -165,7 +167,7 @@ The 5-view photo render was stopped, and the 50 % blends with the photos were ne
 
 ## Top-down video against the model (2026-12-19)
 
-Scripts: `assets/factory_24v/tools/topview/`. Camera of frame 43 from the case corners (residual 1.4 to 3.2 px;
+Scripts: `tools/topview/`, since removed. Camera of frame 43 from the case corners (residual 1.4 to 3.2 px;
 eye at x -62, y -302, 1050 mm above the table; the earlier "mirror solution" is fixed). 83 frames stacked to one
 picture. Video and model were cut through the same camera onto a plane and compared on a 10 mm grid.
 Resolution about 2 mm per pixel, readings good to about 5 mm.
@@ -193,7 +195,7 @@ Tried and dropped: finding the shift of each part by correlating edge pictures. 
 
 Photo `560841_model.jpg` of the fischertechnik product page (in `/dev/shm/factory_24v_work/ref/product_560841/`, not in
 the repository): the 24 V factory on its bare board, without case and without the PLC modules, seen from the front
-right corner. Script: `assets/factory_24v/tools/topview/product_ortho.py`. Three board corners are visible; the fourth
+right corner. Script since removed. Three board corners are visible; the fourth
 is the cut of the two back edges, of which the right one shows only 80 px. The board (1140 x 740) is rectified to a top
 view for two readings of that edge (slope 0.30 from the DIN rail, 0.37 read directly). Only what lies on the board is
 true to place; the readings differ by up to 8 mm between the two.
@@ -219,7 +221,7 @@ The other two product photos show the 9 V version and help nothing.
 
 `official_560840_plc_1302x968.jpg` (fischertechnik webshop, 560840; in `/dev/shm/factory_24v_work/ref/high_quality/`,
 not in the repository): the factory with PLC in its open case, from above, about 1 mm per pixel. Camera from the four
-outer corners of the case (`tools/topview/cam_plc.py`): focal length 1650 px, residual 0.7 px, eye 1.8 m up. Photo and
+outer corners of the case (script since removed): focal length 1650 px, residual 0.7 px, eye 1.8 m up. Photo and
 model were cut through that camera as for the video.
 
 - All station plates, the front plate and the board lie inside the model's outlines at the scale of the overview.

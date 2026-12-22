@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from glb import JOINTS_FILE, PARTS_DIR, Model, inverse_rigid, multiply, transform  # noqa: E402
+from glb import JOINTS_FILE, PARTS_DIR, Model, inverse_rigid, multiply, transform
 
 TABLE = Path(__file__).with_name("sizes.json")
 

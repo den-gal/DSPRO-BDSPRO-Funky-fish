@@ -5,18 +5,18 @@ from the terminals into slots of the carrier, which holds the PLC connection boa
 carrier under a low cover; there are its fuses, the 24 V input and the headers of the five grey cables.
 """
 
+import itertools
 import math
 import random
-from typing import Sequence
+from collections.abc import Sequence
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
-from mathutils.bvhtree import BVHTree
-
 import kit
 import layout
 from kit import FROM_DATA_SHEET, FROM_PHOTOS, MM, Point
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 # --- Station -----------------------------------------------------------------------------------------------------
 
@@ -186,15 +186,6 @@ def _merge(name: str, parent: bpy.types.Object, parts: list[bpy.types.Object]) -
     return obj
 
 
-def _boxes(name: str, parent: bpy.types.Object, corners: Sequence[tuple[Point, Point]], colour: str) -> bpy.types.Object:
-    built = bmesh.new()
-    for low, high in corners:
-        made = bmesh.ops.create_cube(built, size=1.0)["verts"]
-        bmesh.ops.scale(built, vec=Vector(high) - Vector(low), verts=made)
-        bmesh.ops.translate(built, vec=(Vector(low) + Vector(high)) / 2, verts=made)
-    return kit.add(name, parent, kit.from_bmesh(name, built), colour)
-
-
 def _rectangle(low: Sequence[float], high: Sequence[float]) -> list[tuple[float, float]]:
     return [(low[0], low[1]), (high[0], low[1]), (high[0], high[1]), (low[0], high[1])]
 
@@ -218,7 +209,7 @@ def _sweep(name: str, parent: bpy.types.Object, rings: Sequence[Sequence[Point]]
     """A closed cross-section carried along a path: every ring is the section at one place."""
     built = bmesh.new()
     loops = [[built.verts.new(point) for point in ring] for ring in rings]
-    for before, after in zip(loops, loops[1:]):
+    for before, after in itertools.pairwise(loops):
         for index in range(len(before)):
             following = (index + 1) % len(before)
             built.faces.new((before[index], before[following], after[following], after[index]))
@@ -239,20 +230,8 @@ def _screw(name: str, parent: bpy.types.Object, at: Point, outward: Point = (0.0
 
 
 def _print(parent: bpy.types.Object, body: str, at: Point, size: float, turn_deg: Point = (90.0, 0.0, 0.0), align: str = "LEFT", colour: str = "print_white") -> bpy.types.Object:
-    """Flat lettering with few triangles; unlike kit.text it has no edge, which nobody sees at 1 to 3 mm."""
-    curve = bpy.data.curves.new(body, "FONT")
-    curve.body, curve.align_x, curve.align_y = body, align, "CENTER"
-    curve.size, curve.resolution_u = size / 0.72 * MM, 1
-    drawn = bpy.data.objects.new(body, curve)
-    bpy.context.scene.collection.objects.link(drawn)
-    mesh = bpy.data.meshes.new_from_object(drawn.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(drawn)
-    bpy.data.curves.remove(curve)
-    mesh.materials.clear()
-    obj = kit.add(body, parent, mesh, colour)
-    obj.location = Vector(at) * MM
-    obj.rotation_euler = tuple(math.radians(angle) for angle in turn_deg)
-    return obj
+    """Flat lettering with few triangles; it has no edge, which nobody sees at 1 to 3 mm."""
+    return kit.text(body, parent, body, at, size, colour, turn_deg, align, depth=0.0, resolution=1)
 
 
 def _tiles(name: str, parent: bpy.types.Object, spots: Sequence[tuple[float, float, float, float]], y: float, colour: str) -> bpy.types.Object:
@@ -405,7 +384,7 @@ def _cpu(station: bpy.types.Object) -> None:
     holes = [((x, 8.8 + 6.2 * row, -0.12), (x + 2.95, 13.5 + 6.2 * row, 0.4)) for x in columns for row in range(6)]
     holes += [((20.5 + 3.8 * column, 44.2, -0.12), (23.2 + 3.8 * column, 47.0, 0.4)) for column in range(6)]
     holes += [((x, 3.6 + 5.4 * row, 111.5), (x + 2.95, 7.6 + 5.4 * row, 114.02)) for x in columns for row in range(9)]
-    pieces = [_boxes("vents", station, holes, "plc_hole")]
+    pieces = [kit.boxes("vents", station, holes, "plc_hole")]
     foot = bmesh.new()
     for column in (2, 3, *range(6, 17), 22, 23):
         for y in (52.5, 60.8):
@@ -452,16 +431,16 @@ def _base_unit(tag: str, station: bpy.types.Object, index: int, light: bool) -> 
     bottom = entries[16].z
     pieces = [
         # Body behind the module, foot below the terminals and the hook over the rail (side view of Fig. A-2).
-        _boxes("body", station, [((low, 58.3, 26.0), (high, 65.2, 113.5)), ((low, 54.6, 0.0), (high, BACK - 9.0, 40.0)), ((low, BACK - 18.0, 100.0), (high, BACK - 8.0, HEIGHT))], "plc_anthracite"),
-        _boxes("foot", station, [((low + 0.8, BACK - 9.0, 0.6), (high - 0.8, BACK, 34.0))], "plc_dark"),
+        kit.boxes("body", station, [((low, 58.3, 26.0), (high, 65.2, 113.5)), ((low, 54.6, 0.0), (high, BACK - 9.0, 40.0)), ((low, BACK - 18.0, 100.0), (high, BACK - 8.0, HEIGHT))], "plc_anthracite"),
+        kit.boxes("foot", station, [((low + 0.8, BACK - 9.0, 0.6), (high - 0.8, BACK, 34.0))], "plc_dark"),
         # Terminal block with its coding tongue, which reaches the full 35 mm.
-        _boxes("terminals", station, [((low, TERMINAL_FACE, 0.0), (high, 54.6, 44.0)), ((left + 1.6, BACK - 35.0, 43.0), (left + 13.4, 50.0, 45.0))], face),
+        kit.boxes("terminals", station, [((low, TERMINAL_FACE, 0.0), (high, 54.6, 44.0)), ((left + 1.6, BACK - 35.0, 43.0), (left + 13.4, 50.0, 45.0))], face),
         # The lock at the lower end, a dark tongue in a lighter field (photo 2).
-        _boxes("lock", station, [((left + 5.2, 47.5, -0.35), (left + 9.8, 58.0, 0.2))], "plc_dark"),
-        _boxes("lock_opening", station, [((left + 3.6, 60.0, -0.35), (left + 11.4, 64.4, 0.2)), ((left + 6.6, 49.0, -0.5), (left + 8.4, 53.0, 0.2))], "plc_hole"),
+        kit.boxes("lock", station, [((left + 5.2, 47.5, -0.35), (left + 9.8, 58.0, 0.2))], "plc_dark"),
+        kit.boxes("lock_opening", station, [((left + 3.6, 60.0, -0.35), (left + 11.4, 64.4, 0.2)), ((left + 6.6, 49.0, -0.5), (left + 8.4, 53.0, 0.2))], "plc_hole"),
         kit.add("entries", station, kit.from_bmesh("entries", holes), hole),
-        _boxes("levers", station, levers, lever),
-        _boxes("lever_slots", station, slots, "plc_dark"),
+        kit.boxes("levers", station, levers, lever),
+        kit.boxes("lever_slots", station, slots, "plc_dark"),
     ]
     for x, colour in zip(LEVER_X, ("wire_red", "wire_blue")):
         pieces.append(kit.box("supply_lever", station, (left + x - 0.75, TERMINAL_FACE - 0.25, bottom - 1.7), (left + x + 0.75, TERMINAL_FACE, bottom + 1.7), colour))
@@ -494,8 +473,8 @@ def _module(station: bpy.types.Object, index: int) -> None:
         _tiles("versions", station, [(left + 9.6 + 0.6 * row, base + 13.0 - 1.9 * row, left + 13.8, base + 13.6 - 1.9 * row) for row in range(3)], y, "plc_label"),
         _tiles("wiring_print", station, wiring, 0.9, "plc_flap"),
         _tiles("lit_leds", station, [(left + 0.9, base + 8.0, left + 2.0, base + 9.1), (left + 0.9, base + 62.0, left + 2.0, base + 63.1)], y - 0.1, "sensor_green"),
-        _boxes("vents", station, [((left + x0, y0, base + 1.6), (left + x1, y1, base + 4.4)) for y0, y1 in MODULE_VENTS for x0, x1 in MODULE_VENT_X], "plc_hole"),
-        _boxes("upper_vents", station, [((left + x, y0, base + 69.5), (left + x + 3.2, y0 + 3.4, base + 71.1)) for y0 in MODULE_UPPER_VENTS for x in (1.4, 5.9, 10.4)], "plc_hole"),
+        kit.boxes("vents", station, [((left + x0, y0, base + 1.6), (left + x1, y1, base + 4.4)) for y0, y1 in MODULE_VENTS for x0, x1 in MODULE_VENT_X], "plc_hole"),
+        kit.boxes("upper_vents", station, [((left + x, y0, base + 69.5), (left + x + 3.2, y0 + 3.4, base + 71.1)) for y0 in MODULE_UPPER_VENTS for x in (1.4, 5.9, 10.4)], "plc_hole"),
         _tiles("label_gaps", station, [(left + 1.0, base + 28.0, left + 1.6, base + 56.0), (left + 12.9, base + 28.0, left + 13.3, base + 56.0)], 0.7, "plc_hole"),
     ]
     pieces += _code(station, left + 1.9, base + 45.4, 10.6, 11.4, seed=100 + index)
@@ -635,18 +614,18 @@ def _connection_board(plc: bpy.types.Object) -> None:
         buttons.append(kit.cylinder("fuse_button", cover, (x, y, BOARD_TOP + 3.4), (x, y, BOARD_TOP + 5.2), 1.7, "terminal", segments=12))
         pieces.append(_print(cover, f"{name}-Fuse", (x - 0.5, y - 5.0, BOARD_TOP + 0.05), 1.7, (0.0, 0.0, -90.0)))
     pieces += buttons
-    pieces.append(_boxes("fuse_leds", cover, [((x - 1.6, FUSE_LED_Y - 0.9, BOARD_TOP), (x + 1.6, FUSE_LED_Y + 0.9, BOARD_TOP + 2.0)) for x, _ in FUSES], "led_green"))
-    pieces.append(_boxes("signal_leds", cover, [((x - 1.0, y - 0.8, BOARD_TOP), (x + 1.0, y + 0.8, BOARD_TOP + 1.2)) for x, y in SIGNAL_LEDS], "terminal"))
+    pieces.append(kit.boxes("fuse_leds", cover, [((x - 1.6, FUSE_LED_Y - 0.9, BOARD_TOP), (x + 1.6, FUSE_LED_Y + 0.9, BOARD_TOP + 2.0)) for x, _ in FUSES], "led_green"))
+    pieces.append(kit.boxes("signal_leds", cover, [((x - 1.0, y - 0.8, BOARD_TOP), (x + 1.0, y + 0.8, BOARD_TOP + 1.2)) for x, y in SIGNAL_LEDS], "terminal"))
     for body, (x, y) in zip(("LED1", "LED2"), SIGNAL_LEDS):
         pieces.append(_print(cover, body, (x, y - 4.0, BOARD_TOP + 0.05), 1.9, (0.0, 0.0, -90.0)))
     for x, y in SIGNAL_SWITCHES:
         fuses.append(((x - 3.0, y - 3.0, BOARD_TOP), (x + 3.0, y + 3.0, BOARD_TOP + 3.4)))
         pieces.append(kit.cylinder("switch_button", cover, (x, y, BOARD_TOP + 3.4), (x, y, BOARD_TOP + 5.0), 1.7, "terminal", segments=12))
-    pieces.append(_boxes("switches", cover, fuses, "chip"))
+    pieces.append(kit.boxes("switches", cover, fuses, "chip"))
     rng = random.Random(20)
     solder = [((x - rng.uniform(3.6, 4.4), y + rng.uniform(4.0, 5.5), BOARD_TOP), (x - 3.0, y + 6.2, BOARD_TOP + 0.5)) for x, y in FUSES]
     solder += [((x - 1.0, y + rng.choice((-3.9, 3.1)), BOARD_TOP), (x + 1.0, y + 3.9, BOARD_TOP + 0.4)) for x, y in FUSES[:3]]
-    pieces.append(_boxes("solder", cover, solder, "solder_pad"))
+    pieces.append(kit.boxes("solder", cover, solder, "solder_pad"))
     _merge("board_and_fuses", cover, pieces)
 
     # A box header with its plug for each grey cable; the cable itself is drawn by cables.py from layout.RIBBON_SLOT.
@@ -663,7 +642,7 @@ def _connection_board(plc: bpy.types.Object) -> None:
             ((x + 0.4, y - 23.5, top - 3.4), (x + 3.0, y + 23.5, top - 0.6)),
         ]
         rolls.append(kit.ribbon("cable_roll", cover, [(x - 2.4, y, top - 6.5), (x - 3.8, y, top - 4.6), (x - 3.2, y, top - 1.8), (x - 0.6, y, top - 0.9), (x + 0.2, y, top - 1.2)], 43.2, "ribbon_flat", normals=[(-1.0, 0.0, 0.0), (-1.0, 0.0, 0.2), (-0.7, 0.0, 0.7), (0.0, 0.0, 1.0), (0.0, 0.0, 1.0)], thickness=0.9, step=1.5))
-    _merge("ribbon_headers", cover, [_boxes("headers", cover, boxes_, "connector"), *rolls])
+    _merge("ribbon_headers", cover, [kit.boxes("headers", cover, boxes_, "connector"), *rolls])
     _power(cover)
 
 
@@ -674,7 +653,7 @@ def _power(cover: bpy.types.Object) -> None:
     middle, low = (x0 + x1) / 2, layout.CONTROL_PLATE_TOP + 0.8
     pins = [((middle + 5.0 * side - 0.6, 289.0, low + 1.5 + 5.0 * level), (middle + 5.0 * side + 0.6, 296.0, low + 2.6 + 5.0 * level)) for side in (-1, 0, 1) for level in range(2)]
     pieces = [
-        _boxes("power_pins", cover, pins, "brass"),
+        kit.boxes("power_pins", cover, pins, "brass"),
         kit.box("power_plug", cover, (x0, 294.0, low), (x1, 319.0, low + 11.0), "wire_white", bevel=0.8),
         kit.box("power_latch", cover, (middle - 3.0, 298.0, low + 11.0), (middle + 3.0, 313.0, low + 12.4), "wire_white"),
         kit.box("power_boot", cover, (x0 - 1.5, 317.0, low - 0.3), (x1 + 1.5, 345.0, low + 12.5), "connector", bevel=2.0),
@@ -754,7 +733,3 @@ def build(factory: bpy.types.Object) -> None:
     _connection_board(plc)
     _patch_cables(plc)
     bpy.context.view_layer.update()
-
-
-# cables.py still reads this name.
-RIBBON_OUTLETS = layout.RIBBON_SLOT

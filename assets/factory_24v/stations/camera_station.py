@@ -16,22 +16,17 @@ station back where the CAD has it.
 """
 
 import math
-from typing import Sequence
+from collections.abc import Sequence
 
 import bmesh
 import bpy
+import kit
 import numpy as np
 from mathutils import Matrix, Vector
-
-import kit
 
 UNIT = "MPOSensorUnit"
 PAN_PART = "MPORotor"
 TILT_PART = "MPOCameraRotor"
-
-# Limits measured on the real unit (docs/camera/pan_tilt_unit.md), degrees.
-PAN_RANGE_DEG = (-88.8, 89.0)
-TILT_RANGE_DEG = (-88.8, 88.4)
 
 
 def flat_round_faces(obj: bpy.types.Object) -> list[tuple[float, np.ndarray, np.ndarray]]:
@@ -44,21 +39,9 @@ def flat_round_faces(obj: bpy.types.Object) -> list[tuple[float, np.ndarray, np.
     mesh = bmesh.new()
     mesh.from_mesh(obj.data)
     mesh.normal_update()
-    seen: set[int] = set()
     found = []
-    for first in mesh.faces:
-        if first.index in seen:
-            continue
-        seen.add(first.index)
-        stack, island = [first], set()
-        while stack:
-            face = stack.pop()
-            island.update(face.verts)
-            for edge in face.edges:
-                for other in edge.link_faces:
-                    if other.index not in seen and face.normal.dot(other.normal) > 0.9998:
-                        seen.add(other.index)
-                        stack.append(other)
+    for patch in kit.patches(mesh, lambda face, other: face.normal.dot(other.normal) > 0.9998):
+        island = {vertex for face in patch for vertex in face.verts}
         if len(island) < 24:
             continue
         points = np.array([obj.matrix_world @ vertex.co for vertex in island])
@@ -211,13 +194,12 @@ def usb_cable(station: bpy.types.Object, pan: bpy.types.Object, tilt: bpy.types.
     group, origin = _frame("usb_cable_pan", pan, SOURCE_PHOTOS)
     # The file has the tilt of the photos; the viewer bends it to any other.
     drawn = [_unturned(station, tilt, point, False) - origin for point in (*CABLE_FROM_CAMERA, *CABLE_ARC)]
-    arc = kit.tube("usb_cable_arc", group, drawn, USB_RADIUS, "wire_black", sides=10)
-    arc["flex_radius_mm"] = USB_RADIUS
-    arc["flex_points"] = [
-        {"node": node.name, "mm": [round(value, 2) for value in _unturned(station, tilt, point, node is tilt) - _mm(node.matrix_world.translation)]}
+    riding = [
+        (node.name, _unturned(station, tilt, point, node is tilt) - _mm(node.matrix_world.translation))
         for node, points in ((tilt, CABLE_FROM_CAMERA), (pan, CABLE_ARC))
         for point in points
     ]
+    kit.flex_tube("usb_cable_arc", group, drawn, riding, USB_RADIUS, "wire_black", sides=10)
     start, end = (_unturned(station, tilt, point, False) - origin for point in FERRITE)
     kit.cylinder("ferrite", group, start, end, FERRITE_RADIUS, "rubber", segments=20)
     pan_z = pan.matrix_world.translation.z / kit.MM
@@ -335,10 +317,6 @@ def build(factory: bpy.types.Object) -> None:
 
     dress(station, pan, tilt, front, looks, flat_round_faces(tilt_part)[0][2])
 
-    pan["joint_axis_gltf"] = "-Y"
-    pan["range_deg"] = list(PAN_RANGE_DEG)
-    tilt["joint_axis_gltf"] = "+X"
-    tilt["range_deg"] = list(TILT_RANGE_DEG)
     station["dimensions"] = "fischertechnik CAD of the factory"
 
     stands_at = to_station.inverted()

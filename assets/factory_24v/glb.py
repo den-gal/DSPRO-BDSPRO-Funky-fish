@@ -139,7 +139,10 @@ def with_followers(
 
 
 class Model:
-    """The node tree of all part files, to find where things are at given joint values."""
+    """The node tree of all part files, to find where things are at given joint values.
+
+    A node is addressed by its name alone, so a name that two nodes have is an error.
+    """
 
     def __init__(self, parts_dir: Path, joints: list[dict]) -> None:
         self.joints = {joint["node"]: joint for joint in joints}
@@ -158,6 +161,8 @@ class Model:
             ]
             for i, node in enumerate(nodes):
                 name = names[i]
+                if name in self.local:
+                    raise ValueError(f"{path}: another node is already called {name}")
                 if name in self.joints and "rest" in node.get("extras", {}):
                     # The file says in which pose it was exported; joints.json may be of a newer build.
                     rest = node["extras"]["rest"]

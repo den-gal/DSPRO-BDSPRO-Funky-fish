@@ -15,22 +15,15 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import studio
 from posing import PosedParts
-
-UNDERSIDE_Z = 37.0  # build.py puts the underside of the case at 0 (parts/base.py)
 
 
 def place_camera(shot: dict) -> None:
     camera, scale, margin = shot["camera"], shot.get("scale", 1.0), shot.get("margin", 1.25)
-    turn = Matrix.Rotation(Vector(camera["rvec"]).length, 4, Vector(camera["rvec"]))
-    from_factory = Matrix.Translation(camera["tvec"]) @ turn
-    factory_from_world = Matrix.Translation((0.0, 0.0, UNDERSIDE_Z)) @ Matrix.Scale(1000.0, 4)
-    # A Blender camera looks along -Z with Y up.
-    world = (Matrix.Diagonal((1, -1, -1, 1)) @ from_factory @ factory_from_world).inverted()
-    place, look, _ = world.decompose()
+    place, look, _ = studio.solved_camera(camera).decompose()
     lens.location, lens.rotation_mode, lens.rotation_quaternion = place, "QUATERNION", look
     width, height = camera["W"] * margin, camera["H"] * margin
     lens.data.sensor_fit, lens.data.sensor_width = "HORIZONTAL", 36.0
@@ -67,6 +60,8 @@ for obj in bpy.data.objects:
     obj.rotation_mode = "QUATERNION"
 bpy.context.view_layer.update()
 parts = PosedParts({obj.name: obj for obj in bpy.data.objects}, joints)
+if parts.problems:
+    sys.exit("render: the parts do not fit joints.json: " + "; ".join(parts.problems))
 top_nodes = sorted((obj for obj in bpy.data.objects if obj.parent is None), key=lambda obj: obj.name)
 
 lens = bpy.data.objects.new("lens", bpy.data.cameras.new("lens"))
@@ -99,6 +94,7 @@ light["Color"].default_value, light["Strength"].default_value = (1, 1, 1, 1), 0.
 scene.cycles.samples, scene.cycles.use_denoising = jobs.get("samples", 16), True
 scene.view_settings.view_transform = "Standard"
 draw("look")
+
 
 def repaint(material_of) -> None:
     for obj in bpy.data.objects:

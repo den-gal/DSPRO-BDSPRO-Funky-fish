@@ -12,11 +12,11 @@ import math
 from dataclasses import dataclass
 
 import bpy
-from mathutils import Matrix, Vector
-
 import joints
 import kit
+import layout
 from kit import MM
+from mathutils import Matrix, Vector
 
 PLATE_HEIGHT = 15.0
 # Photo 2 shows the edge of the warehouse sign; estimate from it. The clips behind the plate fill the gap to the mount.
@@ -49,49 +49,22 @@ class Sign:
 
 SIGNS = (
     Sign("hbw", "High-Bay Warehouse", 44.7, 60.0, (-239.8, 156.4, 318.1)),
-    # The CAD draws the arm turned by this angle, and the sign with it.
-    Sign("vgr", "Vacuum Gripper Robot", 49.0, 60.0, (42.6, -281.2, 295.8), -1.67),
+    Sign("vgr", "Vacuum Gripper Robot", 49.0, 60.0, (42.6, -281.2, 295.8), layout.VGR_ARM_TURN_DEG),
     Sign("dps", "Delivery and Pickup Station", 59.8, 90.0, (136.2, -345.2, 93.1), print_shift=(-1.2, 1.2)),
     Sign("sld", "Sorting Line", 26.0, 60.0, (385.7, -148.6, 168.1), print_shift=(-1.9, 1.0)),
     Sign("ssc", "Sensor Unit", 25.7, 60.0, (-66.3, 200.9, 235.6)),
 )
 
 
-def _rounded(width: float, height: float, radius: float) -> list[tuple[float, float]]:
-    outline = []
-    for quarter, (x, y) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
-        for step in range(5):
-            angle = math.radians(90.0 * quarter + 22.5 * step)
-            outline.append(
-                (x * (width / 2 - radius) + radius * math.cos(angle), y * (height / 2 - radius) + radius * math.sin(angle))
-            )
-    return outline
-
-
 def _lettering(parent: bpy.types.Object, sign: Sign, front_y: float) -> None:
-    """Bold italic print facing -Y. kit.text has no weight; the strokes are thickened here instead."""
-    curve = bpy.data.curves.new("lettering", "FONT")
-    curve.body = sign.text
-    # A capital of the built-in font is 0.72 of its em box (as in kit.text).
-    curve.size = CAP_HEIGHT / 0.72 * MM
-    curve.align_x = curve.align_y = "CENTER"
-    curve.extrude = PRINT_DEPTH * MM / 2
-    curve.shear = ITALIC
-    curve.offset = BOLD * MM
-    # Thickened strokes would run into each other; the gap between letters grows with them.
-    curve.space_character = 1.0 + 2.5 * BOLD / CAP_HEIGHT
-    drawn = bpy.data.objects.new("lettering", curve)
-    bpy.context.scene.collection.objects.link(drawn)
-    mesh = bpy.data.meshes.new_from_object(drawn.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(drawn)
-    bpy.data.curves.remove(curve)
-    mesh.materials.clear()
-    along = [vertex.co.x for vertex in mesh.vertices]
+    """Bold italic print facing -Y."""
+    shift_x, shift_z = sign.print_shift
+    letters = kit.text(
+        "lettering", parent, sign.text, (shift_x, front_y, shift_z), CAP_HEIGHT, "print_black", (90.0, 0.0, 0.0), depth=PRINT_DEPTH, shear=ITALIC, bold=BOLD, resolution=12
+    )
+    along = [vertex.co.x for vertex in letters.data.vertices]
     # The type of the print is wider than the built-in font: stretched to the width seen on the photo.
-    mesh.transform(Matrix.Diagonal((sign.text_width * MM / (max(along) - min(along)), 1.0, 1.0, 1.0)))
-    letters = kit.add("lettering", parent, mesh, "print_black")
-    letters.location = Vector((sign.print_shift[0], front_y, sign.print_shift[1])) * MM
-    letters.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    letters.data.transform(Matrix.Diagonal((sign.text_width * MM / (max(along) - min(along)), 1.0, 1.0, 1.0)))
 
 
 def draw(sign: Sign, parent: bpy.types.Object, origin: Vector) -> None:
@@ -108,7 +81,8 @@ def draw(sign: Sign, parent: bpy.types.Object, origin: Vector) -> None:
             (x + CLIP_SIZE / 2, PLATE_THICKNESS + CLIP_DEPTH, CLIP_SIZE / 2),
             "ft_yellow",
         )
-    outline = _rounded(sign.width - 2 * BORDER_SIDE, PLATE_HEIGHT - 2 * BORDER_TOP, CORNER_RADIUS)
+    corner = (half - BORDER_SIDE, high - BORDER_TOP)
+    outline = kit.rounded_rectangle((-corner[0], -corner[1]), corner, CORNER_RADIUS)
     sticker = kit.prism("label", group, outline, 0.0, STICKER_THICKNESS, "print_white")
     sticker.rotation_euler = (math.radians(90.0), 0.0, 0.0)
     _lettering(group, sign, -STICKER_THICKNESS - PRINT_DEPTH / 2)
@@ -120,7 +94,6 @@ def build(factory: bpy.types.Object) -> None:
     for sign in SIGNS:
         if sign.station == "vgr" and carriage is not None:
             # Drawn in the frame of the joint, whose axes are those of the factory in the pose of the CAD.
-            origin = next(joint.origin for joint in joints.JOINTS if joint.name == VGR_CARRIAGE)
-            draw(sign, carriage, Vector(origin))
+            draw(sign, carriage, Vector(joints.BY_NAME[VGR_CARRIAGE].origin))
         else:
             draw(sign, signs, Vector())

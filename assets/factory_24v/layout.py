@@ -1,19 +1,60 @@
 """Where the parts of the factory stand that more than one module has to know.
 
-Plain numbers, millimetres in the frame of the factory (X to the sorting line, Y to the back, Z up; the board top is
+Imports nothing of the model and nothing of Blender, so that scripts, checks and tests can read it too. Plain numbers, millimetres in the frame of the factory (X to the sorting line, Y to the back, Z up; the board top is
 at 63). A module draws its part here and takes the place of its neighbours from here, so no module imports another
 one for a position. Measured on the pictures with verify/locate.py unless the comment says otherwise; +- is the
 uncertainty of the measurement.
 """
 
 import math
+from dataclasses import dataclass
 
 # --- The board and the case (data sheets: 1140 x 740 and 1190 x 790) ---------------------------------------------
 
 BOARD_TOP = 63.0
 BOARD_X, BOARD_Y = (-675.0, 465.0), (-367.0, 373.0)
+# Lowest point of the case. build.py puts it at 0, so a height of the finished model is this much less than one here.
 CASE_UNDERSIDE = 37.0
 STATION_PLATE_TOP = 71.0
+
+# --- Stations: what stands elsewhere than in the CAD -------------------------------------------------------------
+
+# The CAD draws tower and arm of the gripper robot turned about Z by this angle (direction of its aluminium profiles).
+VGR_ARM_TURN_DEG = -1.67
+# The CAD of the 9 V factory has the environment sensor behind the warehouse. Ours stands at the front edge of the
+# plate: photo 1 cut with the height of the CAD gives green face x -238.3 .. -195.3, y -261.2 (+-1.2); this is the
+# nearest place on the grid.
+ENV_SENSOR_SHIFT = (-45.0, -480.0, 0.0)
+# The saw of the multi-processing station with its motor: saw by 15 +-2, rear block by 17 +-1, motor by 19 +-2 mm
+# along X (photos 1 and 3, video).
+MPO_SAW_SHIFT_X = 17.5
+
+
+@dataclass(frozen=True)
+class Moved:
+    """A group of parts that stands elsewhere on our factory, turned about an upright axis."""
+
+    axis: tuple[float, float]  # the axis in the CAD, x and y
+    now: tuple[float, float]  # the same axis on our factory
+    quarter_turns: int  # counter-clockwise seen from above
+
+    def __call__(self, x: float, y: float, z: float) -> tuple[float, float, float]:
+        """Where a point of the CAD is on our factory."""
+        along, across = x - self.axis[0], y - self.axis[1]
+        for _ in range(self.quarter_turns):
+            along, across = -across, along
+        return (self.now[0] + along, self.now[1] + across, z)
+
+
+# The CAD has the compressor beside the rack of the oven tray on the side of the warehouse, with the nipple to the
+# back. Ours stands on the other side of the rack and turned round: photo 2 shows its back end at x 60 +-3, y 352
+# +-3, top 105 +-2; the slots of the plate are 15 mm apart, so x 61.2, y 354.
+MPO_COMPRESSOR = Moved((0.0, 0.0), (62.4, 618.0), 2)
+# The holder of the ejector valve with all that hangs on it stands a quarter turn round, behind the post of the saw:
+# photos 1 and 3 show its hose clip at (307.3, 300.7, 98), 2 mm from this. The block turns about its middle.
+MPO_VALVE_BLOCK = Moved((308.7, 286.5), (293.7, 301.5), 1)
+# A red plate this thick lies between the block and the valve (web still DAqP 1:04); it moves the valve to the back.
+MPO_VALVE_PLATE = 3.75
 
 # --- Plate under PLC, carrier and cover --------------------------------------------------------------------------
 

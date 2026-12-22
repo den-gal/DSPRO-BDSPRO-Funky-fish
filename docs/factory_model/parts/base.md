@@ -15,7 +15,7 @@ aluminium profile. One long black plate carries the PLC, from the back to the fr
 |---|---|---|
 | Board | 1140 x 740 mm, x -675 to 465, y -367 to 373, top at z 63 | industry solutions guide 2025 p13; place: photo 1 |
 | Board thickness | 16 mm | estimate from one photo |
-| Case, lower part | 1190 x 790 x 30 mm, centred on the board, underside at z 37 (`UNDERSIDE_Z`) | product sheet of the case |
+| Case, lower part | 1190 x 790 x 30 mm, centred on the board, underside at z 37 (`layout.CASE_UNDERSIDE`) | product sheet of the case |
 | Profile | 10 mm wide: a round ridge of 5 mm, a dark groove of 3.4 mm, a thin ridge of 1.6 mm at the foam; its top is 4 mm above the board | photo 2, left edge: 65, 45 and 20 px; heights are estimates |
 | Foam strips | 15 mm wide, 5 mm below the board; they end 29 mm before the corners of the board | photos 1 and 2 |
 | Control plate | x -656 to -399, y -261 to 353, top at z 75 (+-2) | front: photo 1; back: photo 1 and the video; the front right cap in photos 1 and 2 gives z 73 |

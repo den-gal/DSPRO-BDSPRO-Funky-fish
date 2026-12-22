@@ -20,8 +20,8 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import kit  # noqa: E402
-import studio  # noqa: E402
+import kit
+import studio
 
 MODEL_DIR = kit.REPO_ROOT / "factory_models" / "factory_24v"
 ASSEMBLY = Path(__file__).resolve().with_name("assembly.json")

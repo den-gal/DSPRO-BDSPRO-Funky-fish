@@ -8,10 +8,10 @@ second square to it.
 """
 
 import bpy
-from mathutils import Matrix, Vector
-
 import kit
+import layout
 from kit import MM
+from mathutils import Matrix, Vector
 from parts import pneumatics as pn
 
 # Frame of a valve: Z along the axis of the coil towards the first nipple, X towards the second one, the label on the
@@ -26,9 +26,10 @@ COIL_RADIUS, FLANGE_RADIUS, FLANGE = 7.5, 8.6, 1.4  # estimate, photo 3 (valve o
 HEAD = 7.0  # half size of the white valve head round the second nipple; web still sM57 0:45
 LABEL = ("FISCHERTECHNIK", "ITS-V029", "24VDC")  # web still sM57 0:45 and photo 3
 
-# Red plate 15 x 30 x 3.75 between the ejector valve and the block that carries it (web still DAqP 1:04); the block
-# is x 286.2 .. 301.2 with its back at y 309 (stations/mpo.py).
-EJECTOR_PLATE = ((286.2, 309.0, 70.6), (301.2, 312.7, 100.6))
+# Red plate 15 x 30 between the ejector valve and the block that carries it (web still DAqP 1:04), on the side of the
+# block that the CAD has at x 316.2.
+_BLOCK_BACK = layout.MPO_VALVE_BLOCK(316.2, 294.0, 70.6)
+EJECTOR_PLATE = (_BLOCK_BACK, (_BLOCK_BACK[0] + 15.0, _BLOCK_BACK[1] + layout.MPO_VALVE_PLATE - 0.05, 100.6))
 
 VALVES: dict[str, tuple[pn.Port, pn.Port]] = {
     "valve_vgr": (pn.VGR_VALVE_TOP, pn.VGR_VALVE_SIDE),

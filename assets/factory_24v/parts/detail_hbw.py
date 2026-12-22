@@ -7,13 +7,14 @@ the CAD is the older one with two sockets and a 9 V input; ours has one socket (
 others. Coordinates are in the frame of the factory, measured on the CAD node named next to them.
 """
 
+import itertools
 import math
 
 import bmesh
 import bpy
-from mathutils import Matrix
-
 import kit
+import layout
+from mathutils import Matrix
 
 # Black housing of the lamp, CAD node HBWConveyorLightBarriersLEDStart: x[-253.8,-238.8] y[-137.7,-118.0]
 # z[178.2,193.2]; its lens looks along -Y across the belt, so the -X face is a side face, the one photo 02 sees.
@@ -34,12 +35,12 @@ PLATE_WIDTH, PLATE_THICKNESS = 15.0, 2.0
 ROOF_BOWS = (0.5, 0.6, 0.6, 0.5)
 JOINT = 0.15
 
-# Green face of the CAD node HBWEnvironmentalSensor, and over it the covers: x and z of the right socket and of the
-# window of the 9 V input.
-SENSOR_FACE_Y = -261.0
+# Green face of the CAD node HBWEnvironmentalSensor in the CAD, y 219, and over it the covers: x and z of the right
+# socket and of the window of the 9 V input. The sensor stands elsewhere on ours.
+SENSOR_FACE_Y = 219.0 + layout.ENV_SENSOR_SHIFT[1]
 SENSOR_COVERS = {
-    "sensor_cover_socket": ((-208.8, -199.2), (133.2, 154.8)),
-    "sensor_cover_supply": ((-223.2, -209.4), (132.2, 142.2)),
+    "sensor_cover_socket": ((-163.8, -154.2), (133.2, 154.8)),
+    "sensor_cover_supply": ((-178.2, -164.4), (132.2, 142.2)),
 }
 
 
@@ -71,7 +72,7 @@ def roof_plate(parent: bpy.types.Object, index: int) -> None:
         along = step / steps
         lift = ROOF_TOP + bow * (1.0 - (2.0 * along - 1.0) ** 2)
         rows.append([built.verts.new((low + x, ROOF_Y[0] + length * along, lift + z)) for x, z in across])
-    for one, two in zip(rows, rows[1:]):
+    for one, two in itertools.pairwise(rows):
         for corner in range(len(across)):
             after = (corner + 1) % len(across)
             built.faces.new((one[corner], one[after], two[after], two[corner]))
@@ -90,5 +91,6 @@ def build(factory: bpy.types.Object) -> None:
     lamp_print(detail)
     for index in range(len(ROOF_X)):
         roof_plate(detail, index)
+    shift = layout.ENV_SENSOR_SHIFT[0]
     for name, (x, z) in SENSOR_COVERS.items():
-        kit.box(name, detail, (x[0], SENSOR_FACE_Y - 0.2, z[0]), (x[1], SENSOR_FACE_Y + 0.2, z[1]), "sensor_green")
+        kit.box(name, detail, (x[0] + shift, SENSOR_FACE_Y - 0.2, z[0]), (x[1] + shift, SENSOR_FACE_Y + 0.2, z[1]), "sensor_green")

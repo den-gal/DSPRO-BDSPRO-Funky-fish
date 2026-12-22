@@ -41,11 +41,13 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import joints  # noqa: E402
-import kit  # noqa: E402
-import stations  # noqa: E402
-import studio  # noqa: E402
-from stations import cad  # noqa: E402
+import joint_nodes
+import joints
+import kit
+import layout
+import stations
+import studio
+from stations import cad
 
 MODELS = kit.REPO_ROOT / "factory_models"
 PARTS_DIR = MODELS / "factory_24v" / "parts"
@@ -89,17 +91,17 @@ def build(parts: tuple[str, ...], with_stations: bool = True) -> tuple[bpy.types
     if with_stations:
         stations.build(factory)
         # Before the parts: a part may hang its geometry on a joint node, so that it moves with the axis.
-        joints.apply(factory)
+        joint_nodes.apply(factory)
         claim("stations")
     for name in parts:
         importlib.import_module(f"parts.{name}").build(factory)
         claim(f"parts/{name}")
     bpy.context.view_layer.update()
 
-    # The model stands on Z = 0 with the underside of the case. The height is a constant of the base and not
+    # The model stands on Z = 0 with the underside of the case. The height is a constant and not
     # the lowest point of the scene: a cable that hangs over the edge must not lift the factory, and a build
     # of some parts must put them where a build of all parts does.
-    factory.location.z -= importlib.import_module("parts.base").UNDERSIDE_Z * kit.MM
+    factory.location.z -= layout.CASE_UNDERSIDE * kit.MM
     bpy.context.view_layer.update()
     return factory, made_by
 
@@ -140,10 +142,11 @@ def export_parts(factory: bpy.types.Object, made_by: dict[str, list[str]], modul
             print(f"PART {node.name}: locked, file kept")
             continue
         members = [node, *node.children_recursive]
-        if not any(member.type == "MESH" for member in members):
-            # A module that draws nothing yet must not leave an empty file behind.
-            assembly["parts"].remove(entry)
-            continue
+        meshes = [member for member in members if member.type == "MESH"]
+        # The exporter leaves a mesh without faces out of the file with no more than a warning.
+        empty = [mesh.name for mesh in meshes if not mesh.data.polygons]
+        if empty or not meshes:
+            raise RuntimeError(f"part {node.name} is not drawn: {', '.join(empty) or 'no mesh at all'}")
         bpy.ops.object.select_all(action="DESELECT")
         for member in members:
             member.select_set(True)
@@ -199,9 +202,12 @@ def main() -> None:
     for node in sorted(factory.children, key=lambda node: node.name):
         print(f"NODE {node.name}: {sum(1 for part in node.children_recursive if part.type == 'MESH')} meshes")
     if not args.no_export and not args.no_cad:
+        # The table first: a mistake in it must not leave new parts beside an old table.
+        joints.write_table(args.assembly.with_name("joints.json"))
         modules = {name if name == "stations" else f"parts/{name}" for name in wanted}
         export_parts(factory, made_by, modules, args.parts_dir, args.assembly)
-        joints.write_table(args.assembly.with_name("joints.json"))
+    else:
+        print("NO FILES: --no-cad and --no-export write no part files and no joints.json")
     if args.renders is not None:
         args.renders.mkdir(parents=True, exist_ok=True)
         width, height = (int(value) for value in args.size.split("x"))

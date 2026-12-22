@@ -3,10 +3,10 @@
 import math
 
 import bpy
-from mathutils import Matrix, Vector
-
 import kit
 from kit import FROM_PHOTOS, MM
+from mathutils import Matrix, Vector
+
 from stations.cad import Cad, Part
 
 # The place where the rod of each ejector leaves the barrel, mm. cylinders.py takes rod and piston out of the
@@ -30,14 +30,10 @@ def _node_of(part: Part) -> str | None:
     return f"{part.node}Rod" if part.node in EJECTORS else part.node
 
 
-def _paint(part: Part, code: str) -> str | None:
-    # Photo 3: axles, bushes and hose elbows are black, not grey.
-    return "ft_black" if code == "666666" else None
-
-
 def build(factory: bpy.types.Object, cad: Cad) -> None:
+    cad.must_match(nodes=(*EJECTORS, *(name for pair in BARRIERS for name in pair)))
     rods = {f"{name}Rod": (cad.nodes[name]["parent"], (ROD_X, y, ROD_Z)) for name, y in EJECTORS.items()}
-    station = cad.station("SLD", factory, node_of=_node_of, new_nodes=rods, paint=_paint)
+    station = cad.station("SLD", factory, node_of=_node_of, new_nodes=rods)
     for pair, (x, y) in BARRIERS.items():
         middle = factory.matrix_world @ Matrix.Translation(Vector((x, y, 0.0)) * MM)
         for name in pair:

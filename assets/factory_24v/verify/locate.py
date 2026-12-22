@@ -19,12 +19,11 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cameras  # noqa: E402
-import overlay  # noqa: E402
+import cameras
+import overlay
 
 # How well a point can be picked, pixels: in a phone photo or frame. The printed spread uses it.
 PICK_ERROR = 2.0
-ALL = ("photo_01", "photo_02", "photo_03", "photo_05", "top", "video")
 TILE = 460
 
 
@@ -71,7 +70,7 @@ def main() -> None:
     parser.add_argument("picks", nargs="*", metavar="REF:U,V")
     parser.add_argument("--z", type=float, help="height in mm of the factory")
     parser.add_argument("--around", help="X,Y,Z in mm of the factory (write --around=-484,158,197)")
-    parser.add_argument("--refs", default=",".join(ALL))
+    parser.add_argument("--refs", default=",".join(overlay.PICTURES))
     parser.add_argument("--half", type=int, default=60, help="half size of a crop, pixels of a photo")
     parser.add_argument("--out", type=Path, default=Path("look.jpg"))
     args = parser.parse_args()
@@ -89,7 +88,7 @@ def main() -> None:
         seen.append((overlay.reference(name)[1], tuple(float(value) for value in pixel.split(","))))
     if args.z is not None:
         for (camera, pixel), pick in zip(seen, args.picks):
-            solve = lambda items: cameras.on_plane(*items[0], args.z)  # noqa: E731
+            solve = lambda items: cameras.on_plane(*items[0], args.z)
             print(pick, solve([(camera, pixel)]).round(1), "+-", spread([(camera, pixel)], solve).round(1))
     else:
         point, gap = cameras.triangulate(seen)

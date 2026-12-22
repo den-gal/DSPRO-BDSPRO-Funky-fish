@@ -9,30 +9,44 @@ the photos, reduced to office ceiling panels and a room of plain walls that
 fills the reflections. All of it is procedural; no image file is loaded.
 """
 
+import json
 import math
 from pathlib import Path
 
 import bpy
+import layout
 import numpy as np
-from mathutils import Vector
+from kit import MM
+from mathutils import Matrix, Vector
+
+View = tuple[tuple[float, float, float], tuple[float, float, float], float]
+
+
+def solved_camera(camera: dict) -> Matrix:
+    """Where the camera of a picture (verify/cameras/) stands in the finished model, in metres; it looks along -Z with Y up."""
+    turn = Matrix.Rotation(Vector(camera["rvec"]).length, 4, Vector(camera["rvec"]))
+    from_factory = Matrix.Translation(camera["tvec"]) @ turn
+    factory_from_model = Matrix.Translation((0.0, 0.0, layout.CASE_UNDERSIDE)) @ Matrix.Scale(1.0 / MM, 4)
+    return (Matrix.Diagonal((1, -1, -1, 1)) @ from_factory @ factory_from_model).inverted()
+
+
+def _photo_view(name: str) -> View:
+    """The view of a photo, aimed at the point of the board in the middle of the picture."""
+    camera = json.loads((Path(__file__).parent / "verify" / "cameras" / f"{name}.json").read_text())
+    eye, turn, _ = solved_camera(camera).decompose()
+    ahead = turn @ Vector((0.0, 0.0, -1.0))
+    board = (layout.BOARD_TOP - layout.CASE_UNDERSIDE) * MM
+    return tuple(eye), tuple(eye + ahead * (board - eye.z) / ahead.z), camera["fx"] / camera["W"] * 36.0
+
 
 # name: (eye, target, focal length in mm on a 36 mm sensor). Metres, in the world of the finished model:
 # X to the sorting line, Y to the back (multi-processing station), Z up from the underside of the tray.
-# The photo views are the photogrammetry solution for the five phone photos (2026-12-18, with the base
-# 37 mm under the factory origin); the images are 4:3 like the photos. "hero" is not a photo: a three-quarter
-# view from the front right that shows every station, for documents.
-VIEWS: dict[str, tuple[tuple[float, float, float], tuple[float, float, float], float]] = {
-    # Photo 1: from the front, standing.
-    "front": ((-0.106, -0.442, 0.671), (-0.131, 0.174, -0.117), 16.0),
-    # Photo 2: from the left, behind the PLC.
-    "plc_side": ((-1.105, -0.013, 0.543), (-0.220, 0.006, 0.077), 35.3),
-    # Photo 3: from the front, at the height of the delivery station. Fitted on the outline only, about
-    # 30 mm off at the back.
-    "delivery": ((0.088, -0.833, 0.568), (0.059, 0.060, 0.119), 32.4),
-    # Photo 4: between warehouse and gripper, looking to the back. Fitted on 4 points only.
-    "close": ((-0.198, -0.303, 0.282), (0.170, 0.578, -0.015), 13.7),
-    # Photo 5: from the right, over the sorting line.
-    "right_side": ((0.909, -0.011, 0.567), (0.028, -0.005, 0.094), 31.5),
+VIEWS: dict[str, View] = {
+    "front": _photo_view("photo_01"),  # standing
+    "plc_side": _photo_view("photo_02"),  # from the left, behind the PLC
+    "delivery": _photo_view("photo_03"),  # from the front, at the height of the delivery station
+    "right_side": _photo_view("photo_05"),  # over the sorting line
+    # No photo: a three-quarter view from the front right that shows every station, for documents.
     "hero": ((0.78, -1.08, 0.78), (-0.09, 0.0, 0.07), 30.0),
     "top": ((-0.1, -0.02, 2.0), (-0.1, 0.0, 0.0), 50.0),
 }
@@ -331,35 +345,3 @@ def render(
     _phone_camera(eye, target, lens_mm)
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
-
-
-def _model_bounds() -> tuple[Vector, Vector]:
-    studio = set(_collection().all_objects)
-    low, high = Vector((math.inf,) * 3), Vector((-math.inf,) * 3)
-    for item in bpy.context.scene.objects:
-        if item.type != "MESH" or item in studio:
-            continue
-        for corner in item.bound_box:
-            point = item.matrix_world @ Vector(corner)
-            low = Vector(min(a, b) for a, b in zip(low, point))
-            high = Vector(max(a, b) for a, b in zip(high, point))
-    return low, high
-
-
-def turntable(directory: Path, frames: int = 48, radius: float = 1.4, height: float = 0.85, lens_mm: float = 30.0) -> None:
-    """Orbit of the whole factory as directory/frame_0001.png and on, starting from the front (photo 1 side).
-
-    radius and height in metres, from the middle of the model and from the floor (Z = 0). setup() must have run.
-    To make a video of the frames:
-        nix shell nixpkgs#ffmpeg -c ffmpeg -framerate 24 -i DIRECTORY/frame_%04d.png
-            -c:v libx264 -pix_fmt yuv420p -crf 18 turntable.mp4   (one command line)
-    """
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    low, high = _model_bounds()
-    centre = (low + high) / 2.0
-    target = (centre.x, centre.y, low.z + 0.35 * (high.z - low.z))
-    for frame in range(frames):
-        angle = -math.pi / 2.0 + 2.0 * math.pi * frame / frames
-        eye = (centre.x + radius * math.cos(angle), centre.y + radius * math.sin(angle), height)
-        render(directory / f"frame_{frame + 1:04d}.png", eye, target, lens_mm)

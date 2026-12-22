@@ -1,4 +1,7 @@
 {
+ "picture": "datasets/camera/poses/poses.jsonl",
+ "held_back": [13, 18, 20, 24, 27, 30, 33, 36, 39, 41],
+ "solved_on": [11, 12, 14, 15, 16, 17, 19, 21, 22, 23, 25, 26, 28, 29, 32, 34, 35, 37, 38],
  "W": 320,
  "H": 240,
  "cx": 159.5,
@@ -32,5 +35,5 @@
   215.9189154124911
  ],
  "pan_zero": -19.273323228928874,
- "about": "The pan-tilt camera of our factory, solved on 19 of the 49 frames of datasets/camera/poses. real angle = scale * reported angle + zero: the degrees that the unit reports are not degrees. pan 0 looks to the front, positive to the warehouse; tilt 0 is level, negative down. tilt_axis and lens are the lever arms of the CAD, mm. Ten frames (13, 18, 20, 24, 27, 30, 33, 36, 39, 41) took no part and check the result."
+ "about": "The pan-tilt camera of our factory, solved on the frames of \"solved_on\", 19 of the 49 of the picture file. real angle = scale * reported angle + zero: the degrees that the unit reports are not degrees. pan 0 looks to the front, positive to the warehouse; tilt 0 is level, negative down. tilt_axis and lens are the lever arms of the CAD, mm. The frames of \"held_back\" took no part and check the result."
 }

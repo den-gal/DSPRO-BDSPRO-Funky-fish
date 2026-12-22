@@ -8,7 +8,6 @@ to them. Everything else that differs from the CAD is in stations/dps.py.
 import math
 
 import bpy
-
 import kit
 
 # Top face of the red NFC cover, CAD node DPSBTSmartController: x[136.2,196.2] y[-343.4,-283.4], Z 115.6.
@@ -32,12 +31,8 @@ LAMP_PRINT_HEIGHT = 4.8
 
 def nfc_sticker(parent: bpy.types.Object) -> None:
     (x_low, y_low), (x_high, y_high) = STICKER_LOW, STICKER_HIGH
-    top, r = NFC_COVER_TOP + STICKER_THICKNESS, STICKER_CORNER
-    outline = [
-        (x + r * math.cos(math.radians(start + turn)), y + r * math.sin(math.radians(start + turn)))
-        for x, y, start in ((x_high - r, y_high - r, 0), (x_low + r, y_high - r, 90), (x_low + r, y_low + r, 180), (x_high - r, y_low + r, 270))
-        for turn in (0, 30, 60, 90)
-    ]
+    top = NFC_COVER_TOP + STICKER_THICKNESS
+    outline = kit.rounded_rectangle(STICKER_LOW, STICKER_HIGH, STICKER_CORNER, steps=3)
     kit.prism("nfc_sticker", parent, outline, NFC_COVER_TOP, top, "plc_label")
     centre_x, centre_y = (x_low + x_high) / 2, (y_low + y_high) / 2
     # The print is a heavy face and the built-in font is thin, so the lettering is laid four times, a stroke apart.

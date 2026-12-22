@@ -6,14 +6,14 @@ Slots are named as the PLC and the stock messages name them: rows A (top)
 to C, columns 1 (next to the conveyor, -Y) to 3 (back, +Y).
 """
 
+import itertools
 import math
 
 import bmesh
 import bpy
-from mathutils import Vector
-
 import kit
 from kit import MM
+from mathutils import Vector
 
 # Article names of fischertechnik: "Workpiece D26 lower part" (174622), "Workpiece Carrier 29.5x29.5x17.5" (160551).
 PUCK_DIAMETER = 26.0
@@ -79,7 +79,7 @@ def container_mesh() -> bpy.types.Mesh:
             after = (index + 1) % len(angles)
             built.faces.new((one[index], one[after], two[after], two[index]))
 
-    ring_at = lambda angle: min(ring, square(inner)(angle))  # noqa: E731
+    ring_at = lambda angle: min(ring, square(inner)(angle))
     top, floor = CONTAINER_HEIGHT, CONTAINER_HEIGHT - POCKET_DEPTH
     rings = [
         loop(lambda angle: well, CONTAINER_BED),
@@ -92,7 +92,7 @@ def container_mesh() -> bpy.types.Mesh:
         loop(square(half), top - 0.3),
         loop(square(half), CHANNEL_HEIGHT),
     ]
-    for one, two in zip(rings, rings[1:]):
+    for one, two in itertools.pairwise(rings):
         join(one, two)
     built.faces.new(rings[0])
     built.faces.new(rings[-1])
@@ -123,7 +123,7 @@ def puck_mesh(colour: str) -> bpy.types.Mesh:
     ]
     built = bmesh.new()
     verts = [built.verts.new((r, 0.0, z)) for r, z in profile]
-    edges = [built.edges.new(pair) for pair in zip(verts, verts[1:])]
+    edges = [built.edges.new(pair) for pair in itertools.pairwise(verts)]
     bmesh.ops.spin(
         built, geom=verts + edges, cent=(0.0, 0.0, 0.0), axis=(0.0, 0.0, 1.0),
         angle=2 * math.pi, steps=40, use_merge=True,

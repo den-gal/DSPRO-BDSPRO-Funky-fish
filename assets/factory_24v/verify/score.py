@@ -17,13 +17,11 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cameras  # noqa: E402
-import matching  # noqa: E402
-import overlay  # noqa: E402
+import cameras
+import matching
+import overlay
 
 REACH_MM = 15.0
-# The pictures that no part was fitted to (docs/factory_model/verify.md).
-HELD_BACK = "photo_05,frame_13,frame_18,frame_20,frame_24,frame_27,frame_30,frame_33,frame_36,frame_39"
 
 
 def score(model: Path, names: list[str], values: dict, out: Path) -> dict[str, dict[str, list]]:
@@ -51,7 +49,7 @@ def score(model: Path, names: list[str], values: dict, out: Path) -> dict[str, d
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--refs", default=HELD_BACK)
+    parser.add_argument("--refs", default=",".join(cameras.held_back()), help="default: the pictures that no part was fitted to")
     parser.add_argument("--model", action="append", required=True, metavar="NAME=DIR")
     parser.add_argument("--set", action="append", default=[], metavar="JOINT=VALUE")
     args = parser.parse_args()

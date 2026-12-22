@@ -11,7 +11,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-
 import overlay
 
 # Half size of the pattern around a corner, and distance between corners, pixels of the render.

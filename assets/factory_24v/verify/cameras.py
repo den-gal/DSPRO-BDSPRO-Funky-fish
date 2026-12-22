@@ -3,10 +3,12 @@
 A camera is a JSON file in cameras/: W, H, fx (= fy), cx, cy in pixels, k1, k2 (radial distortion, OpenCV) and
 rvec, tvec, which take millimetres in the frame of the factory (X to the sorting line, Y to the back, Z up, tray
 top at 63) to the frame of the camera (x right, y down, z forward). "about" says how it was solved, and "joints"
-how the axes of the factory stood in the picture. The pictures themselves are not in the repository (datasets/README.md).
+how the axes of the factory stood in the picture. "picture" is its path from the root of the repository; the pictures
+themselves are not in git (datasets/README.md). "held_back" is true for a picture that no part may be fitted to,
+because score.py judges with it (docs/factory_model/verify.md). These files are the only list of the pictures.
 
 The pan-tilt camera of the factory has one file, pan_tilt.json, for all its frames: at() gives the camera of a
-frame from the pan and tilt that the unit reported.
+frame from the pan and tilt that the unit reported, and "held_back" and "solved_on" are numbers of frames.
 """
 
 import json
@@ -18,15 +20,25 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent / "cameras"
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+# The rig of the pan-tilt camera, one file for many pictures.
+RIG = "pan_tilt"
+
 Camera = dict
+
+
+def pictures() -> dict[str, Path]:
+    """The pictures with a camera of their own: name -> file."""
+    return {path.stem: REPO_ROOT / load(path.stem)["picture"] for path in sorted(HERE.glob("*.json")) if path.stem != RIG}
+
+
+def held_back() -> list[str]:
+    """The pictures and frames that no part was fitted to."""
+    return [*(name for name in pictures() if load(name)["held_back"]), *(f"frame_{index}" for index in load(RIG)["held_back"])]
 
 
 def load(name: str) -> Camera:
     return json.loads((HERE / f"{name}.json").read_text())
-
-
-def save(name: str, camera: Camera) -> None:
-    (HERE / f"{name}.json").write_text(json.dumps(camera, indent=1) + "\n")
 
 
 def matrix(camera: Camera) -> np.ndarray:

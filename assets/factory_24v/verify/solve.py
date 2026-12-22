@@ -5,7 +5,7 @@
 
 It starts from the camera that cameras/ holds now, draws the model from there, finds its corners in the picture
 (matching.py), moves the camera until they fit, and starts again with a smaller search. For a new picture, put a
-rough camera into cameras/ first (cameras.look_at) and add the picture to overlay.PICTURES. Only parts that nobody
+rough camera (cameras.look_at) with the path of the picture into cameras/ first. Only parts that nobody
 drew by eye are used: the plates and mechanics of the CAD, and the board and case of the data sheet. The result
 goes to DIR/NAME.json; copy it to cameras/ after a look at it with overlay.py.
 """
@@ -20,13 +20,11 @@ import numpy as np
 from scipy.optimize import least_squares
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cameras  # noqa: E402
-import matching  # noqa: E402
-import overlay  # noqa: E402
+import cameras
+import matching
+import overlay
 
 FIXED_PARTS = {"BASE", "HBW", "MPO", "SLD", "DPS", "PLATE_LINKS"}
-# Frames of the pan-tilt camera that show enough fixed parts. The others are kept to check the result (score.py).
-FRAMES = (11, 12, 14, 15, 16, 17, 19, 21, 22, 23, 25, 26, 28, 29, 32, 34, 35, 37, 38)
 # One unit of the reported angle, degrees, may be off by about this much from frame to frame.
 ANGLE_ERROR = 0.33
 
@@ -73,7 +71,7 @@ def keep(corners: matching.Corners, which: np.ndarray) -> matching.Corners:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("name", help="a picture of overlay.PICTURES, or pan_tilt")
+    parser.add_argument("name", help="a file of cameras/ without .json")
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--model", type=Path, help="DIR with parts/ and joints.json (default: the model of the repository)")
     parser.add_argument("--search", type=float, default=30.0, help="how far off the first camera may be, pixels")
@@ -83,14 +81,14 @@ def main() -> None:
     parts = args.model / "parts" if args.model else overlay.REPO_ROOT / "factory_models" / "factory_24v" / "parts"
     joints = args.model / "joints.json" if args.model else overlay.REPO_ROOT / "assets" / "factory_24v" / "joints.json"
     state = cameras.load(args.name)
-    if args.name == "pan_tilt":
+    if args.name == cameras.RIG:
         rows = overlay.pose_frames()
-        pictures = {f"frame_{index}": overlay.decode(rows[index]) for index in FRAMES}
-        angles = {f"frame_{index}": np.array([rows[index]["pan_deg"], rows[index]["tilt_deg"]]) for index in FRAMES}
+        pictures = {f"frame_{index}": overlay.decode(rows[index]) for index in state["solved_on"]}
+        angles = {f"frame_{index}": np.array([rows[index]["pan_deg"], rows[index]["tilt_deg"]]) for index in state["solved_on"]}
         # A turn of the mounting about the upright axis is the same as pan_zero.
         steps, turned, per_picture = RIG_STEPS, (0, 2), 2
-        camera_of = lambda rig, name, error: cameras.at(rig, *(angles[name] + error))  # noqa: E731
-        values_of = lambda rig, name: dict(zip(("pan", "tilt"), cameras.real_angles(rig, *angles[name])))  # noqa: E731
+        camera_of = lambda rig, name, error: cameras.at(rig, *(angles[name] + error))
+        values_of = lambda rig, name: dict(zip(("pan", "tilt"), cameras.real_angles(rig, *angles[name])))
     else:
         pictures, steps, turned, per_picture = {args.name: overlay.reference(args.name)[0]}, PHOTO_STEPS, (0, 1, 2), 0
         camera_of, values_of = (lambda camera, name, error: camera), (lambda camera, name: {})

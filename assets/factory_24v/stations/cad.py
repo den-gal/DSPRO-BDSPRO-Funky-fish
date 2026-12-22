@@ -11,17 +11,17 @@ Lengths are millimetres in the frame of the factory (kit.py).
 
 import json
 import math
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Self
 
 import bmesh
 import bpy
-import numpy as np
-from mathutils import Matrix, Vector
-
 import kit
+import numpy as np
 from kit import FROM_CAD, MM
+from mathutils import Matrix, Vector
 
 SOURCE = kit.REPO_ROOT / "factory_models" / "sources" / "base" / "modular_gui" / "Gesamtmodell_5_18_09.fbx"
 TABLE = Path(__file__).with_name("nodes.json")
@@ -35,7 +35,8 @@ COLOURS = {
     **dict.fromkeys(("404040", "000000", "282421"), "ft_black"),
     **dict.fromkeys(("ff0000", "c00000"), "ft_red"),
     **dict.fromkeys(("999999", "808080"), "aluminium_profile"),
-    "666666": "ft_dark_grey",
+    # Axles, gears, bushes, bearings, clips and lamp holders: dark grey in the CAD, black on our factory (photos 1 to 3).
+    "666666": "ft_black",
     **dict.fromkeys(("cccccc", "c0c0c0", "bfbfbf", "b0b0b0", "a59e96", "97aaae", "00ffff"), "steel"),
     **dict.fromkeys(("cad1ee", "cbd2ee", "cbd2ef"), "steel"),
     "ffffff": "ft_white",
@@ -54,18 +55,15 @@ COLOURS = {
 BY_ARTICLE: tuple[tuple[str, str, str], ...] = (
     # 24 V encoder and mini motors are black cylinders in red housings (photos 02 and 04), not grey.
     ("encodermotor", "999999", "ft_black"),
-    ("encodermotor", "666666", "ft_black"),
     ("MiniMotor", "999999", "ft_black"),
-    ("MiniMotor", "666666", "ft_black"),
-    ("getriebe", "666666", "ft_black"),
     ("getriebe", "999999", "ft_black"),
     ("feder", "999999", "steel"),
     # The barrels of the pneumatic cylinders are clear tubes in our factory; the red piston shows through.
     ("ylinder", "ffffff", "clear_plastic"),
+    # The lamps of the light barriers are lit in every photo.
+    ("linsenlampe", "ffffff", "led_white"),
     # The hose adapters are white plastic.
     ("35328", "c0c0c0", "ft_white"),
-    # The lamps of the light barriers are lit in every photo.
-    ("Linsenlampe", "ffffff", "led_white"),
 )
 # Share of light that passes; an index of refraction close to 1 keeps the piston in a thin barrel readable.
 TRANSPARENT = {"clear_plastic": (0.95, 1.1)}
@@ -90,6 +88,22 @@ class Part:
     def middle(self) -> Vector:
         return (self.low + self.high) / 2
 
+    def moved(self, move: Matrix, **changes) -> Self:
+        """The part after a motion (metres, frame of the factory), with other fields changed if given."""
+        corners = [
+            move @ (Vector((x, y, z)) * MM) / MM
+            for x in (self.low.x, self.high.x)
+            for y in (self.low.y, self.high.y)
+            for z in (self.low.z, self.high.z)
+        ]
+        low, high = box_of(corners)
+        return replace(self, matrix=move @ self.matrix, low=low, high=high, **changes)
+
+
+def box_of(points: list[Vector]) -> tuple[Vector, Vector]:
+    """The two corners of the box round some points."""
+    return tuple(Vector(tuple(pick(point[axis] for point in points) for axis in range(3))) for pick in (min, max))
+
 
 def colour(name: str) -> bpy.types.Material:
     made = kit.material(name)
@@ -110,6 +124,8 @@ class Cad:
         table = json.loads(TABLE.read_text())
         self.nodes: dict[str, dict] = table["nodes"]
         self.parts: list[Part] = []
+        # Names of the parts that a station has taken, or has left out because our factory does not have them.
+        self._settled: set[str] = set()
         self._meshes: dict[str, bpy.types.Mesh] = {}
         for obj in imported:
             if obj.type != "MESH":
@@ -117,14 +133,39 @@ class Cad:
             entry = table["parts"][obj.name]
             matrix = TO_FACTORY @ obj.matrix_world
             corners = [matrix @ Vector(corner) / MM for corner in obj.bound_box]
-            low, high = (Vector(tuple(pick(c[axis] for c in corners) for axis in range(3))) for pick in (min, max))
+            low, high = box_of(corners)
             self.parts.append(Part(obj.name, entry["article"], entry["node"], low, high, obj.data, matrix))
             # The mesh outlives its object, which only slows Blender down.
             obj.data.use_fake_user = True
         bpy.data.batch_remove(imported)
+        self.must_match(articles_with=(SPRING, *(article for article, _, _ in BY_ARTICLE)))
+
+    def must_match(
+        self,
+        *,
+        names: Iterable[str] = (),
+        nodes: Iterable[str] = (),
+        articles: Iterable[str] = (),
+        articles_with: Iterable[str] = (),
+    ) -> None:
+        """Raise if one of the words by which a station picks its parts picks none: without this a typing error changes
+        nothing and says nothing. articles_with: a piece of an article is enough."""
+        has = {kind: {getattr(part, kind) for part in self.parts} for kind in ("name", "node", "article")}
+        missing = [
+            *(name for name in names if name not in has["name"]),
+            *(node for node in nodes if node not in has["node"]),
+            *(article for article in articles if article not in has["article"]),
+            *(piece for piece in articles_with if not any(piece in article for article in has["article"])),
+        ]
+        if missing:
+            raise RuntimeError(f"no part of the CAD is called {', '.join(missing)}")
 
     def close(self) -> None:
-        """Forget the CAD; the nodes made from it stay."""
+        """Forget the CAD; the nodes made from it stay. Raises if a part is lost: nodes.json gives it a node, but no
+        station has made that node or left the part out."""
+        lost = [f"{part.name} ({part.article}) -> {part.node}" for part in self.parts if part.node is not None and part.name not in self._settled]
+        if lost:
+            raise RuntimeError(f"{len(lost)} parts of the CAD are in no station: {'; '.join(lost[:20])}")
         bpy.data.batch_remove([*{part.mesh for part in self.parts}, *self._meshes.values()])
         bpy.data.batch_remove([made for made in bpy.data.materials if made.users == 0])
 
@@ -141,8 +182,8 @@ class Cad:
     ) -> bpy.types.Object:
         """The node name of the table with everything below it, hung below factory.
 
-        without: branches of the tree to leave out. node_of: the node a part goes to (None: our factory does not have it). shift: how far it stands from its
-        place in the CAD, mm. new_nodes: nodes that the table does not have, as (parent, place of the origin).
+        without: branches of the tree to leave out here; their parts need a station() of their own. node_of: the node a
+        part goes to (None: our factory does not have it). shift: how far it stands from its place in the CAD, mm. new_nodes: nodes that the table does not have, as (parent, place of the origin).
         paint: a palette colour for a CAD colour (first six digits) of a part, where COLOURS is wrong.
         """
         plan = {node: self.nodes[node] for node in self.below(name, without)}
@@ -153,6 +194,11 @@ class Cad:
             target = node_of(part)
             if target in plan:
                 of_node.setdefault(target, []).append(part)
+                self._settled.add(part.name)
+            elif target is None and part.node in plan:
+                self._settled.add(part.name)
+            elif part.node in plan and target not in self.nodes:
+                raise RuntimeError(f"{name}: {part.name} ({part.article}) goes to {target}, which is no node")
         made: dict[str, bpy.types.Object] = {}
         for node, entry in plan.items():
             place = Matrix(entry["turn"]).to_4x4() if "turn" in entry else Matrix.Identity(4)

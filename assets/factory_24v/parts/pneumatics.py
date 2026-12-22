@@ -12,11 +12,13 @@ import math
 from dataclasses import dataclass
 
 import bpy
-from mathutils import Vector
-
+import curves
+import joint_nodes
 import joints
 import kit
+import layout
 from kit import FROM_PHOTOS, MM, Point
+from mathutils import Vector
 
 # Silicone hose 1.8 x 3.8 mm (vendor table).
 HOSE_RADIUS = 1.9
@@ -178,8 +180,8 @@ VGR_ROUTES = (
 
 # --- Multi-processing station -------------------------------------------------------------------------------------
 
-# Nipple of the compressor where stations/mpo.py puts it.
-MPO_COMPRESSOR = Port((76.1, 278.4, 91.1), MINUS_Y, lead=5.0)
+# Nipple of the compressor, which stands elsewhere than in the CAD.
+MPO_COMPRESSOR = Port(layout.MPO_COMPRESSOR(-13.7, 339.6, 91.1), MINUS_Y, lead=5.0)
 # Air plan: three T-pieces feed the four valves. The CAD has two of them on a red brick; ours is the third, on
 # the free end of that brick.
 MPO_TA = Tee((93.7, 226.5, 109.1), PLUS_Y, UP)
@@ -187,9 +189,17 @@ MPO_TB, MPO_TC = (Tee((x, 226.5, 109.1), PLUS_Y, UP) for x in (102.7, 111.7))
 MPO_DOOR_VALVE_TOP, MPO_DOOR_VALVE_SIDE = Port((112.7, 210.0, 110.0), UP), Port((138.1, 210.0, 89.4), PLUS_X)
 MPO_LOWER_VALVE_TOP, MPO_LOWER_VALVE_SIDE = Port((130.2, 227.5, 110.0), UP), Port((130.2, 252.9, 89.3), PLUS_Y)
 MPO_VACUUM_VALVE_TOP, MPO_VACUUM_VALVE_SIDE = Port((109.2, 243.0, 110.0), UP), Port((83.8, 243.0, 89.3), MINUS_X)
-# The ejector valve stands behind the saw tower (stations/mpo.py turns its holder); the elbow on it is of the CAD.
-MPO_EJECTOR_VALVE_TOP, MPO_EJECTOR_VALVE_SIDE = Port((292.6, 321.8, 110.0), UP), Port((318.0, 321.8, 89.4), PLUS_X)
-MPO_EJECTOR_ELBOW = Port((323.2, 313.3, 89.4), MINUS_Y)
+
+
+def _on_ejector_valve(x: float, y: float, z: float) -> Point:
+    """A nipple of the ejector valve in the CAD, where it is on ours: behind the saw tower, with a plate below the valve."""
+    x, y, z = layout.MPO_VALVE_BLOCK(x, y, z)
+    return (x, y + layout.MPO_VALVE_PLATE, z)
+
+
+MPO_EJECTOR_VALVE_TOP, MPO_EJECTOR_VALVE_SIDE = Port(_on_ejector_valve(325.25, 287.6, 110.0), UP), Port(_on_ejector_valve(325.25, 262.2, 89.4), PLUS_X)
+# This elbow is of the CAD.
+MPO_EJECTOR_ELBOW = Port(_on_ejector_valve(316.75, 257.0, 89.4), MINUS_Y)
 MPO_DOOR_OUT = Elbow(MPO_DOOR_VALVE_SIDE, MINUS_Y)
 MPO_LOWER_OUT = Elbow(MPO_LOWER_VALVE_SIDE, PLUS_X)
 MPO_VACUUM_OUT = Elbow(MPO_VACUUM_VALVE_SIDE, DOWN)
@@ -329,6 +339,12 @@ def riding(node: str, *points: Point) -> tuple[FlexPoint, ...]:
 # the points (extras flex_points, flex_radius_mm on the hose node). The drawing in the part file is the
 # same curve at the default pose.
 
+# Red clips 35969 under the arm of the gripper, which the CAD lacks (photo 2: y -88, -164.5, -248), where the hose
+# goes through them.
+ARM_CLIPS = ((46.0, -88.0, 265.0), (46.0, -164.5, 265.0), (46.0, -248.0, 265.0))
+# Outline of the clip as in the CAD: 14.4 across, 7.5 along the hose. The foot reaches the arm, 5.7 above the hose.
+CLIP_ACROSS, CLIP_ALONG, CLIP_FOOT_TOP = 14.4, 7.5, 5.7
+
 # From the foot cylinder through two clips to the front, under the turntable and up through its axis, so a turn of the
 # tower only twists the hose (photos 1 and 3). Behind the tower a free bow up to the arm, along the underside of the
 # arm in three clips, and one loop beside the head, whose top it enters (photos 2 and 3).
@@ -341,7 +357,7 @@ VGR_VACUUM_FLEX = (
     *riding("VGR", (66.0, -166.0, 74.0), (50.0, -158.0, 78.0), (46.2, -155.9, 95.0)),
     *riding("vgr_rotate", (45.0, -158.0, 118.0), (36.0, -178.0, 150.0), (21.0, -178.0, 182.0)),
     *riding("vgr_lift", (3.0, -80.0, 217.0), (12.0, -61.0, 231.0), (26.0, -62.0, 247.0), (41.0, -76.0, 262.0)),
-    *riding("vgr_lift", (46.0, -88.0, 265.0), (46.0, -164.5, 265.0), (46.0, -248.0, 265.0)),
+    *riding("vgr_lift", *ARM_CLIPS),
     *riding("vgr_lift", (41.0, -278.0, 252.0)),
     *riding("vgr_extend", (8.0, -322.0, 251.0), (-14.0, -331.0, 268.0), (-20.0, -335.0, 295.0), (-13.0, -330.0, 322.0), (5.0, -322.0, 339.0)),
     *riding("vgr_extend", (28.0, -315.0, 339.0), (45.0, -314.0, 332.0), (50.0, -313.5, 318.0), (50.0, -313.0, 280.0)),
@@ -412,31 +428,10 @@ FLEX_HOSES: dict[str, tuple[str, tuple[FlexPoint, ...]]] = {
     "hose_mpo_ejector": ("HOSES_MPO", MPO_EJECTOR_FLEX),
 }
 
-# Red clips 35969 under the arm of the gripper, which the CAD lacks (photo 2: y -88, -164.5, -248).
-ARM_CLIPS = tuple(point for point in VGR_VACUUM_FLEX if point.at[2] == 265.0)
-# Outline of the clip as in the CAD: 14.4 across, 7.5 along the hose. The foot reaches the arm, 5.7 above the hose.
-CLIP_ACROSS, CLIP_ALONG, CLIP_FOOT_TOP = 14.4, 7.5, 5.7
-
 
 def path_of(route: Route) -> list[Point]:
     """Points of the hose centre line: over the start nipple, straight out, the via points, and back on the end nipple."""
     return [over_nipple(route.start), lead_end(route.start), *route.via, lead_end(route.end), over_nipple(route.end)]
-
-
-def _resample(points: list[Vector], spacing: float) -> list[Vector]:
-    """The same polyline with its points evenly spaced along its length."""
-    lengths = [0.0]
-    for before, after in zip(points, points[1:]):
-        lengths.append(lengths[-1] + (after - before).length)
-    count = max(2, round(lengths[-1] / spacing) + 1)
-    out, span = [], 0
-    for index in range(count):
-        at = lengths[-1] * index / (count - 1)
-        while span < len(points) - 2 and lengths[span + 1] < at:
-            span += 1
-        piece = lengths[span + 1] - lengths[span]
-        out.append(points[span].lerp(points[span + 1], 0.0 if piece == 0.0 else (at - lengths[span]) / piece))
-    return out
 
 
 def centre_line(route: Route) -> list[Vector]:
@@ -449,7 +444,7 @@ def centre_line(route: Route) -> list[Vector]:
     the hose takes. The run over each nipple and its straight lead stay fixed.
     """
     given = [Vector(point) for point in path_of(route)]
-    curve, where = kit._spline(given, SPACING / 2)
+    curve, where = curves.uniform(given, SPACING / 2)
     # The spline bows the first and last span towards the next via point; over a nipple and along
     # its lead the hose is straight, so those spans are put back on the straight line.
     last = len(given) - 1
@@ -458,7 +453,7 @@ def centre_line(route: Route) -> list[Vector]:
             curve[index] = given[0].lerp(given[1], at)
         elif at >= last - 1:
             curve[index] = given[last - 1].lerp(given[last], at - (last - 1))
-    line = _resample(curve, SPACING)
+    line = curves.along(curve, max(2, round(curves.length(curve) / SPACING) + 1))
     head = math.ceil((OVER_NIPPLE + route.start.lead) / SPACING)
     tail = math.ceil((OVER_NIPPLE + route.end.lead) / SPACING)
     for _ in range(SMOOTHING):
@@ -470,54 +465,26 @@ def centre_line(route: Route) -> list[Vector]:
     return line
 
 
-def centripetal_spline(points: list[Vector], step: float) -> list[Vector]:
-    """Points about step apart on the centripetal Catmull-Rom curve through points.
-
-    The same curve as three.js CatmullRomCurve3(points, false, "centripetal"), which a viewer uses to
-    redraw a moving hose: the end points are mirrored, and the knots are spaced by the square root
-    of the chord. Unlike the uniform curve it does not overshoot or loop where one span is much
-    longer than the next, which happens when a joint pulls two control points apart.
-    """
-    padded = [2 * points[0] - points[1], *points, 2 * points[-1] - points[-2]]
-    out = []
-    for span in range(len(points) - 1):
-        x0, x1, x2, x3 = padded[span : span + 4]
-        dt0, dt1, dt2 = ((b - a).length ** 0.5 for a, b in ((x0, x1), (x1, x2), (x2, x3)))
-        # three.js guards the knots the same way when two points coincide.
-        dt1 = 1.0 if dt1 < 1e-4 else dt1
-        dt0 = dt1 if dt0 < 1e-4 else dt0
-        dt2 = dt1 if dt2 < 1e-4 else dt2
-        t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1
-        t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1
-        c2 = -3 * x1 + 3 * x2 - 2 * t1 - t2
-        c3 = 2 * x1 - 2 * x2 + t1 + t2
-        pieces = max(1, math.ceil((x2 - x1).length / step))
-        out += [x1 + t1 * u + c2 * u * u + c3 * u * u * u for u in (piece / pieces for piece in range(pieces))]
-    out.append(points[-1])
-    return out
-
-
 def draw_flex(factory: bpy.types.Object, groups: dict[str, bpy.types.Object]) -> None:
     if any(joint not in bpy.data.objects for joint in PHOTO_POSE):
         # A build without the stations has no joints: the hose as in the photos.
         for name, (group, points) in FLEX_HOSES.items():
-            drawn = [tuple(point) for point in centripetal_spline([Vector(point.at) for point in points], SPACING)]
+            drawn = [tuple(point) for point in curves.centripetal_spline([Vector(point.at) for point in points], SPACING)]
             kit.tube(name, groups[group], drawn, HOSE_RADIUS, "hose_blue", step=SPACING)
         return
     to_mm = factory.matrix_world.inverted()
-    joints.pose(PHOTO_POSE)
+    joint_nodes.pose(PHOTO_POSE)
     # Where each point is in the frame of its node, m: the same in every pose.
     places = {
         name: [bpy.data.objects[point.node].matrix_world.inverted() @ factory.matrix_world @ (Vector(point.at) * MM) for point in points]
         for name, (_, points) in FLEX_HOSES.items()
     }
-    joints.pose({})
+    joint_nodes.pose({})
     for name, (group, points) in FLEX_HOSES.items():
         now = [to_mm @ bpy.data.objects[point.node].matrix_world @ place / MM for point, place in zip(points, places[name])]
-        hose = kit.tube(name, groups[group], [tuple(point) for point in centripetal_spline(now, SPACING)], HOSE_RADIUS, "hose_blue", step=SPACING)
-        hose["flex_radius_mm"] = HOSE_RADIUS
-        # ID properties take no mixed lists, so each point is a small record.
-        hose["flex_points"] = [{"node": point.node, "mm": [round(value / MM, 2) for value in place]} for point, place in zip(points, places[name])]
+        course = [tuple(point) for point in curves.centripetal_spline(now, SPACING)]
+        riding = [(point.node, place / MM) for point, place in zip(points, places[name])]
+        kit.flex_tube(name, groups[group], course, riding, HOSE_RADIUS, "hose_blue", step=SPACING)
 
 
 def draw_elbow(name: str, parent: bpy.types.Object, elbow: Elbow, origin: Vector) -> None:
@@ -568,14 +535,13 @@ def build(factory: bpy.types.Object) -> None:
     fittings = kit.group("HOSE_FITTINGS", pneumatics, "elbows 36915 and T-pieces 31642 the CAD lacks; shape of those it has")
     for name, tee in TEES.items():
         draw_tee(name, fittings, tee)
-    origins = {joint.name: Vector(joint.origin) for joint in joints.JOINTS if joint.moves}
     for name, elbow in ELBOWS.items():
         rides = elbow.node is not None and elbow.node in bpy.data.objects
-        draw_elbow(name, bpy.data.objects[elbow.node] if rides else fittings, elbow, origins[elbow.node] if rides else Vector())
+        draw_elbow(name, bpy.data.objects[elbow.node] if rides else fittings, elbow, Vector(joints.BY_NAME[elbow.node].origin) if rides else Vector())
     if "vgr_lift" in bpy.data.objects:
-        joints.pose(PHOTO_POSE)
+        joint_nodes.pose(PHOTO_POSE)
         arm = bpy.data.objects["vgr_lift"]
         for index, clip in enumerate(ARM_CLIPS):
-            place = arm.matrix_world.inverted() @ factory.matrix_world @ (Vector(clip.at) * MM) / MM
+            place = arm.matrix_world.inverted() @ factory.matrix_world @ (Vector(clip) * MM) / MM
             draw_arm_clip(f"vgr_arm_clip_{index}", arm, tuple(place))
-        joints.pose({})
+        joint_nodes.pose({})

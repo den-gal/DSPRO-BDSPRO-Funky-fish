@@ -5,18 +5,16 @@ profile around hard foam, with the grey laminated board of the factory lying on 
 """
 
 import math
-from typing import Sequence
+from collections.abc import Sequence
 
 import bmesh
 import bpy
-from mathutils import Vector
-
 import kit
 import layout
-from kit import FROM_PHOTOS, MM, TRAY_TOP
+from kit import FROM_PHOTOS, MM
 
 # The board: 1140 x 740 mm, "Dim. (LxWxH) 1.140 x 740 x 340" in the fischertechnik industry solutions guide 2025.
-TRAY_X, TRAY_Y = layout.BOARD_X, layout.BOARD_Y
+BOARD_X, BOARD_Y, BOARD_TOP = layout.BOARD_X, layout.BOARD_Y, layout.BOARD_TOP
 # 35 px of vertical board edge at the front right corner of photo 5 are 16 to 17 mm.
 BOARD_THICKNESS = 16.0
 
@@ -35,12 +33,10 @@ OUTER_RIDGE, GROOVE = 5.0, 3.4
 # The groove is black in photo 2 where the lamp stands behind it: deeper than wide (estimate).
 GROOVE_DEPTH = 4.0
 # 10 px of board edge stand out of the foam at the front edge of photo 5, 5 mm.
-FOAM_TOP = TRAY_TOP - 5.0
+FOAM_TOP = BOARD_TOP - 5.0
 # The foam strips stop short of the corners of the board, and the inside of the case shows there (28 to 30 mm at
 # both front corners of photo 1).
 FOAM_CORNER_GAP = 29.0
-# Lowest point of BASE in the frame of the factory; build.py stands the model on it.
-UNDERSIDE_Z = CASE_BOTTOM
 
 # Black caps over the screws of the control plate: 24 px of the 415 px front edge (258 mm) in photo 1.
 CAP_RADIUS, CAP_HEIGHT = 7.3, 2.5
@@ -51,27 +47,7 @@ CAPS = ((-640.5, -245.0), (-414.3, -245.0), (-639.0, 338.0), (-412.0, 331.0), (-
 # little larger than the handle on every side; its width there is read by eye.
 HANDLE_TONGUE_X, HANDLE_TONGUE_Y = -667.0, (-49.0, 98.0)
 
-# cables.py still reads these names.
-PLC_LOWER_TOP = PLC_PLATE_TOP = layout.CONTROL_PLATE_TOP
-PLC_LOWER = ((layout.CONTROL_PLATE_X[0], layout.CONTROL_PLATE_Y[0]), (layout.CONTROL_PLATE_X[1], layout.CONTROL_PLATE_Y[1]))
-PLC_UPPER = ((layout.CARRIER_LID_X[0], layout.CARRIER_LID_Y[0]), (layout.CARRIER_LID_X[1], layout.CARRIER_LID_Y[1]))
-
 STICKER_FILM = 0.2
-
-
-def _rounded_rectangle(low: Sequence[float], high: Sequence[float], radius: float, steps: int = 4) -> list[Vector]:
-    """Counter-clockwise outline; every corner has steps + 1 points, so two outlines with equal steps pair up."""
-    centres = (
-        (high[0] - radius, low[1] + radius, -90.0),
-        (high[0] - radius, high[1] - radius, 0.0),
-        (low[0] + radius, high[1] - radius, 90.0),
-        (low[0] + radius, low[1] + radius, 180.0),
-    )
-    return [
-        Vector((x + radius * math.cos(math.radians(start + 90.0 * step / steps)), y + radius * math.sin(math.radians(start + 90.0 * step / steps))))
-        for x, y, start in centres
-        for step in range(steps + 1)
-    ]
 
 
 def _profile_section() -> list[tuple[float, float]]:
@@ -98,8 +74,8 @@ def _frame(name: str, parent: bpy.types.Object, section: Sequence[tuple[float, f
     built = bmesh.new()
     loops = []
     for inset, z in section:
-        outline = _rounded_rectangle((x_low + inset, y_low + inset), (x_high - inset, y_high - inset), max(CASE_CORNER_RADIUS - inset, 0.3))
-        loops.append([built.verts.new((point.x, point.y, z)) for point in outline])
+        outline = kit.rounded_rectangle((x_low + inset, y_low + inset), (x_high - inset, y_high - inset), max(CASE_CORNER_RADIUS - inset, 0.3), start_deg=-90)
+        loops.append([built.verts.new((x, y, z)) for x, y in outline])
     for loop, next_loop in zip(loops, loops[1:] + loops[:1]):
         for index in range(len(loop)):
             following = (index + 1) % len(loop)
@@ -110,7 +86,7 @@ def _frame(name: str, parent: bpy.types.Object, section: Sequence[tuple[float, f
 
 def _case_outline() -> tuple[tuple[float, float], tuple[float, float]]:
     """The case is centred on the board; photo 1 shows the same foam width left and right."""
-    centre_x, centre_y = sum(TRAY_X) / 2, sum(TRAY_Y) / 2
+    centre_x, centre_y = sum(BOARD_X) / 2, sum(BOARD_Y) / 2
     half_x, half_y = CASE_OUTSIDE[0] / 2, CASE_OUTSIDE[1] / 2
     return (centre_x - half_x, centre_x + half_x), (centre_y - half_y, centre_y + half_y)
 
@@ -150,27 +126,9 @@ def _lettering(
     shear: float = 0.0,
     bold: float = 0.0,
 ) -> bpy.types.Object:
-    """Flat print on a sticker. kit.text has no weight; bold thickens the strokes by that many mm."""
-    curve = bpy.data.curves.new(name, "FONT")
-    curve.body = body
-    curve.size = size / 0.72 * MM
-    curve.align_x = align
-    curve.align_y = "CENTER"
-    curve.extrude = STICKER_FILM * MM / 2
-    curve.shear = shear
-    curve.offset = bold * MM
-    # Thickened strokes would run into each other; the gap between letters grows with them.
-    curve.space_character = 1.0 + 2.5 * bold / size
-    drawn = bpy.data.objects.new(name, curve)
-    bpy.context.scene.collection.objects.link(drawn)
-    mesh = bpy.data.meshes.new_from_object(drawn.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(drawn)
-    bpy.data.curves.remove(curve)
-    mesh.materials.clear()
-    obj = kit.add(name, parent, mesh, colour)
-    obj.location = Vector(at) * MM
-    obj.rotation_euler = (0.0, 0.0, math.radians(turn_deg))
-    return obj
+    """Flat print on a sticker."""
+    # 12 is the default of Blender.
+    return kit.text(name, parent, body, at, size, colour, (0.0, 0.0, turn_deg), align, STICKER_FILM, shear, bold, resolution=12)
 
 
 def _cap(name: str, parent: bpy.types.Object, x: float, y: float, z: float) -> None:
@@ -189,9 +147,9 @@ def build_case(base: bpy.types.Object) -> None:
     _frame("profile", case, _profile_section(), "aluminium_profile")
     inner = PROFILE_WIDTH - 0.5
     kit.box("case_floor", case, (x_low + inner, y_low + inner, CASE_BOTTOM), (x_high - inner, y_high - inner, CASE_BOTTOM + SHEET), "aluminium")
-    (bx0, bx1), (by0, by1) = TRAY_X, TRAY_Y
+    (bx0, bx1), (by0, by1) = BOARD_X, BOARD_Y
     # The foam under the board is set back, so that the board overhangs it at the open corners (photo 1).
-    kit.box("foam", case, (bx0 + 10.0, by0 + 10.0, CASE_BOTTOM + SHEET), (bx1 - 10.0, by1 - 10.0, TRAY_TOP - BOARD_THICKNESS), "case_foam")
+    kit.box("foam", case, (bx0 + 10.0, by0 + 10.0, CASE_BOTTOM + SHEET), (bx1 - 10.0, by1 - 10.0, BOARD_TOP - BOARD_THICKNESS), "case_foam")
     # Strips between board and profile, 1 mm off the board: photos 1 and 2 show a black line there.
     gap, wall = 1.0, PROFILE_WIDTH - 0.1
     for side, low, high in (
@@ -201,7 +159,7 @@ def build_case(base: bpy.types.Object) -> None:
         ("right", (bx1 + gap, by0 + FOAM_CORNER_GAP), (x_high - wall, by1 - FOAM_CORNER_GAP)),
     ):
         kit.box(f"foam_{side}", case, (*low, CASE_BOTTOM + SHEET), (*high, FOAM_TOP), "case_foam", bevel=0.6)
-    kit.box("board", case, (bx0, by0, TRAY_TOP - BOARD_THICKNESS), (bx1, by1, TRAY_TOP), "tray_laminate", bevel=0.8)
+    kit.box("board", case, (bx0, by0, BOARD_TOP - BOARD_THICKNESS), (bx1, by1, BOARD_TOP), "tray_laminate", bevel=0.8)
 
 
 def build_plates(base: bpy.types.Object) -> None:
@@ -213,7 +171,7 @@ def build_plates(base: bpy.types.Object) -> None:
         # The sides of the tongue slope a little, as the milled corners of the vendor picture do.
         (x0, tongue1 + 6.0), (HANDLE_TONGUE_X, tongue1), (HANDLE_TONGUE_X, tongue0), (x0, tongue0 - 6.0),
     ]  # fmt: skip
-    _slab("control_plate", plates, outline, TRAY_TOP, layout.CONTROL_PLATE_TOP, "black_plate", bevel=0.8)
+    _slab("control_plate", plates, outline, BOARD_TOP, layout.CONTROL_PLATE_TOP, "black_plate", bevel=0.8)
     for index, (x, y) in enumerate(CAPS):
         _cap(f"control_plate_cap_{index + 1}", plates, x, y, layout.CONTROL_PLATE_TOP)
 
@@ -253,7 +211,7 @@ def _brand(name: str, parent: bpy.types.Object, start: Sequence[float], size: fl
 
 def build_stickers(base: bpy.types.Object) -> None:
     stickers = kit.group("stickers", base, FROM_PHOTOS + "; lettering in Blender's font, not the brand typeface")
-    z = TRAY_TOP
+    z = BOARD_TOP
     # Logo sticker in front of the warehouse, from photos 1 and 2 (mean of both, +-4): the word from x -609 to -458
     # with its base line at y -322, the black box with the fish from x -450 to -421, y -325 to -313.
     _brand("logo", stickers, (-609.0, -314.0), 16.7, z + STICKER_FILM)

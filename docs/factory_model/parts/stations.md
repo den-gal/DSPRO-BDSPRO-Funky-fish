@@ -7,13 +7,13 @@ show.
 
 | | |
 |---|---|
-| Drawn by | `assets/factory_24v/stations.py` |
+| Made by | `assets/factory_24v/stations/`, one module per station |
 | Part file | `factory_models/factory_24v/parts/<node>.glb`, one per node below |
 | Nodes | `HBW`, `VGR`, `DPS`, `MPO`, `SLD`, `SSC` (with `pan`, `tilt`, `optical_centre`), `ENV`, `PLATE_LINKS` |
 
-Source file: `factory_models/sources/base/imt_atlantique/training_factory_industry_simplified.glb`
-(the 9 V CAD as glTF by IMT Atlantique). `assets/factory_24v/camera_station.py` gives the camera
-station of that file its joints and the extras of our station (`docs/camera/model.md`).
+Source file: `factory_models/sources/base/modular_gui/Gesamtmodell_5_18_09.fbx` (the 9 V CAD with one object per
+piece). `stations/cad.py` reads it; `stations/nodes.json` says to which node each piece belongs.
+`stations/camera_station.py` gives the camera station its joints and the extras of ours (`docs/camera/model.md`).
 
 ## Dimensions and sources
 
@@ -25,29 +25,23 @@ station of that file its joints and the extras of our station (`docs/camera/mode
 | fischertechnik red | about RAL 3020 | fischertechnik |
 | motors | black cylinder in a red housing | photos 02, 04 |
 | compressors | `compressor` (dark blue) instead of the CAD light blue | photo 05 |
-| lit lamps | white LEDs of the light barriers; green lamp and red front lamp of the camera station | photos 01, 02, 04 |
+| lit lamps | green lamp and red front lamp of the camera station | photos 01, 02, 04 |
 | environment sensor housing | muted mid green (`sensor_green`, #5a9a3a), yellow photoresistor block on top | photo 03 (#406929 in shade) |
 
-Material mapping (`CAD_MATERIALS` and `BY_PART` in `stations.py`), by CAD colour:
-
-- `#3f3f3f`, `#000000`: black plastic. `#fe0000`, `#bf0000`: red plastic.
-- `#999999`, `#808080`: slotted aluminium profiles (`aluminium_profile`); `#999999` on motors and gear boxes: black motor body.
-- `#666666`: small dark grey parts; on mini motors: black.
-- `#cccccc`, `#bfbfbf`, `#cad1ee`, `#a49e96`, `#00fefe`: steel (axles, rods, couplings).
-- `#fefefe`: white plastic; lens of a light barrier: lit white LED.
-- `#fdddc1`, and `#fefefe` on compressor circuits and the MPO turntable: barrels of the pneumatic cylinders (SLD ejectors, MPO pusher, the two VGR foot cylinders, oven door), clear plastic: transmission 0.95, IOR 1.1 so the thin tube does not smear the piston behind it. Piston rods (`#666666` on `*Piston`): black.
-- Materials that already carry a palette name (the camera station file) are kept; a copy `NAME.001` made by the importer is folded back onto `NAME`.
-- `#0099fe`, `#3266cc`: compressor blue. `#0000fe`, `#0000bf`: valve coils, `ft_blue`.
-- `#feed19`, `#fefe00`: yellow. `#329932`, `#00fe00`: green. `#e87006`, `#fe7e00`: orange cable.
+Material mapping: `COLOURS` in `stations/cad.py` by the colour code of the CAD, `BY_ARTICLE` where the article says
+more, and `paint` of a station module where one station differs. The dark grey of the CAD (`666666`) is black everywhere.
+Clear cylinder barrels have an index of refraction of 1.1, so that the thin tube does not smear the piston behind it.
 
 Every material uses only inputs that glTF knows: base colour, metallic,
 roughness, emission, transmission and IOR. Checked by re-importing the exported
-`hbw.glb`, `mpo.glb`, `sld.glb` and `ssc.glb`: transmission 0.85 and the emission
+`hbw.glb`, `mpo.glb`, `sld.glb` and `ssc.glb`: transmission and the emission
 of the LEDs and lamps come back unchanged. No station mesh reaches below
 Z = 63.09 mm (the base plates on the tray). A CAD material without a mapping
 stops the build.
 
-## Removed as 9 V only
+## Left out: only the 9 V factory has it
+
+`node` is `null` in `stations/nodes.json`:
 
 - `Console`: the 9 V TXT controller beside the delivery station (ours is a TXT 4.0, node `TXT`).
 - `FactoryBasePlate`: the 9 V base plate (ours is the larger tray, node `BASE`).

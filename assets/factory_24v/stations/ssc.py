@@ -25,10 +25,10 @@ def _paint(part: Part, code: str) -> str | None:
     for article, of, colour in LAMPS:
         if article in part.article and code == of:
             return colour
-    # The CAD marks axles, gears, caps and lamp holders as dark grey; on our factory they are black.
-    return "ft_black" if code == "666666" else None
+    return None
 
 
 def build(factory: bpy.types.Object, cad: Cad) -> None:
+    cad.must_match(articles_with=(*camera_station.NOT_OURS, *(article for article, _, _ in LAMPS)))
     cad.station(camera_station.UNIT, factory, node_of=_node_of, paint=_paint)
     camera_station.build(factory)
