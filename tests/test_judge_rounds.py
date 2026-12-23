@@ -5,9 +5,9 @@ import sys
 from argparse import Namespace
 from pathlib import Path
 
-import numpy as np
 import pytest
 
+np = pytest.importorskip("numpy", reason="needs numpy: uv sync --group model")
 cv2 = pytest.importorskip("cv2", reason="needs OpenCV: uv sync --group model")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assets" / "factory_24v" / "verify" / "judge"))
 import pictures

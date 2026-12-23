@@ -6,8 +6,9 @@ import json
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
+
+np = pytest.importorskip("numpy", reason="needs numpy: uv sync --group model")
 
 LIGHT = Path(__file__).resolve().parents[1] / "assets" / "factory_24v" / "light"
 sys.path[:0] = [str(LIGHT), str(LIGHT.parent)]
