@@ -136,13 +136,19 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "chip": ("#1d1d20", 0.0, 0.5, 0.0),
     "connector": ("#34383b", 0.0, 0.5, 0.0),
     "led_yellow": ("#dca921", 0.0, 0.3, 6.0),
-    # Lamps on the camera station (photos 1 to 3): two caps lit by the bulb inside, clear amber and clear red dark. A cap takes
+    # Lamps on the camera station (photos 1 to 3): a green cap lit by the bulb inside, clear amber and clear red dark. A cap takes
     # most of the light of its bulb, so the bulb is stronger than an LED.
     "lamp_bulb": ("#dcd0bc", 0.0, 0.3, 25.0),
     "lamp_green_lit": ("#4fc872", 0.0, 0.08, 0.55),
-    "lamp_red_lit": ("#a81716", 0.0, 0.08, 0.35),
     "lamp_amber": ("#ce892d", 0.0, 0.08, 0.0),
     "lamp_red": ("#a82637", 0.0, 0.08, 0.0),
+    # The red lamp at the front, dark, and the front of the motor before it: a red plastic that glows only while the page has that lamp on.
+    "lamp_online": ("#a82637", 0.0, 0.08, 0.0),
+    "lamp_online_near": ("#a82822", 0.0, 0.25, 0.2),
+    "lamp_online_rim": ("#5c1212", 0.0, 0.3, 0.1),
+    "lamp_online_dome": ("#b22420", 0.0, 0.2, 0.4),
+    "lamp_online_core": ("#a81716", 0.0, 0.2, 0.35),
+    "lamp_online_spot": ("#a81716", 0.0, 0.2, 6.0),
     "led_off": ("#59635a", 0.0, 0.4, 0.0),
     "compressor": ("#2262b0", 0.0, 0.45, 0.0),
     "router_white": ("#d6d6d1", 0.0, 0.2, 0.0),
@@ -255,11 +261,8 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     # Badge behind the word fischertechnik, printed on the same glossy film.
     "logo_black": ("#0e0e0f", 0.0, 0.25, 0.0),
     "logo_white": ("#bab7b2", 0.0, 0.25, 0.0),
-    # Lit lamps of the stations (photos 1 to 3): the black cap that a light barrier shines at looks silver; the burnt out spots of the
-    # bulb in the red lamp, and the red front of the motor before it.
+    # The black cap that a light barrier shines at looks silver (photos 1 to 3).
     "lamp_lit_cap": ("#656c6d", 0.0, 0.3, 0.0),
-    "lamp_red_hot": ("#dcb489", 0.0, 0.3, 4.0),
-    "lamp_red_near": ("#a82822", 0.0, 0.25, 0.2),
     # Suction cups: cream silicone, and the dull wheels under the belt of the warehouse; the lens tube of the pan-tilt camera
     # (photos 2 and 3). Mirrors of the colour sensor of the delivery station: old gold (photo 3).
     "silicone": ("#c9c2a5", 0.0, 0.3, 0.0),
@@ -271,21 +274,15 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "ribbon_gap": ("#2d2722", 0.0, 0.4, 0.0),
     # Dark rim round the screen of the TXT, which its light turns navy (photo 1).
     "screen_rim": ("#0a1840", 0.0, 0.1, 0.1),
-    # Light of a lamp on red bricks a centimetre before it, from the edge of the patch to its middle (photo 1: (255, 75, 45) on a brick
-    # of (180, 50, 45); photo 3: nearly white in the middle).
-    "glow_red_near": ("#dc4c28", 0.0, 0.35, 0.45),
-    "glow_red_core": ("#ffac68", 0.0, 0.35, 0.65),
     # Ends of black bricks, rough from the mould: (165, 170, 170) in photo 3 beside sides of (60, 60, 62).
     "brick_end": ("#4a4d4e", 0.0, 0.42, 0.0),
     # Lit and dark lamps of the camera station, seen through their caps (photos 1 to 3): the green one from its walls to the burnt out
-    # middle; the dome of the motor that the red one shines at, and the recess round it; bulb and edges of the amber one.
+    # middle; bulb and edges of the amber one.
     "lamp_green_mid": ("#6fdc8e", 0.0, 0.2, 0.6),
     "lamp_green_light": ("#a0f3b6", 0.0, 0.2, 0.75),
     "lamp_green_foot": ("#98d23c", 0.0, 0.2, 0.55),
     "lamp_green_pale": ("#cfffda", 0.0, 0.2, 1.0),
     "lamp_white_hot": ("#fafff4", 0.0, 0.2, 2.5),
-    "lamp_red_rim": ("#5c1212", 0.0, 0.3, 0.1),
-    "lamp_red_dome": ("#b22420", 0.0, 0.2, 0.4),
     "lamp_amber_bulb": ("#efb53c", 0.0, 0.2, 0.25),
     "lamp_amber_edge": ("#e0b45c", 0.0, 0.2, 0.05),
     # Plates of the name signs: more lemon than the bricks (photos 1 to 3, share of green to red 1.3 times as high).

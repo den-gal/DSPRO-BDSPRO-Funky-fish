@@ -164,8 +164,9 @@ corners), not in its home pose:
 | plugs of the lamps | red behind green, on the side away from the warehouse; silver holes on the other side (photo 2) |
 | leads of the lamps, `lamp_lead_*` | six in a bundle past the plugs and down in front of them to the front lamp; two are white and seen from afar (photos 1 and 3, gaps up to 2.5); two more go from the plugs of the front lamp in a loop back to the bundle |
 | red loop under the lens | lead of the end switch of the tilt axis |
-| lamps | clear caps with a small bulb inside; green lit, amber and red dark, red front lamp lit. What one sees of the light lies as flat ellipses on the faces of the caps, from the dim edge to the burnt out middle: `MPOLEDGreen_glow_*` and `_core`, `MPOLEDRedFront_glow_*` and `_spots` |
+| lamps | clear caps with a small bulb inside; green lit, amber and red dark. What one sees of the green light lies as flat ellipses on the faces of the cap, from the dim edge to the burnt out middle: `MPOLEDGreen_glow_*` and `_core` |
 | dark lamps | their bulb shows through, the top has five ribs, the edges catch the light (photo 2): `MPOLEDOrange_*`, `MPOLEDRed_*` |
+| red front lamp, "online" | dark in the part, with ribs and edges as the others. The page lights it: it works out for each pixel how close the view passes by the bulb (`GLOW_FRAGMENT` in `surface.js`), and switches on all colours that begin with `lamp_online` |
 | front of the tray motor | glows red, because it stands 13 mm before the red front lamp: a dome of 6.3 in a round recess of 7.8, with a hot spot (`MPOMotorFront_*`; photos 1 and 3, +-0.7) |
 | "24V" | on the holders of both red lamps, 3.4 high (`MPOLEDRed_24v`, `MPOLEDRedFront_24v`) |
 | lens of the camera | dull black tube, dark glass with one ring (photo 3) |
