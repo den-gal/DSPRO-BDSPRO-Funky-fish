@@ -38,10 +38,11 @@ Two parts of the figure are the plan and not the code of today:
 ![Simulated setup](diagrams/simulated_setup_light.png)
 
 How the loop runs without the factory: `factory_io/sim/replay.py` publishes a
-recording on the mock broker, and `factory_io/sim/mock_camera.py` stands in
+recording on the local broker, and `factory_io/sim/virtual_camera.py` stands in
 for the Node-RED flow, the PLC and the physical camera. Newer than the figure:
-`factory_io/sim/mock_factory.py` can take the place of the replay, and the feed of
-the camera can be the 3D model instead of the room.
+`factory_io/sim/virtual_factory.py` can take the place of the replay, and the feed of
+the camera can be the 3D model instead of the room. The figure also has the old names: its
+mock MQTT broker is the local broker, its mock camera the virtual camera.
 
 ### Camera range
 
@@ -65,7 +66,7 @@ of the other stations.
 ![Camera model in the viewer](camera/img/viewer_with_room_view.png)
 
 `factory_io/camera/viewer.py` turns the 3D model with the reported pose. The
-small picture is the frame of the mock camera: a room with one marker per
+small picture is the frame of the virtual camera: a room with one marker per
 station.
 
 ### Evaluation plan

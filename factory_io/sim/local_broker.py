@@ -1,6 +1,6 @@
 """A local MQTT broker that stands in for the factory's broker at home.
 
-MockBroker runs mosquitto for the length of a with-block. It only relays:
+LocalBroker runs mosquitto for the length of a with-block. It only relays:
 something else has to publish, usually factory_io.sim.replay with a dataset. The
 topics are the factory's, so mqttui and the NES queries see the same tree
 as on site.
@@ -8,8 +8,8 @@ as on site.
 It listens on loopback only and refuses any other address, so it can never
 be mistaken for, or take the place of, the real factory broker.
 
-Run it in the foreground on the address of MOCK_FACTORY_BROKER_URI:
-    uv run python -m factory_io.sim.mock_broker
+Run it in the foreground on the address of LOCAL_BROKER_URI:
+    uv run python -m factory_io.sim.local_broker
 """
 
 import ipaddress
@@ -25,7 +25,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import IO, Self
 
-from settings import mock_factory_broker
+from settings import local_broker
 
 BROKER_START_TIMEOUT_S = 10.0
 BROKER_STOP_TIMEOUT_S = 5.0
@@ -51,7 +51,7 @@ def mosquitto_major_version(binary: str) -> int:
     return int(match.group(1))
 
 
-class MockBroker:
+class LocalBroker:
     """mosquitto on a loopback port, started on enter and stopped on exit.
 
     It runs without a configuration file. From version 2 on mosquitto then
@@ -65,8 +65,8 @@ class MockBroker:
     def __init__(self, host: str, port: int, log_path: Path) -> None:
         if not is_loopback(host):
             raise ValueError(
-                f"the mock broker only runs on a loopback address, not {host}; "
-                "set MOCK_FACTORY_BROKER_URI to tcp://localhost:1883"
+                f"the local broker only runs on a loopback address, not {host}; "
+                "set LOCAL_BROKER_URI to tcp://localhost:1883"
             )
         self.host = host
         self.port = port
@@ -89,7 +89,7 @@ class MockBroker:
         if mosquitto_major_version(binary) < 2:
             # Older versions listen on every interface when started without a configuration.
             raise RuntimeError(
-                f"{binary} is older than mosquitto 2, which the mock broker needs"
+                f"{binary} is older than mosquitto 2, which the local broker needs"
             )
         self.log = self.log_path.open("ab")
         self.process = subprocess.Popen(
@@ -154,14 +154,14 @@ def raise_keyboard_interrupt(signum: int, frame: object) -> None:
 
 
 def main() -> int:
-    host, port = mock_factory_broker()
+    host, port = local_broker()
     # A plain kill would end Python without leaving the with-block, and mosquitto would keep the port.
     signal.signal(signal.SIGTERM, raise_keyboard_interrupt)
-    with tempfile.TemporaryDirectory(prefix="mock_broker_log_") as log_dir:
+    with tempfile.TemporaryDirectory(prefix="local_broker_log_") as log_dir:
         log_path = Path(log_dir) / "mosquitto.log"
         try:
-            with MockBroker(host, port, log_path) as broker:
-                print(f"mock broker on {host}:{port}, Ctrl-C to stop", flush=True)
+            with LocalBroker(host, port, log_path) as broker:
+                print(f"local broker on {host}:{port}, Ctrl-C to stop", flush=True)
                 print(f"watch it with: mqttui -b mqtt://{host}:{port}", flush=True)
                 assert broker.process is not None
                 try:
@@ -171,7 +171,7 @@ def main() -> int:
                 print(log_path.read_text(errors="replace"), file=sys.stderr)
                 return broker.process.returncode or 1
         except (ValueError, RuntimeError) as error:
-            print(f"mock broker: {error}", file=sys.stderr)
+            print(f"local broker: {error}", file=sys.stderr)
             return 1
 
 

@@ -1,4 +1,4 @@
-"""The one connection of a mock to the mock broker: messages in, messages out on timers."""
+"""The one connection of the virtual factory or camera to the local broker: messages in, messages out on timers."""
 
 import sys
 import threading
@@ -33,7 +33,9 @@ def serve(
     """Hand every message to its handler and publish what the timers give, until stop is set."""
     # A fabricated message on the real broker would mislead every subscriber there.
     if host == real_factory_broker_host():
-        raise ValueError(f"refusing to run a mock on the real factory broker {host}")
+        raise ValueError(
+            f"refusing to run anything virtual on the real factory broker {host}"
+        )
 
     def on_connect(
         client: mqtt.Client,
@@ -61,7 +63,7 @@ def serve(
     client.connect(host, port)
     client.loop_start()
     try:
-        # time.monotonic and not the clock of a mock, which a test may hold still.
+        # time.monotonic and not the clock of the factory or camera, which a test may hold still.
         due = [time.monotonic()] * len(timers)
         while not stop.is_set():
             for i, timer in enumerate(timers):

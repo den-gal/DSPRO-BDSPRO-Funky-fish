@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { applyPose, findJoints, followFrames, followPose, showPoseNumbers, showState } from '../station_pose.js';
 import { Hoses, Joints, Player } from '../joint_player.js';
-import { answerPictures, askMockCamera, jpegOf, pauseBeforeRetry } from './camera_picture.js';
+import { answerPictures, askVirtualCamera, jpegOf, pauseBeforeRetry } from './camera_picture.js';
 import { element, numberIn } from './dom.js';
 import { LiveFactory, askFactory } from './live_factory.js';
 import { Motion } from './motion.js';
@@ -34,7 +34,7 @@ const TRY_MOVES = [
   ['Belt: stop', 'belt stop'],
 ];
 const TRAY_PART = 'BASE';
-// Between two pictures of the mock camera while the page is hidden.
+// Between two pictures of the virtual camera while the page is hidden.
 const LONGEST_HIDDEN_STEP_S = 1;
 // A page packed into one file (pack_page.py) has no address with options, so it brings its own.
 const query = new URLSearchParams(document.body.dataset.options ?? '');
@@ -307,7 +307,7 @@ async function start() {
   document.body.dataset.loaded = 'true';
   sendPictures().catch((error) => {
     console.error(error);
-    showNotice('The mock camera gets no picture: ' + error.message);
+    showNotice('The virtual camera gets no picture: ' + error.message);
   });
 }
 
@@ -334,7 +334,7 @@ function followFactory() {
     queue.follow(live.view.orders);
   }
   if (changed.orders || changed.states) {
-    order.follow(live.view.states.map((state) => /** @type {const} */ ([0, ...state])), 'States as the mock factory has them now. Its messages tell them later.');
+    order.follow(live.view.states.map((state) => /** @type {const} */ ([0, ...state])), 'States as the virtual factory has them now. Its messages tell them later.');
     widgets?.showStates();
   }
   motion.follow(live.time());
@@ -358,15 +358,15 @@ function advance(seconds) {
 
 const clock = new THREE.Clock();
 
-/** The pictures of a mock camera that asks for them, as long as the page is open. */
+/** The pictures of a virtual camera that asks for them, as long as the page is open. */
 async function sendPictures() {
   const draw = async () => {
-    // A hidden page has no frames, but its factory must go on: the mock camera still sees it.
+    // A hidden page has no frames, but its factory must go on: the virtual camera still sees it.
     if (document.hidden && advance(Math.min(clock.getDelta(), LONGEST_HIDDEN_STEP_S))) stage.invalidate();
     return jpegOf(await stage.lensPicture());
   };
-  if (await answerPictures({ ask: askMockCamera, draw, pause: pauseBeforeRetry }) === 'replaced') {
-    showNotice('Another page gives the mock camera its picture now. Reload this one to take over.');
+  if (await answerPictures({ ask: askVirtualCamera, draw, pause: pauseBeforeRetry }) === 'replaced') {
+    showNotice('Another page gives the virtual camera its picture now. Reload this one to take over.');
   }
 }
 

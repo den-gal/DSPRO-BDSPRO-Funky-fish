@@ -1,10 +1,10 @@
-// How the page answers the mock camera that asks for pictures. Run by tests/test_factory_page.py, or:
+// How the page answers the virtual camera that asks for pictures. Run by tests/test_factory_page.py, or:
 // node --test tests/js/camera_picture.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerPictures } from '../../factory_io/camera/page/camera_picture.js';
 
-/** A mock camera that gives these answers, one for each request; an Error is a connection that failed. */
+/** A virtual camera that gives these answers, one for each request; an Error is a connection that failed. */
 function asked(answers) {
   const got = [];
   return {
@@ -36,7 +36,7 @@ test('a page that was replaced stops and says so', async () => {
   assert.equal(await answerPictures({ ask: camera.ask, draw: async () => 'picture', pause: async () => {} }), 'replaced');
 });
 
-test('when the mock camera is started again, the page goes on', async () => {
+test('when the virtual camera is started again, the page goes on', async () => {
   const camera = asked(['draw', new Error('no connection'), new Error('no connection'), 'draw', 'none']);
   let pauses = 0;
   await answerPictures({ ask: camera.ask, draw: async () => 'picture', pause: async () => { pauses++; } });

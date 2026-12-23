@@ -1,5 +1,5 @@
 // @ts-check
-// A factory that runs elsewhere, in factory_io/sim/mock_factory.py. It decides which orders run and since when; the
+// A factory that runs elsewhere, in factory_io/sim/virtual_factory.py. It decides which orders run and since when; the
 // page only shows it and passes on what somebody clicks. No three.js and no page in this file: tests/js/ runs it in node.
 
 import { PAGE_HEADERS } from './camera_picture.js';

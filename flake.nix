@@ -105,7 +105,7 @@
               pkgs.nodejs
               # factory_models/ is in Git LFS (.gitattributes); `just fetch-models` fetches it.
               pkgs.git-lfs
-              # The simulation at home: factory_io.sim.mock_broker runs mosquitto, mqttui shows what is on it.
+              # The simulation at home: factory_io.sim.local_broker runs mosquitto, mqttui shows what is on it.
               pkgs.mosquitto
               pkgs.mqttui
               nes

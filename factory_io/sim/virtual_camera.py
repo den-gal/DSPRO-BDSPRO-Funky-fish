@@ -2,7 +2,7 @@
 
 Listens for commands on o/ptu and publishes its virtual position on
 i/ptu/pos, so ptu_client and the experiments drive it exactly like the real
-unit. It runs on the mock broker (MOCK_FACTORY_BROKER_URI), never on the
+unit. It runs on the local broker (LOCAL_BROKER_URI), never on the
 factory's.
 
 Like the real feed, the position is published on a timer (about every two
@@ -13,21 +13,21 @@ How long a move takes is a MoveDelay: a latency drawn from a range plus the
 travel time at a constant speed per axis. The values used by default are
 placeholders read off recorded runs, not a calibration.
 
-    uv run python -m factory_io.sim.mock_camera
-    uv run python -m factory_io.sim.mock_camera --latency 0.1,1.0 --pan-speed 45
-    uv run python -m factory_io.sim.mock_camera --instant
+    uv run python -m factory_io.sim.virtual_camera
+    uv run python -m factory_io.sim.virtual_camera --latency 0.1,1.0 --pan-speed 45
+    uv run python -m factory_io.sim.virtual_camera --instant
 
 To go through a recorded run, start where the run started and let the
-replay send the commands of the run (replay --drive-mock-camera):
+replay send the commands of the run (replay --drive-virtual-camera):
 
-    uv run python -m factory_io.sim.mock_camera --start-from datasets/recorded/order_white_20261130
+    uv run python -m factory_io.sim.virtual_camera --start-from datasets/recorded/order_white_20261130
 
 Frames on i/cam are off by default. With --frames it publishes, at the
 rate of the real camera, the recorded frame whose pose is nearest to the
 pose it points at. This is a lookup, not a rendering: the picture jumps
 between the recorded poses and shows the factory as it stood when the
 frames were taken, whatever the simulated factory does. A data generator
-passes its own frame source to MockCamera instead (see FrameSource).
+passes its own frame source to VirtualCamera instead (see FrameSource).
 
 With --room-view the frames are drawn instead: an empty room with a marker
 where each station is seen (factory_io.sim.room_view).
@@ -36,20 +36,20 @@ The frames show where the camera points, also in the middle of a move, as
 the picture of the real camera does. So during a move i/cam is ahead of
 i/ptu/pos, which still shows the old pose.
 
-    uv run python -m factory_io.sim.mock_camera --frames datasets/camera/poses/poses.jsonl
+    uv run python -m factory_io.sim.virtual_camera --frames datasets/camera/poses/poses.jsonl
 
 With --model-view the frames are the 3D model of the factory, seen by its own
 camera. The page of the model draws them, so it has to be open in a browser;
 its address is printed. What moves on the page moves in the frames.
 
-    uv run python -m factory_io.sim.mock_camera --model-view
+    uv run python -m factory_io.sim.virtual_camera --model-view
 
-With --viewer the mock camera serves the 3D model itself. The model is its
-hardware: it is turned straight from the state of the mock camera, not from
+With --viewer the virtual camera serves the 3D model itself. The model is its
+hardware: it is turned straight from the state of the virtual camera, not from
 i/ptu/pos, so it also shows the camera on its way, at the speed of the move.
 The topics on the broker stay as they are.
 
-    uv run python -m factory_io.sim.mock_camera --room-view --viewer
+    uv run python -m factory_io.sim.virtual_camera --room-view --viewer
 """
 
 import argparse
@@ -87,21 +87,21 @@ from factory_state.camera import (
     MoveDelay,
     PanTiltCamera,
 )
-from settings import mock_factory_broker
+from settings import local_broker
 
 POSITION_INTERVAL_S = 2.0
 # The real camera sends about 3.5 frames per second.
 FRAME_INTERVAL_S = 0.3
 # How often the 3D model of --viewer gets the true pose: often enough that a move looks smooth.
 VIEW_INTERVAL_S = 0.05
-TRUE_POSE_SOURCE = "the mock camera (true pose)"
+TRUE_POSE_SOURCE = "the virtual camera (true pose)"
 
 # What the camera sees at a pose, as the data URI of an i/cam message; None for no picture.
 # It is called on the publishing thread, once per frame.
 FrameSource = Callable[[PtuPosition], str | None]
 
 
-class MockCamera(PanTiltCamera):
+class VirtualCamera(PanTiltCamera):
     """The camera of factory_state on MQTT: takes its commands from there and reports there."""
 
     def __init__(
@@ -338,7 +338,7 @@ def argument_parser(description: str | None = __doc__) -> argparse.ArgumentParse
         nargs="?",
         const=DEFAULT_PORT,
         metavar="PORT",
-        help=f"serve the 3D model, turned straight from the state of the mock camera (default port: {DEFAULT_PORT})",
+        help=f"serve the 3D model, turned straight from the state of the virtual camera (default port: {DEFAULT_PORT})",
     )
     return parser
 
@@ -351,7 +351,7 @@ def viewer_port_from_arguments(arguments: list[str]) -> int | None:
 
 
 def show_state(
-    camera: MockCamera,
+    camera: VirtualCamera,
     factory: Station | None,
     poses: LatestFeed,
     stop: threading.Event,
@@ -405,15 +405,15 @@ def frame_kind(frames: FrameSource) -> str:
 
 
 class Station(Protocol):
-    """What run_mock() needs of a factory around the camera: mock_factory.MockFactory."""
+    """What run_on_broker() needs of a factory around the camera: virtual_factory.VirtualFactory."""
 
     def run(self, host: str, port: int, stop: threading.Event) -> None: ...
     def view(self) -> dict[str, Any]: ...
     def handle_page(self, request: dict[str, Any]) -> str: ...
 
 
-def run_mock(
-    arguments: list[str], factory_of: Callable[[MockCamera], Station] | None = None
+def run_on_broker(
+    arguments: list[str], factory_of: Callable[[VirtualCamera], Station] | None = None
 ) -> int:
     """Run the camera, alone or in the factory that factory_of puts it in, until it is stopped."""
     delay = delay_from_arguments(arguments)
@@ -421,7 +421,7 @@ def run_mock(
     frames, frame_interval_s = frames_from_arguments(arguments)
     viewer_port = viewer_port_from_arguments(arguments)
     model_view = frames if isinstance(frames, ModelView) else None
-    host, port = mock_factory_broker()
+    host, port = local_broker()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
     poses, pictures = LatestFeed(), LatestFeed()
@@ -431,7 +431,7 @@ def run_mock(
         if event is not None:
             pictures.update(event)
 
-    camera = MockCamera(
+    camera = VirtualCamera(
         delay=delay,
         start=start,
         frames=frames,
@@ -439,7 +439,7 @@ def run_mock(
         on_frame=show_frame if viewer_port is not None else None,
     )
     factory = factory_of(camera) if factory_of is not None else None
-    name = "mock camera" if factory is None else "mock factory"
+    name = "virtual camera" if factory is None else "virtual factory"
 
     print(f"{name} on {host}:{port}", flush=True)
     if factory is not None:
@@ -487,7 +487,7 @@ def run_mock(
 
 
 def main() -> int:
-    return run_mock(sys.argv[1:])
+    return run_on_broker(sys.argv[1:])
 
 
 if __name__ == "__main__":

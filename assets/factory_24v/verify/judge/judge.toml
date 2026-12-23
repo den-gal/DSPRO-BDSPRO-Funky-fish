@@ -1,0 +1,30 @@
+# Who judges a blind round: `rounds.py WORK judge ROUND` starts this program (docs/factory_model/verify.md).
+#
+# Another model: change `model`. Another program: add a table like [claude] and name it in `use`, or for one run with --use NAME.
+# The program is started in a folder that holds only JUDGE.md and the trials. It must open pictures and write scores.json there.
+# A table may also have a `minutes` or `prompt` of its own.
+#
+# Whoever runs the model gets the photos of the lab. The room and the people in it are grey, the factory is not.
+
+use = "claude"
+
+# Then it is stopped. What it has written until then counts, and the next start asks only for the rest.
+minutes = 60
+
+prompt = """
+You are a judge who compares pictures. The folder you are started in is yours.
+
+First read JUDGE.md in it, then do exactly what it says for every one of these trial folders: {trials}. Each holds {pictures}. \
+Open each picture, one after the other. Do not list files with sizes or dates, open nothing outside your folder, and do not start \
+other agents. Write scores.json into your folder as described, and answer in the short form that JUDGE.md asks for.
+"""
+
+[claude]
+model = "claude-opus-5-6"
+command = [
+    "claude", "-p", "{prompt}", "--model", "{model}", "--effort", "high",
+    # Blind: else it knows CLAUDE.md, memory, plugins and connectors of whoever starts it, and can look around on this computer.
+    "--safe-mode", "--restricted", "--tools=Read,Write", "--allowedTools=Read,Write",
+    # No copy of the photos in the list of sessions.
+    "--no-session-persistence",
+]

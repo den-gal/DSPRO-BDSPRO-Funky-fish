@@ -9,13 +9,13 @@ Everything that talks MQTT to the factory, or stands in for it.
 | `record/nes_capture.py` | Record the same topics through NES into a dated run directory (see `nes/README.md`) |
 | `record/log_to_csv.py` | Convert a raw `mosquitto_sub` recording into `factory_*.csv` in the format of the given datasets |
 | `record/runs.py` | Where a run writes its output; the `run.json` manifest |
-| `sim/mock_broker.py` | A local MQTT broker (mosquitto on loopback) that stands in for the factory's broker at home |
+| `sim/local_broker.py` | A local MQTT broker (mosquitto on loopback) that stands in for the factory's broker at home |
 | `sim/replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
-| `sim/mock_factory.py` | A virtual factory on the mock broker: takes an order from `f/o/order` and sends the station states, the stock, the order and the tag as the real one does, late as there. The mock camera is part of it. Serves the 3D model, which shows the order that runs. What the stations do is in `factory_state/` |
-| `sim/broker_loop.py` | The connection of both mocks to the mock broker; refuses the real one |
-| `sim/mock_camera.py` | The camera of that factory alone, a virtual pan-tilt camera on the mock broker: `o/ptu` moves it, `i/ptu/pos` reports it. With `--frames datasets/camera/poses/poses.jsonl` it also publishes on `i/cam` the recorded frame nearest to its pose; with `--room-view` a drawn room instead, and with `--model-view` the 3D model seen by its own camera. With `--viewer` it serves the 3D model itself, turned from its own state, so the model also shows the camera on its way |
-| `sim/room_view.py` | The picture behind `mock_camera --room-view`: an empty room with a marker where each station is seen, drawn for the pose the camera points at, also in the middle of a move. It needs no browser, unlike `--model-view` |
-| `camera/model_view.py` | The picture behind `mock_camera --model-view`: asks the open page `/factory` for it, frame by frame |
+| `sim/virtual_factory.py` | The virtual factory, on the local broker: takes an order from `f/o/order` and sends the station states, the stock, the order and the tag as the real one does, late as there. The virtual camera is part of it. Serves the 3D model, which shows the order that runs. What the stations do is in `factory_state/` |
+| `sim/broker_loop.py` | The connection of the virtual factory and the virtual camera to the local broker; refuses the real one |
+| `sim/virtual_camera.py` | The camera of that factory alone, a virtual pan-tilt camera on the local broker: `o/ptu` moves it, `i/ptu/pos` reports it. With `--frames datasets/camera/poses/poses.jsonl` it also publishes on `i/cam` the recorded frame nearest to its pose; with `--room-view` a drawn room instead, and with `--model-view` the 3D model seen by its own camera. With `--viewer` it serves the 3D model itself, turned from its own state, so the model also shows the camera on its way |
+| `sim/room_view.py` | The picture behind `virtual_camera --room-view`: an empty room with a marker where each station is seen, drawn for the pose the camera points at, also in the middle of a move. It needs no browser, unlike `--model-view` |
+| `camera/model_view.py` | The picture behind `virtual_camera --model-view`: asks the open page `/factory` for it, frame by frame |
 | `camera/viewer.py` | A local page with the 3D model of the camera station, turned to the position on `i/ptu/pos`, and the latest frame of `i/cam` beside it. At `/factory` the same for the whole factory, from the parts in `assets/factory_24v/assembly.json`, with the view of the station's camera beside its picture; `?timeline=demo` plays a timeline of `assets/factory_24v/timelines/` (`docs/factory_model/animation.md`). Serves the web-weight parts of `parts_web/` where they exist, gzipped. Read-only |
 
 One rule: `experiments/` at the repo root may import from here, never the
@@ -30,58 +30,64 @@ Everything runs from the repo root as a module, for example
 
 ## The factory at home
 
+The **virtual factory** takes the place of the real one: Python objects with a
+state (`factory_state/`), which send the same messages. It is not the
+**digital twin**. The twin watches a factory, real or virtual, and works out
+its state from the messages; it must never read the state of the virtual
+factory, or it would know the answer. The 3D model only draws.
+
 The at-home setup is a broker of our own, something that feeds it, and a
-viewer. Either the mock factory feeds it, which takes orders and commands:
+viewer. Either the virtual factory feeds it, which takes orders and commands:
 
 ```bash
-uv run python -m factory_io.sim.mock_broker        # 1: the broker
-uv run python -m factory_io.sim.mock_factory       # 2: stations and camera; then open http://localhost:8137/factory
+uv run python -m factory_io.sim.local_broker       # 1: the broker
+uv run python -m factory_io.sim.virtual_factory    # 2: stations and camera; then open http://localhost:8137/factory
 mosquitto_pub -t f/o/order -m '{"type": "WHITE", "ts": "2026-12-22T10:00:00.000Z"}'   # or click a slot on the page
 ```
 
-or a replay of a recording, with a mock camera that answers commands. All of it runs on
-`MOCK_FACTORY_BROKER_URI` from `.env`, wherever `FACTORY_BROKER_URI` points.
+or a replay of a recording, with a virtual camera that answers commands. All of it runs on
+`LOCAL_BROKER_URI` from `.env`, wherever `FACTORY_BROKER_URI` points.
 
 ```bash
-uv run python -m factory_io.sim.mock_broker        # 1: the broker
+uv run python -m factory_io.sim.local_broker        # 1: the broker
 uv run python -m factory_io.sim.replay datasets/given/TwoOrdersComplete --speed 10 --exclude factory_ptu_pos   # 2: the factory's messages
-uv run python -m factory_io.sim.mock_camera # 3: o/ptu moves a virtual camera, i/ptu/pos reports it (--instant: without delay)
+uv run python -m factory_io.sim.virtual_camera   # 3: o/ptu moves a virtual camera, i/ptu/pos reports it (--instant: without delay)
 uv run python -m factory_io.camera.viewer   # 4: http://localhost:8137 shows the camera move and its picture (reads FACTORY_BROKER_URI); /factory the whole factory
 mqttui -b mqtt://localhost:1883             # 4: watch the topics
 ```
 
 To let NES, a capture or an experiment consume the simulation, set
-`FACTORY_BROKER_URI` to the same address as `MOCK_FACTORY_BROKER_URI`.
+`FACTORY_BROKER_URI` to the same address as `LOCAL_BROKER_URI`.
 
 - Recorded datasets contain camera positions. Leave them out with
-  `--exclude factory_ptu_pos` while the mock camera runs, or two sources
+  `--exclude factory_ptu_pos` while the virtual camera runs, or two sources
   publish `i/ptu/pos`.
-- To see a recorded run again, camera included, let the mock camera go
+- To see a recorded run again, camera included, let the virtual camera go
   through the moves of the run. It starts where the run started, the replay
   sends the recorded camera commands and leaves the recorded positions out,
   and the viewer shows the recorded frames beside the model:
 
   ```sh
-  uv run python -m factory_io.sim.mock_camera --start-from datasets/recorded/order_white_20261130
-  uv run python -m factory_io.sim.replay datasets/recorded/order_white_20261130 --drive-mock-camera
+  uv run python -m factory_io.sim.virtual_camera --start-from datasets/recorded/order_white_20261130
+  uv run python -m factory_io.sim.replay datasets/recorded/order_white_20261130 --drive-virtual-camera
   ```
 
   Model and picture agree as long as the real camera did what it was told.
   In `order_white_20261130` it did not: three pan moves were lost
-  (`docs/camera/pan_tilt_unit.md`), and the mock camera does not lose them.
-  During a move the model is ahead of the picture, because the mock camera
+  (`docs/camera/pan_tilt_unit.md`), and the virtual camera does not lose them.
+  During a move the model is ahead of the picture, because the virtual camera
   is faster than the real one.
-- With a replay only the camera reacts. An order published to the mock broker
+- With a replay only the camera reacts. An order published to the local broker
   reaches nobody: the stations are a recording.
-- The mock factory makes normal orders only, one after the other. It does not
+- The virtual factory makes normal orders only, one after the other. It does not
   send `i/bme680` and `i/ldr`. Its step times, and how much they vary, are measured
   on twelve recordings (`factory_state/pace.py`). Do not run it beside a replay:
   both send the states.
 
-- With `--model-view` the mock camera sends what the camera of the 3D model sees:
+- With `--model-view` the virtual camera sends what the camera of the 3D model sees:
 
   ```sh
-  uv run python -m factory_io.sim.mock_camera --model-view   # then open http://localhost:8137/factory
+  uv run python -m factory_io.sim.virtual_camera --model-view   # then open http://localhost:8137/factory
   ```
 
   The page draws the pictures, so i/cam is silent until it is open. Commands
@@ -90,7 +96,7 @@ To let NES, a capture or an experiment consume the simulation, set
   card keep it in the background: its own big picture would leave no time for the frames. Of two open pages
   only the one opened last gives pictures. The pictures are cleaner than
   those of the real camera: no blur, no bent lines, no room behind the factory.
-- The mock broker only listens on loopback and refuses any other address,
+- The local broker only listens on loopback and refuses any other address,
   so it cannot stand in for the real factory broker by accident.
 - It refuses to start when something already listens on the port (often a
   mosquitto system service: `sudo systemctl stop mosquitto`). Reusing a
@@ -114,7 +120,7 @@ uv run python -m factory_io.record.log_to_csv recording.log --template datasets/
   kept (for example no `rt`, `rh`, `gr` on `i/bme680`), so a consumer that
   requires the full factory payload will not accept them.
 - `replay` options: `--only factory_stock` replays a single file, `--dry-run` prints
-  instead of publishing. The broker is `MOCK_FACTORY_BROKER_URI` from `.env`
+  instead of publishing. The broker is `LOCAL_BROKER_URI` from `.env`
   unless `--host` / `--port` are given, and the real factory broker is
   refused: replayed messages would be indistinguishable from live ones.
 - `log_to_csv` reads a log written by

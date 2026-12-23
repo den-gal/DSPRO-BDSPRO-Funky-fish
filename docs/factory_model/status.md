@@ -123,13 +123,14 @@ Things that an earlier model, or a document, had wrong. They matter for the twin
 ## Could be done next
 
 1. **The last blind round**, about an hour of work once there are 4 to 6 new photos ([visit_steps.md](visit_steps.md), top). It says whether
-   the changes since the last round can be seen, and gives a number for the version of now.
+   the changes since the last round can be seen, and gives a number for the version of now. One agent judges, started by a command
+   ([verify.md](verify.md), "Who judges").
 2. On the next visit ([visit_steps.md](visit_steps.md)): height and depth of the PLC carrier, strokes of oven door and
    feeder, one known angle of the camera, which case the Raspberry Pi has. A photo of a grey card in the light of the lab
    would fix colours and light separately; now both come from the same fit.
 3. Ask fischertechnik for the 24 V CAD: owners get it on request ([sources.md](sources.md)).
 4. Hand-overs for the live twin.
-5. Errors in the mock factory (`factory_io/sim/mock_factory.py`), copied from the recordings in `datasets/recorded/errors/`:
+5. Errors in the virtual factory (`factory_io/sim/virtual_factory.py`), copied from the recordings in `datasets/recorded/errors/`:
    today every order goes well.
 6. A second recorded order as a timeline; the reader needs `all_topics.jsonl`.
 

@@ -1,9 +1,9 @@
 // @ts-check
-// The picture of the camera of the station, for a mock camera that publishes it as i/cam
-// (factory_io/camera/model_view.py). The mock camera says when, so its frames come at its own rate.
+// The picture of the camera of the station, for a virtual camera that publishes it as i/cam
+// (factory_io/camera/model_view.py). The virtual camera says when, so its frames come at its own rate.
 import { LENS } from './camera_lens.js';
 
-/** @typedef {'draw' | 'wait' | 'replaced' | 'none'} Answer what the mock camera says, see model_view.py */
+/** @typedef {'draw' | 'wait' | 'replaced' | 'none'} Answer what the virtual camera says, see model_view.py */
 
 const PATH = '/camera_picture';
 /** On every request to the server: which page asks. Two open pages can be two factories; only the one opened last
@@ -28,7 +28,7 @@ export async function answerPictures({ ask, draw, pause }) {
     try {
       answer = await ask(picture);
     } catch {
-      // The mock camera is off. It may come back, and this picture is old by then.
+      // The virtual camera is off. It may come back, and this picture is old by then.
       picture = null;
       await pause();
       continue;
@@ -40,7 +40,7 @@ export async function answerPictures({ ask, draw, pause }) {
 }
 
 /** @param {string | null} picture @returns {Promise<Answer>} */
-export async function askMockCamera(picture) {
+export async function askVirtualCamera(picture) {
   const response = await fetch(PATH, { method: 'POST', headers: PAGE_HEADERS, body: picture });
   // A page without a server (pack_page.py) and an older server know no pictures.
   return response.ok ? /** @type {Answer} */ (await response.text()) : 'none';

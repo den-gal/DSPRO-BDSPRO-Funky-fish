@@ -18,9 +18,16 @@ ENV_FILE = REPO_ROOT / ".env"
 load_dotenv(ENV_FILE)
 
 
+# New name: the one it had before. An .env is not in git, so a rename reaches it only through its owner.
+RENAMED = {"LOCAL_BROKER_URI": "MOCK_FACTORY_BROKER_URI"}
+
+
 def setting(name: str) -> str:
     value = os.environ.get(name)
     if not value:
+        former = RENAMED.get(name)
+        if former and os.environ.get(former):
+            raise RuntimeError(f"{former} is now {name}: rename it in {ENV_FILE}")
         raise RuntimeError(
             f"{name} is not set; copy .env.example to {ENV_FILE} and fill it in"
         )
@@ -40,14 +47,14 @@ def factory_broker() -> tuple[str, int]:
     return broker_host_port(setting("FACTORY_BROKER_URI"))
 
 
-def mock_factory_broker() -> tuple[str, int]:
+def local_broker() -> tuple[str, int]:
     """Host and port of the local broker that stands in for the factory's.
 
-    Everything that fabricates factory messages (replay, the mock camera)
+    Everything that fabricates factory messages (replay, the virtual factory)
     publishes here and never reads FACTORY_BROKER_URI, so it works the same
-    whether the consumers currently look at the real factory or at the mock.
+    whether the consumers currently look at the real factory or at the virtual one.
     """
-    return broker_host_port(setting("MOCK_FACTORY_BROKER_URI"))
+    return broker_host_port(setting("LOCAL_BROKER_URI"))
 
 
 def real_factory_broker_host() -> str:

@@ -1,12 +1,14 @@
 """Blind rounds: judges say how close the pictures of each candidate come to the photos (docs/factory_model/verify.md).
 
     uv run --group model python assets/factory_24v/verify/judge/rounds.py WORK make ROUND --candidates old,new --refs photo_01,photo_02
+    uv run --group model python assets/factory_24v/verify/judge/rounds.py WORK judge ROUND [--use NAME] [--notes]
     uv run --group model python assets/factory_24v/verify/judge/rounds.py WORK score ROUND [--notes]
     uv run --group model python assets/factory_24v/verify/judge/rounds.py WORK sheet OUT.jpg --candidates old,new --refs photo_01
 
 WORK is the folder of pictures.py. make writes WORK/rounds/ROUND/judge_N/trial_NN/{real,A,B,..}.jpg. Which letter is which candidate
-is only in WORK/keys/ROUND.json, and differs from trial to trial. Give each judge its folder and JUDGE.md, nothing else. A judge
-writes scores.json into its folder, and score makes the table from all of them. sheet puts photo and candidates side by side.
+is only in WORK/keys/ROUND.json, and differs from trial to trial. judge starts the program of judge.toml, claude -p for example, on
+each folder, takes its scores.json and prints the table. A person, or an agent started by hand, can judge as well: give them their
+folder and JUDGE.md, nothing else. score prints the table again. sheet puts photo and candidates side by side.
 """
 
 import argparse
@@ -15,12 +17,17 @@ import json
 import os
 import random
 import shutil
+import subprocess
+import tempfile
+import tomllib
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 
 import cv2
 import numpy as np
 
+HERE = Path(__file__).resolve().parent
 ASPECTS = ("shapes", "colours", "light", "likeness")
 # Laid over the background of every picture, the photo too: the model stands alone, without the room.
 GREY = 188
@@ -110,7 +117,91 @@ def make(args: argparse.Namespace) -> None:
     look_alike(sorted(out.rglob("*.jpg")))
     (args.work / "keys").mkdir(exist_ok=True)
     (args.work / "keys" / f"{args.round}.json").write_text(json.dumps({"candidates": names, "trials": key}, indent=1))
-    print(f"{len(trials)} different trials, {len(key)} in all for {args.judges} judges, in {out}")
+    print(f"{len(trials)} different trials, {len(key)} in all, dealt to {args.judges}, in {out}")
+
+
+def chosen(config: Path, name: str | None) -> dict:
+    """The judge of this name in judge.toml, or the one in use. What its table does not say, the top of the file says for all."""
+    said = tomllib.loads(config.read_text())
+    name, judges = name or said["use"], [key for key, value in said.items() if isinstance(value, dict)]
+    if name not in judges:
+        raise SystemExit(f"rounds: {config} has no judge {name!r}, only {', '.join(judges)}")
+    return {**said, **said[name]}
+
+
+def filled(text: str, words: dict[str, str]) -> str:
+    # Not str.format: a command may have braces of its own.
+    for word, value in words.items():
+        text = text.replace(f"{{{word}}}", value)
+    return text
+
+
+def ask(by: dict, trials: list[Path]) -> dict:
+    """Starts the program once for these trials. Returns what it wrote, also when it did not get through."""
+    words = {"model": by["model"], "trials": ", ".join(trial.name for trial in trials),
+             "pictures": ", ".join(sorted((file.name for file in trials[0].iterdir()), key=lambda name: (name != "real.jpg", name)))}
+    words["prompt"] = filled(by["prompt"], words).strip()
+    command = [filled(part, words) for part in by["command"]]
+    # Not inside WORK: the key to the letters is there, and the path may say what the round is about.
+    with tempfile.TemporaryDirectory(prefix="judge_") as place:
+        here = Path(place)
+        shutil.copyfile(HERE / "JUDGE.md", here / "JUDGE.md")
+        for trial in trials:
+            shutil.copytree(trial, here / trial.name)
+        try:
+            # An input that stays open makes some programs wait for more of the question.
+            code = subprocess.run(command, check=False, cwd=here, stdin=subprocess.DEVNULL, timeout=60 * by["minutes"]).returncode
+            if code:
+                print(f"rounds: {command[0]} ended with code {code}")
+        except FileNotFoundError:
+            raise SystemExit(f"rounds: {command[0]} is not installed; judge.toml says what is started") from None
+        except subprocess.TimeoutExpired:
+            print(f"rounds: {command[0]} was stopped after {by['minutes']} minutes")
+        try:
+            return dict(json.loads((here / "scores.json").read_text()))
+        except (FileNotFoundError, TypeError, ValueError) as error:
+            print(f"rounds: no scores.json that can be read: {error}")
+            return {}
+
+
+def fault(answer: object, letters: Collection[str]) -> str:
+    """What is wrong with the answer to one trial, or nothing."""
+    if not isinstance(answer, dict):
+        return "no answer"
+    ranking = answer.get("ranking")
+    if not isinstance(ranking, list) or sorted(map(str, ranking)) != sorted(letters):
+        return f"the ranking {ranking} does not have every letter once"
+    for letter, aspect in itertools.product(sorted(letters), ASPECTS):
+        marks, most = answer.get(letter), 100 if aspect == "likeness" else 10
+        mark = marks.get(aspect) if isinstance(marks, dict) else None
+        if not isinstance(mark, int | float) or not 0 <= mark <= most:
+            return f"{letter} has no {aspect} from 0 to {most}"
+    return "" if isinstance(answer.get("notes", {}), dict) else "the notes are not one for each letter"
+
+
+def judge(args: argparse.Namespace) -> None:
+    by, open_ones = chosen(args.config, args.use), 0
+    known = json.loads((args.work / "keys" / f"{args.round}.json").read_text())["trials"]
+    for folder in sorted((args.work / "rounds" / args.round).glob("judge_*")):
+        file = folder / "scores.json"
+        done = json.loads(file.read_text()) if file.exists() else {}
+        left = [trial for trial in sorted(folder.glob("trial_*")) if trial.name not in done]
+        if not left:
+            continue
+        print(f"{folder.name}: {by['model']} judges {len(left)} trials", flush=True)
+        given = ask(by, left)
+        for trial in (trial.name for trial in left):
+            wrong = fault(given.get(trial), known[f"{folder.name}/{trial}"]["letters"])
+            if not wrong:
+                done[trial] = {**given[trial], "by": by["model"]}
+            elif trial in given:
+                print(f"rounds: {folder.name}/{trial}: {wrong}")
+            open_ones += bool(wrong)
+        if done:
+            file.write_text(json.dumps(done, indent=1))
+    if open_ones:
+        raise SystemExit(f"rounds: {open_ones} of {len(known)} trials have no answer; the same command asks for those only")
+    score(args)
 
 
 def strengths(wins: np.ndarray) -> np.ndarray:
@@ -133,9 +224,9 @@ def answers(work: Path, name: str) -> tuple[list[str], list[dict], list[tuple[di
         for trial, answer in sorted(json.loads(file.read_text()).items()):
             where = known["trials"][f"{file.parent.name}/{trial}"]
             letters = where["letters"]
-            if sorted(answer["ranking"]) != sorted(letters):
-                raise SystemExit(f"rounds: {file}, {trial}: the ranking {answer['ranking']} does not have every letter once")
-            row = {"judge": file.parent.name, "ref": where["ref"], "crop": where["crop"],
+            if wrong := fault(answer, letters):
+                raise SystemExit(f"rounds: {file}, {trial}: {wrong}")
+            row = {"judge": file.parent.name, "by": answer.get("by"), "ref": where["ref"], "crop": where["crop"],
                    "place": {letters[letter]: i + 1 for i, letter in enumerate(answer["ranking"])},
                    "notes": {name: answer.get("notes", {}).get(letter, "") for letter, name in letters.items()},
                    "marks": {name: {aspect: float(answer[letter][aspect]) for aspect in ASPECTS} for letter, name in letters.items()}}
@@ -162,7 +253,8 @@ def score(args: argparse.Namespace) -> None:
     of_ref = {ref: [i for i, row in enumerate(rows) if row["ref"] == ref] for ref in refs}
     draws = [np.concatenate([of_ref[ref] for ref in chance.choice(refs, len(refs))]) for _ in range(2000)]
     order = sorted(names, key=lambda name: -likeness[name].mean())
-    print(f"{args.round}: {len(rows)} trials of {len({row['judge'] for row in rows})} judges, {len(refs)} pictures\n")
+    judges, models = len({row["judge"] for row in rows}), ", ".join(sorted({row["by"] for row in rows if row["by"]}))
+    print(f"{args.round}: {len(rows)} trials of {judges} judge{'s' * (judges > 1)}{f' ({models})' if models else ''}, {len(refs)} pictures\n")
     print("| Candidate | Likeness 0 to 100 | 95 % range | Shapes | Colours | Light | First places | Pairs won | Rating |\n|---|---|---|---|---|---|---|---|---|")
     for name in order:
         i = names.index(name)
@@ -182,6 +274,8 @@ def score(args: argparse.Namespace) -> None:
         off = [abs(one["marks"][name]["likeness"] - two["marks"][name]["likeness"]) for one, two in repeats for name in names]
         same = [(one["place"][a] < one["place"][b]) == (two["place"][a] < two["place"][b]) for one, two in repeats for a, b in itertools.combinations(names, 2)]
         print(f"Seen twice by the same judge ({len(repeats)} trials): likeness differs by {np.mean(off):.1f} points, {100 * np.mean(same):.0f} % of the pairs in the same order")
+    if judges == 1:
+        print("One judge: trust the order, not the height. Another judge may give everything up to 8 points more or less (verify.md).")
     if args.notes:
         notes = defaultdict(list)
         for row, name in itertools.product(rows, names):
@@ -213,21 +307,24 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("work", type=Path)
     steps = parser.add_subparsers(required=True)
-    made, scored, side_by_side = steps.add_parser("make"), steps.add_parser("score"), steps.add_parser("sheet")
-    for step in (made, scored):
+    made, judged, scored, side_by_side = (steps.add_parser(name) for name in ("make", "judge", "score", "sheet"))
+    for step in (made, judged, scored):
         step.add_argument("round")
     side_by_side.add_argument("out", type=Path)
     for step in (made, side_by_side):
         step.add_argument("--candidates", required=True)
         step.add_argument("--refs", required=True)
         step.add_argument("--below", action="append", default=[], metavar="REF=ROW", help="leave out the rows above ROW: people")
-    made.add_argument("--judges", type=int, default=4)
+    made.add_argument("--judges", type=int, default=1)
     made.add_argument("--per-judge", type=int, default=0, help="trials for each judge (default: all)")
     made.add_argument("--repeat", type=int, default=2)
     made.add_argument("--seed", type=int, default=1)
-    scored.add_argument("--notes", action="store_true")
+    judged.add_argument("--config", type=Path, default=HERE / "judge.toml")
+    judged.add_argument("--use", metavar="NAME", help="a judge of the config other than the one in use there")
+    for step in (judged, scored):
+        step.add_argument("--notes", action="store_true")
     side_by_side.add_argument("--width", type=int, default=900, help="of one picture, px")
-    for step, run in ((made, make), (scored, score), (side_by_side, sheet)):
+    for step, run in ((made, make), (judged, judge), (scored, score), (side_by_side, sheet)):
         step.set_defaults(run=run)
     args = parser.parse_args()
     args.run(args)

@@ -8,7 +8,7 @@ Its shape comes from the CAD data of fischertechnik. Colours, lamps, lens glass 
 The model shows the camera station of the factory in three dimensions.
 A viewer turns the model when the camera moves.
 The viewer reads the position from the MQTT topic `i/ptu/pos`.
-Thus the same model follows the real camera and the mock camera.
+Thus the same model follows the real camera and the virtual camera.
 
 ## Files
 
@@ -41,7 +41,7 @@ uv run python -m factory_io.camera.viewer
 
 The command serves a page at http://localhost:8137. The page shows the model at the position on `i/ptu/pos`.
 The viewer reads the broker of `FACTORY_BROKER_URI`. It does not publish. Thus it is safe on the real factory.
-With the mock broker and the mock camera, a command on `o/ptu` moves the model.
+With the local broker and the virtual camera, a command on `o/ptu` moves the model.
 The position feed has no positions between two poses. The page turns the model at 90 degrees for each second to show a movement.
 The numbers on the page are always the reported values. The model turns to the real angles (see `pan_tilt_unit.md`, "The degrees of the unit are not degrees").
 Add `?pan=30&tilt=-20` (reported values) to the address to see a fixed pose without a feed.
@@ -53,7 +53,7 @@ The page of the station alone shows the part SSC of the same list.
 A part file that is missing is listed as missing; the other parts are shown.
 The box "Model, seen by the camera" shows the model from the node `optical_centre`, beside the latest frame.
 That view has the measured field of view: 49.5 degrees wide and 38.1 degrees high (focal length 347.3 pixels at 320 x 240).
-`mock_camera --model-view` publishes this view as `i/cam` (`factory_io/README.md`).
+`virtual_camera --model-view` publishes this view as `i/cam` (`factory_io/README.md`).
 The real lens also bends straight lines a little (k1 = -0.17). The view does not show this: near its corners, things are some pixels off.
 Other options in the address: `?station=SSC` starts at a station, `?quality=full` always the whole picture, `?quality=fast` for a slow computer, `?lens=0` without the view of the camera, `?exposure=1.2`.
 
@@ -165,7 +165,7 @@ The model uses 30.5 mm as the depth of the housing and the lens together.
 8. The green lamp is always on, the yellow one and the red one beside it always off. The red lamp "online" (output Q8) can be switched
    on the factory page, under Display or with `online=0` in the address. It is on in our photos and off in the frames.
 9. What the camera of the model sees has the look of the frames, not that of our photos: black shadows and strong reds
-   (`docs/factory_model/look.md`). The mock camera sends these pictures.
+   (`docs/factory_model/look.md`). The virtual camera sends these pictures.
 10. The occupancy plan is not consistent about the motors. See the section below.
 
 ## What we found on the Internet

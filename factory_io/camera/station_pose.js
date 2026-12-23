@@ -8,7 +8,7 @@ import { realAngles } from './page/camera_lens.js';
 import { numberIn } from './page/dom.js';
 
 /** @import { FactoryView } from './page/formats.js' */
-/** What /events sends. factory: only from a mock factory.
+/** What /events sends. factory: only from a virtual factory.
  * @typedef {{ pan_deg: number, tilt_deg: number, pan?: number, tilt?: number, ts?: string, source?: string, factory?: FactoryView }} PoseEvent */
 /** @typedef {{ node: THREE.Object3D, rest: THREE.Quaternion }} CameraJoint */
 /** @typedef {{ pan: CameraJoint, tilt: CameraJoint }} CameraJoints */
@@ -69,7 +69,7 @@ export function followPose(onPose) {
   const follower = {
     target: { pan: 0, tilt: 0 },
     shown: { pan: 0, tilt: 0 },
-    // What the pose comes from; the mock camera can feed the page without the broker.
+    // What the pose comes from; the virtual camera can feed the page without the broker.
     source: 'i/ptu/pos',
     /** @type {number | null} */
     lastEventAt: null,

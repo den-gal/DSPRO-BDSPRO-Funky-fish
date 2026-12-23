@@ -16,20 +16,20 @@ DATASET = (
 )
 
 
-def test_replays_onto_the_mock_broker_not_the_factory_one(
+def test_replays_onto_the_local_broker_not_the_factory_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("REAL_FACTORY_BROKER_URI", "tcp://192.168.0.10:1883")
     monkeypatch.setenv("FACTORY_BROKER_URI", "tcp://192.168.0.10:1883")
-    monkeypatch.setenv("MOCK_FACTORY_BROKER_URI", "tcp://localhost:1884")
+    monkeypatch.setenv("LOCAL_BROKER_URI", "tcp://localhost:1884")
     assert resolve_broker(None, None) == ("localhost", 1884)
 
 
-def test_refuses_the_real_factory_broker_even_as_mock_address(
+def test_refuses_the_real_factory_broker_even_as_local_address(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("REAL_FACTORY_BROKER_URI", "tcp://192.168.0.10:1883")
-    monkeypatch.setenv("MOCK_FACTORY_BROKER_URI", "tcp://192.168.0.10:1883")
+    monkeypatch.setenv("LOCAL_BROKER_URI", "tcp://192.168.0.10:1883")
     with pytest.raises(ValueError, match="real factory"):
         resolve_broker(None, None)
 
@@ -78,10 +78,10 @@ def test_recorded_camera_commands_are_not_replayed_unless_asked() -> None:
     }
 
 
-def test_can_drive_the_mock_camera_with_the_recorded_commands() -> None:
-    messages = load_dataset(ORDER_WHITE, only=None, drive_mock_camera=True)
+def test_can_drive_the_virtual_camera_with_the_recorded_commands() -> None:
+    messages = load_dataset(ORDER_WHITE, only=None, drive_virtual_camera=True)
     topics = {message.topic for message in messages}
-    # The mock camera answers the commands with positions of its own; the recorded ones would contradict them.
+    # The virtual camera answers the commands with positions of its own; the recorded ones would contradict them.
     assert "i/ptu/pos" not in topics
     commands = [message.payload for message in messages if message.topic == "o/ptu"]
     assert len(commands) == 9
@@ -98,7 +98,7 @@ def test_a_recorded_command_without_degree_is_sent_without_one(tmp_path: Path) -
     (tmp_path / "factory_ptu_cmd.jsonl").write_text(
         header + '{"ts":"2026-12-04T17:09:10.968Z","cmd":"home","degree":null}\n'
     )
-    messages = load_dataset(tmp_path, only=None, drive_mock_camera=True)
+    messages = load_dataset(tmp_path, only=None, drive_virtual_camera=True)
     assert [message.payload for message in messages] == [
         {"cmd": "home", "ts": "2026-12-04T17:09:10.968Z"}
     ]

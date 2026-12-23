@@ -1,11 +1,11 @@
-"""The factory of the simulation: every station and the camera behind the real topics, on the mock broker.
+"""The factory of the simulation: every station and the camera behind the real topics, on the local broker.
 
 Takes an order from f/o/order, as the dashboard sends it, and sends what the real factory
 sends while it makes that order: f/i/state/NAME for six stations, f/i/stock, f/i/order and the tag on
-f/i/nfc/ds. The camera takes o/ptu and reports as in factory_io.sim.mock_camera, of which this
+f/i/nfc/ds. The camera takes o/ptu and reports as in factory_io.sim.virtual_camera, of which this
 command has all options.
 
-    uv run python -m factory_io.sim.mock_factory
+    uv run python -m factory_io.sim.virtual_factory
     mosquitto_pub -t f/o/order -m '{"type": "WHITE", "ts": "2026-12-22T10:00:00.000Z"}'
 
 It also serves the 3D model (http://localhost:8137/factory). The page only shows this factory: it plays the
@@ -36,7 +36,7 @@ from typing import Any
 
 from factory_io.camera.ptu_client import PTU_COMMAND_TOPIC
 from factory_io.sim.broker_loop import Message, Timer, serve
-from factory_io.sim.mock_camera import MockCamera, argument_parser, run_mock
+from factory_io.sim.virtual_camera import VirtualCamera, argument_parser, run_on_broker
 from factory_state.factory import Factory, NoWorkpieceError, Slot, Tag
 from factory_state.order_plan import Plans, load_plans
 
@@ -59,13 +59,13 @@ STEP_S = 0.1
 ARRIVAL_CODES = (100, 200, 300)
 
 
-class MockFactory:
+class VirtualFactory:
     """The factory of factory_state on MQTT. Orders, timers and the page call it from different threads."""
 
     def __init__(
         self,
         plans: Plans,
-        camera: MockCamera | None = None,
+        camera: VirtualCamera | None = None,
         clock: Callable[[], float] = time.monotonic,
         seed: int | None = None,
     ) -> None:
@@ -117,7 +117,7 @@ class MockFactory:
             try:
                 self.state.place_order(colour, self._now(), slot)
             except NoWorkpieceError as error:
-                print(f"mock factory: {error}", file=sys.stderr, flush=True)
+                print(f"virtual factory: {error}", file=sys.stderr, flush=True)
                 return False
         return True
 
@@ -142,7 +142,7 @@ class MockFactory:
                     self._begin()
                     return ""
                 case _:
-                    return f"the mock factory cannot do {request.get('do')!r}"
+                    return f"the virtual factory cannot do {request.get('do')!r}"
 
     # --- What goes out ---
 
@@ -252,7 +252,7 @@ class MockFactory:
 
 
 def with_page(arguments: list[str]) -> list[str]:
-    """The options of the mock camera, with the page and the picture of the model unless others are asked for."""
+    """The options of the virtual camera, with the page and the picture of the model unless others are asked for."""
     args = argument_parser(__doc__).parse_args(arguments)
     if not (args.frames or args.room_view or args.model_view):
         arguments = [*arguments, "--model-view"]
@@ -262,7 +262,7 @@ def with_page(arguments: list[str]) -> list[str]:
 def main() -> int:
     arguments = with_page(sys.argv[1:])
     plans = load_plans()
-    return run_mock(arguments, lambda camera: MockFactory(plans, camera))
+    return run_on_broker(arguments, lambda camera: VirtualFactory(plans, camera))
 
 
 if __name__ == "__main__":

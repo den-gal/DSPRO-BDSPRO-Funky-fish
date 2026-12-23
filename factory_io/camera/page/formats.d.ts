@@ -59,7 +59,7 @@ export interface OrderBook {
   orders: Record<string, Record<string, Timeline>>;
 }
 
-/** What a factory in Python does now: view() of factory_io/sim/mock_factory.py. */
+/** What a factory in Python does now: view() of factory_io/sim/virtual_factory.py. */
 export interface FactoryView {
   /** Another one is a new factory. */
   run: string;
