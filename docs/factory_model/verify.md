@@ -104,7 +104,12 @@ The first judge started this way got the pictures of that round: 23 trials, 3.5 
 | the shapes of model 2 in the light and colours of model 3 | 57 | 55 |
 | model 2 | 40 | 39 |
 
-All 63 pairs came in the order of the six.
+All 63 pairs came in the order of the six. A second judge on the same pictures, dealt anew, gave 57, 51 and 37, with 62 of 63 pairs in
+that order: once more the order held and the height did not.
+
+**A small model mixes up letters.** Claude Haiku 5.5 judged drawn shapes in rounds of 48 trials. In 5 of 336 it described both pictures
+right and swapped their letters. Writing the letter into each picture did not help (2 of 144 with it, 3 of 192 without). In the 46 trials
+of the two Opus judges it did not happen. Look at a trial again in which a candidate that is always last comes first.
 
 A person can judge as well: give them their folder `judge_N` and `JUDGE.md`, nothing else, and run `score` when `scores.json` is there.
 
