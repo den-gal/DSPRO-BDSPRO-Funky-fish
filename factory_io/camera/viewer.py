@@ -64,8 +64,8 @@ ASSEMBLY_FILE = FACTORY_ASSETS_DIR / "assembly.json"
 JOINTS_FILE_NAME = "joints.json"
 # What moves when, one file per timeline (docs/factory_model/animation.md).
 TIMELINES_DIR = FACTORY_ASSETS_DIR / "timelines"
-# optimise.sh writes the parts again, quantized and meshopt-compressed (a twelfth of
-# the bytes), under the same names; the page gets those where they exist.
+# optimise.sh writes the parts again under the same names, with the light of the room in
+# them (docs/factory_model/light.md); the page gets those where they exist.
 FULL_PARTS_PREFIX = "parts/"
 WEB_PARTS_PREFIX = "parts_web/"
 # The part of the factory that is the camera station, with the nodes pan, tilt and optical_centre.

@@ -30,7 +30,7 @@ Made from `sources/base/` and can be made again at any time. Blender is not in t
 |---|---|---|
 | `factory_24v/parts/*.glb`, `factory_24v/factory_24v.glb` | `blender -b -P assets/factory_24v/build.py`, then `blender -b -P assets/factory_24v/assemble.py` | Our factory (Art. 560840) as one file per part and as one file. Stations from the 9 V CAD; tray, PLC, controller, boards, cables, hoses and workpieces drawn from photos and data sheets. Every node has a `source` property. See `docs/factory_model/`. |
 | `factory_24v/parts/ssc.glb` | the same build (`assets/factory_24v/stations/camera_station.py`) | The camera station, with the nodes `pan`, `tilt` and `optical_centre`. The viewer (`factory_io.camera.viewer`) shows this part alone on its first page. See `docs/camera/model.md`. |
-| `factory_24v/parts_web/*.glb` | `assets/factory_24v/optimise.sh` | The parts again, quantized and compressed, for the page. |
+| `factory_24v/parts_web/*.glb` | `assets/factory_24v/optimise.sh` | The parts again for the page: few meshes, with the light of the lab traced into them. `light.glb` holds the room. See `docs/factory_model/light.md`. |
 
 ## Downloads
 

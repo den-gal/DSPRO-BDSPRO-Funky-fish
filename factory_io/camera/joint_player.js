@@ -8,6 +8,7 @@
 // can later set joints through the same setJoint().
 import * as THREE from 'three';
 import { valueAt } from './page/track.js';
+import { takeColour } from './page/surface.js';
 import { Tube } from './page/tube.js';
 
 /** @import { JointSpec, JointsFile, Key, Timeline } from './page/formats.js' */
@@ -286,10 +287,11 @@ export class Hoses {
     geometry.setAttribute('normal', new THREE.BufferAttribute(tube.normals, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setIndex(new THREE.BufferAttribute(tube.index, 1));
     geometry.boundingSphere = new THREE.Sphere();
+    if (meshes[0]) takeColour(geometry, meshes[0].geometry);
     const mesh = new THREE.Mesh(geometry, meshes[0]?.material ?? new THREE.MeshStandardMaterial({ color: 0x1e5aa8 }));
     mesh.name = node.name + '_flex';
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    // It is seen, and throws shadows, where the exported one did.
+    if (meshes[0]) mesh.layers.mask = meshes[0].layers.mask;
     // The tube is built in world coordinates, so it hangs where the world is.
     mesh.matrixAutoUpdate = false;
     (node.parent ?? root).add(mesh);

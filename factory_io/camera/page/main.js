@@ -40,7 +40,7 @@ const LONGEST_HIDDEN_STEP_S = 1;
 const query = new URLSearchParams(document.body.dataset.options ?? '');
 for (const [name, value] of new URLSearchParams(location.search)) query.set(name, value);
 
-const stage = new Stage(element('side', HTMLElement), element('widgets', HTMLElement), element('lens', HTMLElement));
+const stage = new Stage(element('side', HTMLElement), element('widgets', HTMLElement), element('camera', HTMLElement), element('lens', HTMLElement));
 const parts = new Parts(stage);
 /** The factory in Python that this page shows, if there is one. */
 const live = new LiveFactory();
@@ -68,16 +68,16 @@ let cameraOnly = null;
 // --- The panels --------------------------------------------------------------
 
 const lensToggle = element('show-lens', HTMLInputElement);
-const occlusionToggle = element('ao', HTMLInputElement);
-const shadowToggle = element('shadows', HTMLInputElement);
+const quality = element('quality', HTMLSelectElement);
 const exposure = element('exposure', HTMLInputElement);
 const lensBlock = element('lens-block', HTMLElement);
 const panelsButton = element('panels', HTMLButtonElement);
-if (query.get('ao') === '0') occlusionToggle.checked = false;
+quality.value = query.get('quality') ?? quality.value;
 if (query.get('lens') === '0') lensToggle.checked = false;
 exposure.value = query.get('exposure') ?? exposure.value;
 stage.setExposure(Number(exposure.value));
-stage.setOcclusion(occlusionToggle.checked);
+const setQuality = () => stage.setQuality(/** @type {import('./effort.js').Quality} */ (quality.value));
+setQuality();
 lensBlock.hidden = true;
 
 function showLens() {
@@ -87,12 +87,15 @@ function showLens() {
   stage.showLens(wanted && !document.body.classList.contains('bare'));
 }
 lensToggle.addEventListener('change', showLens);
-occlusionToggle.addEventListener('change', () => stage.setOcclusion(occlusionToggle.checked));
-shadowToggle.addEventListener('change', () => stage.setShadows(shadowToggle.checked));
+quality.addEventListener('change', setQuality);
 exposure.addEventListener('input', () => stage.setExposure(Number(exposure.value)));
+const online = element('online', HTMLInputElement);
+if (query.get('online') === '0') online.checked = false;
+stage.setOnline(online.checked);
+online.addEventListener('change', () => stage.setOnline(online.checked));
 element('lens', HTMLElement).addEventListener('click', () => {
   element('camera', HTMLElement).classList.toggle('large');
-  stage.invalidate();
+  stage.resize();
 });
 
 for (const { part: name, label, title } of STATIONS) {
@@ -120,7 +123,7 @@ panelsButton.addEventListener('click', () => {
   // Without focus, so that the space bar goes on to play and pause.
   panelsButton.blur();
   showLens();
-  // The side panel takes room from the picture only while it is there.
+  // The panels take room from the picture only while they are there.
   stage.resize();
 });
 window.addEventListener('keydown', (event) => {
@@ -187,7 +190,6 @@ function onPart(part) {
   const button = document.querySelector(`#stations button[data-part="${part.name}"]`);
   if (button) button.disabled = false;
   if (part.name === TRAY_PART && !stage.userMoved) stage.lookAtWhole(parts.boxOf([TRAY_PART]), false);
-  stage.fitShadow(parts.boxOf(parts.byName.keys()));
 }
 
 /** Joints once every part is loaded, then what the address asks for; what is missing for them.
@@ -208,7 +210,7 @@ async function startMotion() {
   hoses = new Hoses(stage.loaded);
   problems.push(...hoses.problems);
   motion = new Motion(file, joints, null);
-  widgets = new Widgets(stage, new Stations(parts, stage.loaded, stage.lights), motion, order);
+  widgets = new Widgets(stage, new Stations(parts, stage.loaded), motion, order);
   if (joints.byName.size) listMoves(motion);
   problems.push(...await startOrders(file, joints, motion));
   return problems;
@@ -239,7 +241,7 @@ async function startOrders(file, joints, started) {
     element('loop-toggle', HTMLElement).hidden = orders.orders.length > 0;
     hoses?.update();
     widgets?.update();
-    stage.shadowsChanged();
+    stage.invalidate();
   });
   queue = orders;
   rack = book && new Rack(stage.loaded, book, {
@@ -290,6 +292,7 @@ function showNotice(text) { element('notice', HTMLElement).textContent = text; }
 async function start() {
   const absent = await parts.load(onPart);
   if (absent === null) return;
+  stage.partsAreThere();
   const missing = absent.length ? ['Not shown: ' + absent.join(', ')] : [];
   showNotice(missing.join());
   if (!stage.userMoved) stage.lookAtWhole(parts.boxOf([TRAY_PART]), false);
@@ -357,7 +360,7 @@ const clock = new THREE.Clock();
 async function sendPictures() {
   const draw = async () => {
     // A hidden page has no frames, but its factory must go on: the mock camera still sees it.
-    if (document.hidden && advance(Math.min(clock.getDelta(), LONGEST_HIDDEN_STEP_S))) stage.shadowsChanged();
+    if (document.hidden && advance(Math.min(clock.getDelta(), LONGEST_HIDDEN_STEP_S))) stage.invalidate();
     return jpegOf(await stage.lensPicture());
   };
   if (await answerPictures({ ask: askMockCamera, draw, pause: pauseBeforeRetry }) === 'replaced') {

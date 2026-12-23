@@ -1,13 +1,9 @@
 // Plays a queue of orders with the player of the page, for tests/test_timelines.py to compare with playback.py.
 // Reads {nodes: [{name, parent, matrix, rest}], wishes, specs, book, times} from stdin and writes the joined timeline and
 // the world position of a point of every piece and joint (metres) at each time. Needs THREE_JS_DIR.
-import { registerHooks } from 'node:module';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { text } from 'node:stream/consumers';
+import './with_three.mjs';
 
-const THREE_FILE = pathToFileURL(join(process.env.THREE_JS_DIR, 'build', 'three.module.js')).href;
-registerHooks({ resolve: (name, context, next) => (name === 'three' ? { url: THREE_FILE, format: 'module', shortCircuit: true } : next(name, context)) });
 const THREE = await import('three');
 const { Joints, Player } = await import('../../factory_io/camera/joint_player.js');
 const { joinOrders } = await import('../../factory_io/camera/page/orders.js');

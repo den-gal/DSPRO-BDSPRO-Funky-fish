@@ -1,79 +1,76 @@
-# How the model looks: colours, roughness and light
+# How the model looks: colours and gloss
 
-The colours of the model are in `PALETTE` of `assets/factory_24v/kit.py`. The
-light of the pictures is in `assets/factory_24v/studio.py`, the light of the web
-page in `factory_io/camera/page/stage.js`. The three belong together: they were
-fitted as one, on photos 1, 2 and 3. If you change one of them, check the others.
+The colours of the model are in `PALETTE` of `assets/factory_24v/kit.py`, with the tables for gloss below it. The light is in
+`assets/factory_24v/light.json`, the curve of the phone in `factory_io/camera/page/tone.js`. The three belong together: they
+were fitted as one, on photos 1, 2 and 3. If you change one of them, check the others. `light.md` says how the page draws a
+surface, and what `haze`, `shine` and the other tables mean. The preview pictures of Blender (`studio.py`) take the same
+light and the same curve.
 
 ## A colour is not a pixel
 
-A pixel of a photo is the colour of the material times the light on it, plus
-what the surface reflects. So do not copy a pixel into the palette. The red of
-the blocks is `#9c2320`; its median pixel is (139, 46, 43) in photo 1 and
-(99, 34, 31) in photo 3, and black plastic with almost no colour of its
-own (`#0a0a0c`) reads (26, 25, 27).
+A pixel of a photo is the colour of the material times the light on it, plus what the surface mirrors, through the curve of
+the phone. So do not copy a pixel into the palette. The red of the bricks is `#a43a30`, which is (164, 58, 48); in photo 3 its
+median pixel is (189, 88, 77) on faces that look up and (76, 28, 27) on faces that look to the front. Black plastic is
+`#161218`, and most of its light is a mirror picture: a black brick is as bright as what it mirrors, 47 on top and 17 in front.
 
-## How the values were found (2026-12-22)
+## One plastic, several surfaces
 
-1. The cameras of the photos are known (`verify/cameras/`). One render per photo
-   says which material each pixel shows.
-2. For each material we took the pixels of the photo that are 2 pixels or more
-   from an edge and whose hue can belong to the material. The second rule drops
-   the places where the model does not lie exactly on the photo.
-3. One render per light gives the light on each pixel, split into diffuse and
-   glossy. The light of the room was split into ceiling, four walls and desk.
-4. A robust least squares fit gave one colour per material, one strength per
-   light, and one exposure and white balance per photo. The photos differ by
-   less than 15 percent (photo 2 is the brightest).
-5. The tone of the phone needs no curve of its own: a fitted gamma was 0.93 and
-   made the error no smaller. So pictures and page use plain sRGB. "PBR Neutral",
-   which both used before, darkens the weakest channel of a dark colour. This
-   made the red too pure and the black too deep.
-6. The fit makes the light a little too even. The ceiling panels were made
-   stronger by hand until the highlights on the black plates were like those of
-   the photos. Then we corrected single colours by the rest of the error.
+The CAD knows one red and one black. The photos show more, and the difference is in the gloss:
 
-The page has the same room as an environment map. Two of the ceiling panels are
-in the map, the key light stands for the other two. The page has no light that
-bounces between parts, so its light has two factors of its own (key light 0.9,
-environment 0.85), found by the same comparison.
+| Colour | Where | Looks |
+|---|---|---|
+| `ft_red` | bricks | soft shine, matt from many fine scratches |
+| `ft_red_plate` | thin plates, lids | smoother and darker |
+| `ft_red_gloss` | the bent roof plates of the oven | mirrors the lamp as a white band |
+| `ft_red_gear` | gears, worms | dull |
+| `ft_black` | bricks | deep black where they mirror nothing, with a clear sheen |
+| `ft_black_belt` | belts of the tracks | black grooves, and ridges that are worn bright |
+| `ft_black_girder` | girders, struts | greyer, shines wide |
+| `ft_black_motor` | motors | dull |
+| `ft_plate` | base plates | mirrors twice as much as the bricks, with soft dents between the slots |
 
-The difference between photo and model (CIEDE2000 of the median colour, mean over
-materials and photos 1 to 3, weighted by pixels) went from 7.9 to 4.5 for the
-pictures and from 9.7 to 5.0 for the page.
+Which article gets which colour is in `BY_ARTICLE` of `assets/factory_24v/stations/cad.py`.
 
-## Clear plastic
+## How the values were found (2026-12-23)
 
-The part files say that clear plastic (cylinder barrels, lamp caps) is glass that bends light. The pictures of Blender
-show it so. The page draws it as its own surface plus what is behind it times its tint, without the bend
-(`factory_io/camera/page/glass.js`). For real glass three.js draws the whole factory a second time in every picture.
-Compare the lamps of the camera station and the cylinders of the sorting line if you change one of the two.
+1. The cameras of the photos are known (`verify/cameras/`). The page itself draws, through these cameras, which material each
+   pixel shows, the light on a white matt surface there, and what a surface of each of seven roughnesses mirrors there. So the
+   fit sees the same light as the page.
+2. For each colour, photo and side that a face looks to, the pixels of the photo are sorted by brightness, and so are those of
+   the model. The fit looks for the colour, the roughness, the haze and the shine that make the two rows of numbers agree, the
+   middle one above all. It does not compare pixel by pixel: a sharp highlight that lies five pixels beside the real one would
+   count twice, and the fit would ask for blur.
+3. Judges who did not know which picture was which said what is still off, and chose between variants (`verify.md`). They saw
+   that marks and grain on the plastics look wrong, where the numbers of the pixels had asked for them.
+4. In between we looked at close-ups, photo beside page, and corrected what the numbers do not see. The ridges of the belts, for
+   one, are a pixel wide: the fit saw only their mean with the grooves.
+5. At last we measured only inside large faces, with each small piece of the photo moved to where its edges agree with those of the
+   page. There photo and page differ by 5 to 10 steps of 255 for nearly all materials. Less cannot be had from three photos.
+
+Trust a measurement inside a face more than your eyes. Two judges and we took the aluminium columns of photo 2 for brownish on the
+page and silver in the photo. Inside the faces it is (123, 116, 110) in the photo and (120, 114, 108) on the page: the room
+behind them made the difference.
+
+The three photos have nearly the same exposure (0.95, 1.03 and 1.01). Their white balance differs: photo 1 is cooler, photo 3
+is warmer in the corners. A colour stands between them; do not chase one photo.
+
+## The look of the pan-tilt camera
+
+The curve of the page is that of the phone. The pan-tilt camera shows the same factory otherwise: its shadows sink into black and its
+reds are stronger. So what the camera of the model sees has a curve and a colour matrix of its own (`filmed` in `tone.js`). The window
+"Model, seen by the camera" and the pictures of the mock camera have this look; the big picture keeps that of the phone.
+
+It was fitted to 19 frames: for red, neutral, blue and green things, dark and bright, the middle colour of the frame against the middle
+light of the model. The camera sets its exposure anew for each frame, by up to a factor of two, and no rule for that was found. So the
+page takes one exposure for all. In ten other frames the colours came closer by an eighth (22.4 to 19.5 in CIE Lab, nearer in nine of
+them), and the darkest tenth of a picture fell from 16 to 2 of 255 (9 in the frames).
 
 ## How to choose or check a colour
 
-- Find the material in photos 1, 2 and 3 on a face that looks up. Such a face
-  is about 1.2 times as bright as its palette colour, in linear light.
-- Give the colour a first value and render the views `front` (photo 1),
-  `plc_side` (photo 2) and `delivery` (photo 3) with `build.py --renders`.
-  Compare the median of the same small area in render and photo. Correct the
-  palette by the ratio of the two in linear light, not in the hex values.
-  `verify/overlay.py` is for shapes: it draws in another light.
-- A difference (CIEDE2000) below 3 is hard to see side by side; 5 is good for
-  a small part.
-- Roughness: compare the bright end of the pixels (97th percentile over the
-  median) in photo and render, on a flat face that shows a ceiling panel.
-
-## How sure the values are
-
-| Colours | Basis |
-|---|---|
-| `ft_red`, `ft_black`, `tray_laminate`, `ribbon_flat`, `compressor`, `puck_white`, `wire_white`, `case_foam`, `plc_*` | good: many pixels, two or three photos agree |
-| `black_plate`, `aluminium_profile` | fair: mostly reflections, the photos do not agree |
-| `puck_red`, `puck_blue`, `hose_blue`, `ft_yellow`, `router_*`, `adapter_pcb`, `solder_pad`, `logo_*`, `valve_frame`, other `wire_*` | thin: few pixels or one photo |
-| `plug_green`, `ft_green` | fair: nine places in photos 1 and 3, small faces, single places differ by up to 1.6 times |
-| `ft_blue`, `steel`, `brass`, `circuit_board`, `terminal*`, lamps and all others | not changed: too few safe pixels |
-
-Roughness was changed only for `ft_black` and `black_plate` (glossier). For the
-others the photos give no clear answer: the strongest highlights of the red are
-on the curved lid of the oven, which the model draws flat, and small wires and
-edges in the photos look like highlights too.
+- Find the material in photos 1, 2 and 3 and note which way its faces look. A face that looks up gets most of the light.
+- Give the colour a first value and draw the part (`build.py --renders`, views `front`, `plc_side` and `delivery`).
+  Compare the median of the same small area in picture and photo. Correct the palette by the ratio of the two in linear
+  light, not in the hex values.
+- Gloss: compare the brightest and the darkest places of the same faces. Too even means too rough.
+- A difference (CIEDE2000) below 3 is hard to see side by side; 5 is good for a small part.
+- A number is not a look: enlarge the place four times, photo beside page, before you keep a value.

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { element } from './dom.js';
-import { drawPlain } from './glass.js';
+import { lightOf } from './room_light.js';
 
 /** @import { Part } from './formats.js' */
 /** @import { Stage } from './stage.js' */
@@ -28,7 +28,7 @@ export class Parts {
         boxIn(part.row).checked = this.everyPart.checked;
         if (part.object) part.object.visible = this.everyPart.checked;
       }
-      stage.shadowsChanged();
+      stage.invalidate();
     });
   }
 
@@ -54,7 +54,7 @@ export class Parts {
       const shown = [...this.byName.values()].filter((other) => boxIn(other.row).checked).length;
       this.everyPart.checked = shown > 0;
       this.everyPart.indeterminate = shown > 0 && shown < this.byName.size;
-      this.stage.shadowsChanged();
+      this.stage.invalidate();
     });
     element('parts', HTMLElement).appendChild(row);
   }
@@ -74,19 +74,15 @@ export class Parts {
     object.position.fromArray(part.translation ?? [0, 0, 0]);
     object.quaternion.fromArray(part.rotation ?? [0, 0, 0, 1]);
     object.add(gltf.scene);
-    object.traverse((node) => {
-      if (node instanceof THREE.Mesh) {
-        node.castShadow = true;
-        node.receiveShadow = true;
-        // Pieces share their materials; one that is done is no glass any more.
-        if (node.material instanceof THREE.MeshPhysicalMaterial && node.material.transmission > 0) drawPlain(node.material);
-      }
-    });
+    this.stage.surfaces?.cover(object);
+    this.stage.detail.follow(object);
     object.visible = boxIn(part.row).checked;
     this.stage.loaded.add(object);
     object.updateMatrixWorld(true);
     part.object = object;
     part.box = new THREE.Box3().setFromObject(object);
+    // Else it would only take its share in a still picture that has begun without it.
+    this.stage.invalidate();
   }
 
   /**
@@ -121,8 +117,17 @@ export class Parts {
     const total = queue.reduce((sum, { bytes }) => sum + bytes, 0);
     for (const { part, bytes } of queue) this.showState(part, megabytes(bytes));
 
-    // The server sends the web-weight parts of optimise.sh where they exist; those are meshopt-compressed.
+    // The server sends the parts with traced light of optimise.sh where they exist; those are meshopt-compressed.
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    /** @type {string[]} */
+    const without = [];
+    try {
+      this.stage.takeLight(lightOf(this.stage.renderer, await loader.loadAsync('/factory/parts/light.glb')));
+    } catch (error) {
+      // The colours lie beside the light, so without it everything is grey.
+      console.warn('Without traced light', error);
+      without.push('light and colours (light.glb)');
+    }
     let done = 0;
     /** @type {Part[]} */
     const failed = [];
@@ -148,7 +153,7 @@ export class Parts {
       // Parsing a station blocks the page for a moment; let it draw what is there before the next one.
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
-    const absent = [...missing.map((part) => `${part.name} (${part.file} missing)`), ...failed.map((part) => `${part.name} (${part.file} unreadable)`)];
+    const absent = [...without, ...missing.map((part) => `${part.name} (${part.file} missing)`), ...failed.map((part) => `${part.name} (${part.file} unreadable)`)];
     text.textContent = `${queue.length - failed.length} of ${all.length} parts, ${megabytes(total)}` + (absent.length ? `; ${absent.length} not shown` : '');
     return absent;
   }

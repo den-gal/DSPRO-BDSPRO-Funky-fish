@@ -12,14 +12,15 @@ const PIECE = /^(workpiece|container)_/;
 // How far outside its box a station still has a piece: on its edge or held above it.
 const NEAR_M = 0.03;
 
+/** @param {THREE.Object3D} node */
+const isDrawn = (node) => node instanceof THREE.Mesh || node instanceof THREE.LineSegments;
+
 export class Stations {
   /**
    * Call when every part and every hose is in the scene.
-   * @param {Parts} parts @param {THREE.Object3D} root @param {THREE.Light[]} lights
+   * @param {Parts} parts @param {THREE.Object3D} root
    */
-  constructor(parts, root, lights) {
-    // A camera sees only the lights of its layers.
-    for (const light of lights) light.layers.enableAll();
+  constructor(parts, root) {
     /** The containers and pucks: they change the station. @type {THREE.Object3D[]} */
     this.pieces = [];
     /** What each station fills while it works. @type {Map<string, THREE.Box3>} */
@@ -30,7 +31,7 @@ export class Stations {
       if (BETWEEN_STATIONS.test(node.name)) return;
       if (PIECE.test(node.name)) { this.pieces.push(node); }
       const own = stationOf(node.name) ?? station;
-      if (node instanceof THREE.Mesh && own && !PIECE.test(node.name)) node.layers.enable(STATION_LAYERS[own]);
+      if (isDrawn(node) && own && !PIECE.test(node.name)) node.layers.enable(STATION_LAYERS[own]);
       for (const child of node.children) assign(child, own);
     };
     for (const part of parts.byName.values()) {
@@ -66,10 +67,8 @@ export class Stations {
       }
       /** @param {THREE.Object3D} node */
       const show = (node) => {
-        if (node instanceof THREE.Mesh) {
-          node.layers.set(0);
-          for (const layer of at) node.layers.enable(layer);
-        }
+        // Other layers say who throws a shadow.
+        if (isDrawn(node)) for (const layer of Object.values(STATION_LAYERS)) node.layers[at.includes(layer) ? 'enable' : 'disable'](layer);
         // A puck in its container is a piece of its own.
         for (const child of node.children) if (!PIECE.test(child.name)) show(child);
       };

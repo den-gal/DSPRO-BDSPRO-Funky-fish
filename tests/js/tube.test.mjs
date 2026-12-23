@@ -83,6 +83,16 @@ test('it does not twist from ring to ring', () => {
   }
 });
 
+test('its triangles show their front to the outside: the page does not draw backs', () => {
+  const tube = tubeAt(REST);
+  for (let i = 0; i < tube.index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => vertex(tube.positions, tube.index[i + k]));
+    const [u, v] = [b.map((x, k) => x - a[k]), c.map((x, k) => x - a[k])];
+    const front = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    assert.ok(vertex(tube.normals, tube.index[i]).reduce((sum, n, k) => sum + n * front[k], 0) > 0);
+  }
+});
+
 test('a hose that moved is the hose that was built there, in the same memory', () => {
   const tube = tubeAt(REST);
   const { positions, normals, index } = tube;
