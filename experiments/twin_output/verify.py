@@ -28,7 +28,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from replay_factory import Message, load_dataset
+from factory_io.sim.replay import Message, load_dataset
 
 PLACEHOLDER_TS = "1601-01-01T00:00:00.000Z"
 FLOAT_DIGITS = 6
