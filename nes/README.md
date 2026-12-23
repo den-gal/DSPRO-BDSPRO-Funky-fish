@@ -13,6 +13,7 @@ factory                   --MQTT--> NES --> runs/nes_capture/<run>/*.jsonl (quer
 | `queries/twin/` | The live queries one by one: `factory_status.sql`, `stock.sql`, `environment.sql` |
 | `queries/analytics/` | 1-minute windows: `environment_trends.sql`, `station_utilization.sql` |
 | `queries/capture/` | One projection query per factory topic, writing JSONL files |
+| `queries/camera_control/` | Queries that publish `o/ptu` commands and so move the camera: `follow_active_station.sql` |
 | `queries/dev/` | Earlier steps, debug and experiments, kept for reference |
 | `render.py` | Fills the `${...}` placeholders of a query |
 | `worker.py` | Python wrappers around `nes-single-node-worker` and `nes-repl` |
@@ -42,6 +43,7 @@ else is configured anywhere: the queries hold placeholders, not addresses.
 | --- | --- |
 | `${FACTORY_BROKER_URI}` | `.env`; every MQTT source |
 | `${TWIN_BROKER_URI}` | `.env`; every MQTT sink of the twin and analytics queries |
+| `${CAMERA_CONTROL_BROKER_URI}` | `.env`; the `o/ptu` sinks of `queries/camera_control/`. On the factory address the camera moves |
 | `${NES_WORKER_GRPC}`, `${NES_WORKER_DATA}` | `.env`; the worker the query runs on |
 | `${NES_SINK_DIR}` | per run; directory for file sinks |
 | `${CAM_MODEL_PATH}` | dev shell, or `.env`; model of `queries/dev/cam_classify.sql` |
