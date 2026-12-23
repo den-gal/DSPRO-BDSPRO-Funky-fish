@@ -10,6 +10,7 @@ import pytest
 
 cv2 = pytest.importorskip("cv2", reason="needs OpenCV: uv sync --group model")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assets" / "factory_24v" / "verify" / "judge"))
+import pictures
 import rounds
 
 REFS, NAMES = ("photo_01", "frame_17"), ("plain", "rough")
@@ -90,3 +91,9 @@ def test_a_ranking_without_every_letter_is_an_error(work: Path) -> None:
     (judge / "scores.json").write_text(json.dumps({"trial_01": {"ranking": ["A"], "A": {}, "B": {}}}))
     with pytest.raises(SystemExit, match="every letter once"):
         rounds.answers(work, "r")
+
+
+def test_a_frame_of_the_pan_tilt_camera_shows_the_factory_offline() -> None:
+    _, _, view = pictures.through("frame_20")
+    # The red lamp is dark in all of them, and the picture beside it gets the look of that camera.
+    assert (view["online"], view["station"]) == (False, True)

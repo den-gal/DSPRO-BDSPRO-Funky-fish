@@ -96,7 +96,8 @@ An overlay does not show an error along the view. Look from two sides.
 ## Pictures that are held back
 
 `photo_04`, `photo_05` and ten frames of the pan-tilt camera are held back: no
-part and no colour may be fitted to them. `score.py` and the blind rounds judge
+part and no colour may be fitted to them. (The ten frames are used up for the look of
+that camera since 2026-12-23: the next blind round needs others.) `score.py` and the blind rounds judge
 with them. A picture to which a part was fitted agrees with that part, right or
 wrong, so it cannot judge. (Before 2026-12-23 photo 4 had no camera, and notes on
 the shape of some parts name photos 4 and 5 as their source.)
@@ -105,6 +106,7 @@ the shape of some parts name photos 4 and 5 as their source.)
 
 Each file in `verify/cameras/` is one picture: its path (`picture`), whether it is
 held back (`held_back`), its camera, the pose of the axes, and which puck lies in
-which slot (`pucks`; null is an empty box). The scripts and the photo views of `studio.py` read these
+which slot (`pucks`; null is an empty box), and `online`: false if the red lamp
+of the camera station is off. The scripts and the photo views of `studio.py` read these
 files; there is no other list. `pan_tilt.json` is for all frames of the pan-tilt
 camera, and its `held_back` is a list of frame numbers.

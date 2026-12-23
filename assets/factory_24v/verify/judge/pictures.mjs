@@ -62,6 +62,9 @@ for (const [name, view] of Object.entries(views)) {
     eye.setViewOffset(w, h, -(view.cx + 0.5 - view.W / 2) / view.W / margin * w, -(view.cy + 0.5 - view.H / 2) / view.H / margin * h, w, h);
     eye.updateProjectionMatrix();
     eye.updateMatrixWorld(true);
+    // Older pages have neither: their lamp always burns, and all their pictures look like photos of the phone.
+    stage.setOnline?.(view.online);
+    if (stage.picture) stage.picture.station = view.station;
     // The joints have moved, and the shadows must follow: the older pages have a map of them, the newer ones ask for it when told so.
     stage.renderer.shadowMap.needsUpdate = true;
     stage.invalidate();

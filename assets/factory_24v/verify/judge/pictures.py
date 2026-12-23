@@ -42,7 +42,9 @@ def through(name: str) -> tuple[np.ndarray, dict, dict]:
 
     right, down, ahead = cameras.rotation(camera)
     eye = (cameras.eye(camera) - np.array([0, 0, layout.CASE_UNDERSIDE])) / 1000
+    # A frame of the pan-tilt camera is compared with the look of that camera, a photo with that of the phone.
     view = {"eye": page(eye), "right": page(right), "up": page(-down), "back": page(-ahead), "joints": joints, "pucks": camera.get("pucks"),
+            "online": camera.get("online", True), "station": name.startswith("frame_"),
             **{key: camera[key] for key in ("W", "H", "fx", "cx", "cy")}, "margin": overlay.MARGIN, "drawn": [round(side * overlay.MARGIN) for side in size]}
     return cv2.resize(picture, size, interpolation=cv2.INTER_AREA), camera, view
 
