@@ -1,0 +1,9 @@
+{"cmd":"relmove_right","degree":71,"ts":"2026-11-30T13:03:47.402Z"}
+{"cmd":"relmove_down","degree":14,"ts":"2026-11-30T13:03:47.407Z"}
+{"cmd":"relmove_left","degree":65,"ts":"2026-11-30T13:04:07.453Z"}
+{"cmd":"relmove_left","degree":65,"ts":"2026-11-30T13:04:23.447Z"}
+{"cmd":"relmove_down","degree":5,"ts":"2026-11-30T13:04:23.452Z"}
+{"cmd":"relmove_left","degree":25,"ts":"2026-11-30T13:05:05.421Z"}
+{"cmd":"relmove_up","degree":11,"ts":"2026-11-30T13:05:05.430Z"}
+{"cmd":"relmove_right","degree":45,"ts":"2026-11-30T13:06:05.397Z"}
+{"cmd":"relmove_down","degree":10,"ts":"2026-11-30T13:06:05.403Z"}

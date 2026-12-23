@@ -1,0 +1,82 @@
+{
+  "note": "Archives that are not in git: photos, video, manuals, data sheets, CAD, the Node-RED export, recordings. datasets/fetch.py downloads them from the share named in .env, checks the SHA-256 and unpacks them into datasets/external/NAME/. 'file' is the path on the share. An archive is never replaced: a changed set gets a new file name and a new entry.",
+  "archives": [
+    {
+      "name": "factory_photos",
+      "file": "factory_model/photos/factory_photos_2026-12-19.tar",
+      "bytes": 3276800,
+      "sha256": "811f86dcac38772444e5b00a5a4ddbbb13d53ff5c916ff89a8a308768194efb5",
+      "what": "The five phone photos of the 24 V factory (photo_01 to photo_05; one shows a poster with faces) and the drawing of the camera station. docs/factory_model/notes/from_photos.md names them by number."
+    },
+    {
+      "name": "factory_video",
+      "file": "factory_model/video/factory_video_2026-12-19.tar",
+      "bytes": 62341120,
+      "sha256": "3373de091c07ccdb82e9b10ccd9004e0bcb5537e803390f4390748d7f87ded9e",
+      "what": "The 123 s video of the factory from above, its frames and a contact sheet."
+    },
+    {
+      "name": "official_images",
+      "file": "factory_model/official_images/official_images_2026-12-19.tar",
+      "bytes": 34508800,
+      "sha256": "2550c1f5bb16748947461ff14e2d8ca5400eeb18683326c04aaa04ed26393634",
+      "what": "Pictures of the 24 V factory by fischertechnik (product pages, press, PDFs); high_quality/SOURCES.md says where each is from. Their copyright: reference only, do not publish."
+    },
+    {
+      "name": "manuals",
+      "file": "factory_model/manuals/manuals_2026-12-19.tar",
+      "bytes": 108277760,
+      "sha256": "580f05a484b06f7efa0466c482c3b71d887b926ff51fd9042b42071626fb0feb",
+      "what": "Manuals and data sheets of the factory, the PLC and the controllers (fischertechnik, Siemens, resellers). Their copyright: reference only, do not publish."
+    },
+    {
+      "name": "data_sheets",
+      "file": "factory_model/data_sheets/data_sheets_2026-12-22.tar",
+      "bytes": 51415040,
+      "sha256": "086bfadacd7f78626b197aacce397dd7a513c4178135e507a6844e5a3483a459",
+      "what": "Data sheets and product pages of the bought parts (motors, valve, Raspberry Pi case, router, connectors, cable), theses, and the public PLC program. DIMENSIONS.md in it has every size with its source. Copyright of the makers: reference only, do not publish."
+    },
+    {
+      "name": "picture_research",
+      "file": "factory_model/picture_research/picture_research_2026-12-22.tar",
+      "bytes": 120545280,
+      "sha256": "88810f58b5220b071089b236711f5fab73cfd272a8227e405bed0b3e73f78c61",
+      "what": "Pictures of 24 V factories from the web, and crops of our own photos and frames, with an index by part (docs/factory_model/notes/pictures_from_the_web.md and index_of_our_pictures.md). Not ours or with people: do not publish."
+    },
+    {
+      "name": "cad_sources",
+      "file": "factory_model/cad_sources/cad_sources_2026-12-22.tar.gz",
+      "bytes": 175063599,
+      "sha256": "03b093cc89c10767607c75bce4b0a2f318af5096b67ffb16063d9ef35c1aaa08",
+      "what": "All CAD behind the model (677 MB unpacked). base/ is what the build reads and is also in git; ref/ and other/ are models to compare with, only here. Copyright of fischertechnik and Siemens: do not publish."
+    },
+    {
+      "name": "node_red_dump",
+      "file": "node_red/node_red_dump_2026-12-01.tar",
+      "bytes": 4075520,
+      "sha256": "b9bcd3ac95f7c72913aaa7a423fde8ad1d0a43c1ec8624119100f5d46c611eea",
+      "what": "The Node-RED flows of the factory as exported by 2026-12-01: flows.json, settings.json, the dashboard as PDF and eight screenshots. docs/node_red_dump/INDEX.md is the map into flows.json."
+    },
+    {
+      "name": "recordings_2026-12-04",
+      "file": "mqtt_recordings/2026-12-04/streams_2026-12-04.tar.xz",
+      "bytes": 229668,
+      "sha256": "2080c0b9d393f074d8f72bd77f0dc565ceda979ef78df902ad7cc97837df67a5",
+      "what": "All recordings of 2026-12-04 without the camera frames, in the folders of runs/: three orders, three deliveries, one interrupted order, half a minute of idle and a dump of the broker. docs/order_run/observations_20261204.md says what is in each."
+    },
+    {
+      "name": "recordings_2026-12-04_camera",
+      "file": "mqtt_recordings/2026-12-04/camera_2026-12-04.tar.xz",
+      "bytes": 25710932,
+      "sha256": "41616381d6adbe6a7b4bb8315b1a9021ad8a6cc27cd41e9fa27ec008f858220c",
+      "what": "The camera frames of the same recordings (factory_cam.jsonl, 128 MB unpacked), in the same folders. They show the lab: do not publish."
+    },
+    {
+      "name": "run_camera_control_sim",
+      "file": "runs/camera_control_sim_2026-12-06.tar.xz",
+      "bytes": 7492,
+      "sha256": "ca622e3cba171e3afa399a01271e0647a46fefa7b7d93e6ab7eedb3a42f488f3",
+      "what": "The run of 2026-12-06 in which the query follow_active_station.sql turned the virtual camera (experiments/camera_control)."
+    }
+  ]
+}
