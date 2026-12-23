@@ -3,11 +3,11 @@
 Subscribes to both topics on FACTORY_BROKER_URI and serves a page that
 turns the model to match and shows the latest frame beside it. It only
 reads: it never publishes, so it is safe on the real factory broker. On the
-mock broker it follows the mock camera and the frames of a replay, on the
+local broker it follows the virtual camera and the frames of a replay, on the
 real one the real camera.
 
-The mock camera can also serve this page itself (mock_camera --viewer). The
-model then shows where the mock camera really points, also in the middle of
+The virtual camera can also serve this page itself (virtual_camera --viewer). The
+model then shows where the virtual camera really points, also in the middle of
 a move, which i/ptu/pos never tells.
 
     uv run python -m factory_io.camera.viewer
@@ -76,7 +76,7 @@ DEFAULT_PORT = 8137
 KEEPALIVE_INTERVAL_S = 15.0
 # How long a page that draws the camera picture is kept waiting for the next one.
 PICTURE_REQUEST_S = 10.0
-# What somebody clicked on the page of a mock factory, as JSON.
+# What somebody clicked on the page of a virtual factory, as JSON.
 REQUEST_PATH = "/request"
 # Does it; why not, or ''.
 PageHandler = Callable[[dict[str, Any]], str]
@@ -128,7 +128,7 @@ def position_event(
 ) -> str:
     """The JSON the page reads for one pose. source is what the page says it follows.
 
-    factory is what the factory does, for a page that shows a mock factory. It comes with the pose because a
+    factory is what the factory does, for a page that shows a virtual factory. It comes with the pose because a
     browser opens only six connections to one server, over all pages, and each stream takes one for good.
     """
     pan, tilt = units if units is not None else position.to_units()

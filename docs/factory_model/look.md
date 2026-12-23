@@ -58,7 +58,7 @@ is warmer in the corners. A colour stands between them; do not chase one photo.
 
 The curve of the page is that of the phone. The pan-tilt camera shows the same factory otherwise: its shadows sink into black and its
 reds are stronger. So what the camera of the model sees has a curve and a colour matrix of its own (`filmed` in `tone.js`). The window
-"Model, seen by the camera" and the pictures of the mock camera have this look; the big picture keeps that of the phone.
+"Model, seen by the camera" and the pictures of the virtual camera have this look; the big picture keeps that of the phone.
 
 It was fitted to 19 frames: for red, neutral, blue and green things, dark and bright, the middle colour of the frame against the middle
 light of the model. In ten other frames the colours came closer by an eighth (22.4 to 19.5 in CIE Lab, nearer in nine of them), and the
@@ -67,7 +67,7 @@ darkest tenth of a picture fell from 16 to 2 of 255 (9 in the frames).
 The camera sets its exposure anew for each frame, by up to a factor of two, and no rule for that was found. So the page reads it off the
 frame (`frame_exposure.js`): it compares frame and model in places of 4 x 4 pixels, only where the model is neither black nor white, and the
 middle one of all the ratios is the exposure of the window. That brings the same ten frames from 19.6 to 17.8, each of them nearer. The
-mock camera has no frame to go by: its pictures all have the same exposure.
+virtual camera has no frame to go by: its pictures all have the same exposure.
 
 ## How to choose or check a colour
 

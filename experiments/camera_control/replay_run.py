@@ -1,15 +1,15 @@
-"""Does an NES query alone keep the camera on the active station? Tried on the mock camera with a recording.
+"""Does an NES query alone keep the camera on the active station? Tried on the virtual camera with a recording.
 
-The factory data comes from a recording, replayed onto the mock broker and
-shifted to the present. The camera is the mock camera: its position and its
+The factory data comes from a recording, replayed onto the local broker and
+shifted to the present. The camera is the virtual camera: its position and its
 frames are the only live data. Every o/ptu command of the run is published
 by nes/queries/camera_control/follow_active_station.sql; this script sends
 one "home" before the query starts and nothing after.
 
 Start the simulation first, each in its own terminal:
 
-    uv run python -m factory_io.sim.mock_broker
-    uv run python -m factory_io.sim.mock_camera --room-view
+    uv run python -m factory_io.sim.local_broker
+    uv run python -m factory_io.sim.virtual_camera --room-view
     uv run python -m factory_io.camera.viewer          # optional, to watch
 
     uv run python -m experiments.camera_control.replay_run runs/order_run/20261204_182542_red_live/raw
@@ -39,7 +39,7 @@ from factory_io.camera.ptu_position import NAMED_POSITIONS, PtuPosition
 from factory_io.record.runs import REPO_ROOT, new_run_dir, write_manifest
 from nes.render import render
 from nes.worker import NesReplSession, NesWorker
-from settings import mock_factory_broker, real_factory_broker_host
+from settings import local_broker, real_factory_broker_host
 
 QUERY = REPO_ROOT / "nes" / "queries" / "camera_control" / "follow_active_station.sql"
 STATE_TOPICS = "f/i/state/+"
@@ -50,7 +50,7 @@ STATION_PRIORITY = {"dso": 6, "dsi": 6, "sld": 5, "mpo": 4, "hbw": 3, "vgr": 1}
 
 # The unit only takes whole degrees and the poses are picked by eye: closer than this is "there".
 ON_TARGET_DEG = 2.0
-# The recorded camera is replaced by the mock camera, so its recorded position and frames stay out.
+# The recorded camera is replaced by the virtual camera, so its recorded position and frames stay out.
 RECORDED_CAMERA_FILES = ("factory_ptu_pos", "factory_cam")
 
 CAMERA_WAIT_S = 6.0
@@ -199,10 +199,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    host, port = mock_factory_broker()
+    host, port = local_broker()
     if host == real_factory_broker_host():
         print(
-            "camera control replay: MOCK_FACTORY_BROKER_URI is the real factory broker; refusing",
+            "camera control replay: LOCAL_BROKER_URI is the real factory broker; refusing",
             file=sys.stderr,
         )
         return 1
@@ -212,14 +212,14 @@ def main() -> int:
         recorder = Recorder(host, port, run_dir / "events.jsonl")
     except OSError as error:
         print(
-            f"camera control replay: no broker on {host}:{port} ({error}); start factory_io.sim.mock_broker",
+            f"camera control replay: no broker on {host}:{port} ({error}); start factory_io.sim.local_broker",
             file=sys.stderr,
         )
         return 1
     try:
         if not recorder.first_position.wait(CAMERA_WAIT_S):
             print(
-                f"camera control replay: nothing on {PTU_POSITION_TOPIC}; start factory_io.sim.mock_camera",
+                f"camera control replay: nothing on {PTU_POSITION_TOPIC}; start factory_io.sim.virtual_camera",
                 file=sys.stderr,
             )
             return 1

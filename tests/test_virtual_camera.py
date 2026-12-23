@@ -10,12 +10,12 @@ import pytest
 
 from factory_io.camera.cam_frame import decode_cam_frame
 from factory_io.camera.ptu_position import PtuPosition, named_position
-from factory_io.sim.mock_broker import MockBroker
-from factory_io.sim.mock_camera import (
+from factory_io.sim.local_broker import LocalBroker
+from factory_io.sim.virtual_camera import (
     FRAME_INTERVAL_S,
     PLACEHOLDER_DELAY,
-    MockCamera,
     MoveDelay,
+    VirtualCamera,
     delay_from_arguments,
     frames_from_arguments,
     nearest_recorded_frame,
@@ -33,13 +33,13 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-def reported_position(camera: MockCamera) -> PtuPosition:
+def reported_position(camera: VirtualCamera) -> PtuPosition:
     reading = json.loads(camera.position_payload())
     return PtuPosition.from_units(reading["pan"], reading["tilt"])
 
 
 def test_starts_at_home_and_reports_units_with_a_timestamp() -> None:
-    camera = MockCamera()
+    camera = VirtualCamera()
     reading = json.loads(camera.position_payload())
     assert list(reading) == ["pan", "tilt", "ts"]
     assert reported_position(camera).pan_deg == pytest.approx(
@@ -49,7 +49,7 @@ def test_starts_at_home_and_reports_units_with_a_timestamp() -> None:
 
 
 def test_a_relative_move_changes_the_reported_position() -> None:
-    camera = MockCamera()
+    camera = VirtualCamera()
     home = named_position("home")
     assert camera.handle_command(
         b'{"cmd": "relmove_left", "degree": 10, "ts": "2026-12-05T10:00:00.000Z"}'
@@ -71,7 +71,7 @@ def test_a_relative_move_changes_the_reported_position() -> None:
     ],
 )
 def test_a_command_the_unit_would_not_accept_is_ignored(payload: bytes) -> None:
-    camera = MockCamera()
+    camera = VirtualCamera()
     before = reported_position(camera)
     assert not camera.handle_command(payload)
     assert reported_position(camera) == before
@@ -80,7 +80,7 @@ def test_a_command_the_unit_would_not_accept_is_ignored(payload: bytes) -> None:
 def test_refuses_the_real_factory_broker(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REAL_FACTORY_BROKER_URI", "tcp://192.168.0.10:1883")
     with pytest.raises(ValueError, match="real factory"):
-        MockCamera().run("192.168.0.10", 1883, threading.Event())
+        VirtualCamera().run("192.168.0.10", 1883, threading.Event())
 
 
 @pytest.mark.skipif(
@@ -103,9 +103,9 @@ def test_a_command_on_the_broker_moves_the_published_position(tmp_path: Path) ->
             moved.set()
 
     stop = threading.Event()
-    with MockBroker("localhost", port, tmp_path / "broker.log"):
+    with LocalBroker("localhost", port, tmp_path / "broker.log"):
         camera = threading.Thread(
-            target=MockCamera(position_interval_s=0.1).run,
+            target=VirtualCamera(position_interval_s=0.1).run,
             args=("localhost", port, stop),
         )
         camera.start()
@@ -118,7 +118,7 @@ def test_a_command_on_the_broker_moves_the_published_position(tmp_path: Path) ->
             deadline = time.monotonic() + 5
             while not positions and time.monotonic() < deadline:
                 time.sleep(0.05)
-            assert positions, "the mock camera published no position"
+            assert positions, "the virtual camera published no position"
             assert positions[0].pan_deg == pytest.approx(home.pan_deg)
             watcher.publish(
                 "o/ptu",
@@ -148,12 +148,12 @@ def command(cmd: str, degree: int | None = None) -> bytes:
     return json.dumps(body).encode()
 
 
-def delayed_camera(delay: MoveDelay, seed: int = 0) -> tuple[MockCamera, FakeClock]:
+def delayed_camera(delay: MoveDelay, seed: int = 0) -> tuple[VirtualCamera, FakeClock]:
     clock = FakeClock()
-    return MockCamera(delay=delay, clock=clock, seed=seed), clock
+    return VirtualCamera(delay=delay, clock=clock, seed=seed), clock
 
 
-def assert_reports(camera: MockCamera, pan_deg: float, tilt_deg: float) -> None:
+def assert_reports(camera: VirtualCamera, pan_deg: float, tilt_deg: float) -> None:
     position = reported_position(camera)
     assert (position.pan_deg, position.tilt_deg) == pytest.approx((pan_deg, tilt_deg))
 
@@ -192,7 +192,7 @@ def test_the_true_position_is_on_the_way_while_the_reported_one_waits() -> None:
 def test_the_faster_axis_is_there_first_on_the_way() -> None:
     clock = FakeClock()
     home = named_position("home")
-    camera = MockCamera(
+    camera = VirtualCamera(
         delay=MoveDelay(pan_speed_deg_per_s=10.0, tilt_speed_deg_per_s=30.0),
         clock=clock,
         start=PtuPosition(home.pan_deg + 30.0, home.tilt_deg - 30.0),
@@ -338,14 +338,14 @@ RECORDED_RUN = (
 
 
 def test_starts_at_a_given_pose_and_moves_from_there() -> None:
-    camera = MockCamera(start=PtuPosition(88.0, -32.0))
+    camera = VirtualCamera(start=PtuPosition(88.0, -32.0))
     assert_reports(camera, 88.0, -32.0)
     assert camera.handle_command(command("relmove_left", 10))
     assert_reports(camera, 78.0, -32.0)
 
 
 def test_home_takes_the_camera_to_the_home_pose_from_anywhere() -> None:
-    camera = MockCamera(start=PtuPosition(88.0, -32.0))
+    camera = VirtualCamera(start=PtuPosition(88.0, -32.0))
     assert camera.handle_command(command("home"))
     home = named_position("home")
     assert_reports(camera, home.pan_deg, home.tilt_deg)
@@ -383,7 +383,7 @@ def write_pose_frames(path: Path, frames: list[tuple[float, float, str]]) -> Pat
 
 
 def test_without_a_frame_source_there_is_no_frame() -> None:
-    assert MockCamera().frame_payload() is None
+    assert VirtualCamera().frame_payload() is None
 
 
 def test_a_frame_shows_where_the_camera_points_also_on_the_way() -> None:
@@ -394,7 +394,7 @@ def test_a_frame_shows_where_the_camera_points_also_on_the_way() -> None:
         asked.append(position)
         return f"data:image/jpeg;base64,{len(asked)}"
 
-    camera = MockCamera(
+    camera = VirtualCamera(
         delay=MoveDelay(latency_s=(1.0, 1.0), pan_speed_deg_per_s=10.0),
         clock=clock,
         frames=frames,
@@ -420,7 +420,7 @@ def test_a_frame_shows_where_the_camera_points_also_on_the_way() -> None:
 
 
 def test_a_source_without_a_frame_for_the_pose_publishes_nothing() -> None:
-    assert MockCamera(frames=lambda position: None).frame_payload() is None
+    assert VirtualCamera(frames=lambda position: None).frame_payload() is None
 
 
 def test_the_recorded_frame_nearest_to_the_pose_is_served(tmp_path: Path) -> None:
@@ -516,9 +516,9 @@ def test_frames_are_published_on_the_broker_faster_than_positions(
                 enough.set()
 
     stop = threading.Event()
-    with MockBroker("localhost", port, tmp_path / "broker.log"):
+    with LocalBroker("localhost", port, tmp_path / "broker.log"):
         camera = threading.Thread(
-            target=MockCamera(
+            target=VirtualCamera(
                 position_interval_s=30,
                 frames=lambda position: "data:image/jpeg;base64,AAAA",
                 frame_interval_s=0.05,
@@ -533,7 +533,7 @@ def test_frames_are_published_on_the_broker_faster_than_positions(
         watcher.loop_start()
         camera.start()
         try:
-            assert enough.wait(5), "the mock camera published no frames"
+            assert enough.wait(5), "the virtual camera published no frames"
         finally:
             stop.set()
             camera.join(timeout=5)

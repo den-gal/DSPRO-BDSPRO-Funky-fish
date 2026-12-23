@@ -23,7 +23,7 @@ LATENCY_DISTRIBUTIONS: dict[str, Callable[[random.Random, float, float], float]]
 
 @dataclass(frozen=True)
 class MoveDelay:
-    """How long the mock takes to show a move: a drawn latency, then the travel time.
+    """How long the virtual camera takes to show a move: a drawn latency, then the travel time.
 
     The latency stands for the way of a command through the broker,
     Node-RED and the PLC. A speed of None moves that axis at once. The

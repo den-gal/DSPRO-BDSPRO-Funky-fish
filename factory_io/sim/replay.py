@@ -30,7 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from settings import mock_factory_broker, real_factory_broker_host
+from settings import local_broker, real_factory_broker_host
 
 JsonValue = Any  # str | int | float | bool | None | dict | list
 Payload = dict[str, JsonValue]
@@ -139,7 +139,7 @@ class UntimedFileError(ValueError):
 
 # Recorded commands (o/ptu, f/o/order). Replaying them would not reproduce
 # what the factory sent, it would issue the commands again.
-# The camera commands are the exception when asked for: with them the mock
+# The camera commands are the exception when asked for: with them the virtual
 # camera goes through the moves of the recording.
 CAMERA_COMMANDS = "factory_ptu_cmd"
 CAMERA_COMMAND_SPEC = TopicSpec(_fixed("o/ptu"), _command)
@@ -305,15 +305,15 @@ def load_dataset(
     only: frozenset[str] | None,
     iso_ts: bool = True,
     exclude: frozenset[str] = frozenset(),
-    drive_mock_camera: bool = False,
+    drive_virtual_camera: bool = False,
 ) -> list[Message]:
     """The messages of a dataset in the order they were recorded.
 
-    drive_mock_camera sends the recorded camera commands and leaves the
-    recorded camera positions out: the mock camera then reports the
+    drive_virtual_camera sends the recorded camera commands and leaves the
+    recorded camera positions out: the virtual camera then reports the
     positions, as an answer to the commands.
     """
-    if drive_mock_camera:
+    if drive_virtual_camera:
         exclude = exclude | {CAMERA_POSITIONS}
     if not dataset_dir.is_dir():
         raise FileNotFoundError(f"dataset directory not found: {dataset_dir}")
@@ -326,7 +326,7 @@ def load_dataset(
         if (only is not None and name not in only) or name in exclude:
             continue
         spec = TOPIC_SPECS.get(name)
-        if name == CAMERA_COMMANDS and drive_mock_camera:
+        if name == CAMERA_COMMANDS and drive_virtual_camera:
             spec = CAMERA_COMMAND_SPEC
         elif name in COMMAND_FILES:
             print(
@@ -352,7 +352,7 @@ def restamped(messages: Sequence[Message], start_ms: int) -> list[Message]:
     """The same messages, shifted in time so that the first one is at start_ms.
 
     A recording keeps the time it was made. Whatever is combined with it live
-    (the mock camera, a windowed query) stamps the present, and the two only
+    (the virtual camera, a windowed query) stamps the present, and the two only
     meet in one window when the recording is moved to the present too. A
     placeholder date in a payload stays what it is.
     """
@@ -417,16 +417,16 @@ def positive_float(text: str) -> float:
 
 
 def resolve_broker(host: str | None, port: int | None) -> tuple[str, int]:
-    """Broker to replay onto: the arguments, else MOCK_FACTORY_BROKER_URI from .env."""
+    """Broker to replay onto: the arguments, else LOCAL_BROKER_URI from .env."""
     if host is None or port is None:
-        env_host, env_port = mock_factory_broker()
+        env_host, env_port = local_broker()
         host, port = host or env_host, port or env_port
     # Replayed messages are indistinguishable from live ones, so on the real
     # broker they would corrupt what every other subscriber sees.
     if host == real_factory_broker_host():
         raise ValueError(
             f"refusing to replay onto the real factory broker {host}; "
-            "pass --host for a local broker or change MOCK_FACTORY_BROKER_URI in .env"
+            "pass --host for a local broker or change LOCAL_BROKER_URI in .env"
         )
     return host, port
 
@@ -442,12 +442,12 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--host",
-        help="MQTT broker host (default: from MOCK_FACTORY_BROKER_URI in .env)",
+        help="MQTT broker host (default: from LOCAL_BROKER_URI in .env)",
     )
     parser.add_argument(
         "--port",
         type=int,
-        help="MQTT broker port (default: from MOCK_FACTORY_BROKER_URI in .env)",
+        help="MQTT broker port (default: from LOCAL_BROKER_URI in .env)",
     )
     parser.add_argument(
         "--qos", type=int, choices=(0, 1, 2), default=0, help="MQTT QoS (default: 0)"
@@ -468,7 +468,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--exclude",
         nargs="+",
         metavar="FILE",
-        help="leave these files out, e.g. factory_ptu_pos factory_cam while the mock camera runs",
+        help="leave these files out, e.g. factory_ptu_pos factory_cam while the virtual camera runs",
     )
     parser.add_argument(
         "--ts-format",
@@ -477,14 +477,14 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="'iso' like the live factory (default) or numeric epoch milliseconds",
     )
     parser.add_argument(
-        "--drive-mock-camera",
+        "--drive-virtual-camera",
         action="store_true",
-        help="send the recorded camera commands and leave out the recorded positions, so that the mock camera goes through the moves of the run",
+        help="send the recorded camera commands and leave out the recorded positions, so that the virtual camera goes through the moves of the run",
     )
     parser.add_argument(
         "--restamp",
         action="store_true",
-        help="shift every timestamp so that the recording starts now; needed when a windowed query combines it with something live such as the mock camera (use with speed 1)",
+        help="shift every timestamp so that the recording starts now; needed when a windowed query combines it with something live such as the virtual camera (use with speed 1)",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="print messages instead of publishing"
@@ -502,7 +502,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             only,
             iso_ts=args.ts_format == "iso",
             exclude=exclude,
-            drive_mock_camera=args.drive_mock_camera,
+            drive_virtual_camera=args.drive_virtual_camera,
         )
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)

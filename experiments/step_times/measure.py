@@ -1,7 +1,7 @@
 """How long does each part of an order take on the real factory, and how much does that vary?
 
 Reads the station states of every recorded order and prints, for each leg, its time in each
-recording beside the limits that the mock factory uses (factory_state/pace.py). Offline; a recording
+recording beside the limits that the virtual factory uses (factory_state/pace.py). Offline; a recording
 that is not on this machine is left out (runs/ is not in git).
 
     uv run python -m experiments.step_times.measure

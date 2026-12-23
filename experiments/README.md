@@ -31,7 +31,7 @@ uv run python -m experiments.step_times.measure
 ```
 
 Offline. Reads the station states of all recorded orders and prints each leg
-beside the limits that the mock factory uses (`factory_state/pace.py`). Runs in
+beside the limits that the virtual factory uses (`factory_state/pace.py`). Runs in
 `runs/` count only on a machine that has them.
 
 ## experiments/station_map

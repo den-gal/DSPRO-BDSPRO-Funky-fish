@@ -10,7 +10,8 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 import pytest
 
-from factory_io.sim.mock_broker import MockBroker
+import settings
+from factory_io.sim.local_broker import LocalBroker
 
 
 def free_port() -> int:
@@ -19,9 +20,20 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def test_an_env_file_with_the_old_name_is_told_what_to_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LOCAL_BROKER_URI", raising=False)
+    monkeypatch.setenv("MOCK_FACTORY_BROKER_URI", "tcp://localhost:1883")
+    with pytest.raises(
+        RuntimeError, match="MOCK_FACTORY_BROKER_URI is now LOCAL_BROKER_URI"
+    ):
+        settings.local_broker()
+
+
 def test_refuses_an_address_that_is_not_loopback(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="loopback"):
-        MockBroker("192.168.0.10", 1883, tmp_path / "broker.log")
+        LocalBroker("192.168.0.10", 1883, tmp_path / "broker.log")
 
 
 def test_fails_when_the_port_is_already_taken(tmp_path: Path) -> None:
@@ -31,7 +43,7 @@ def test_fails_when_the_port_is_already_taken(tmp_path: Path) -> None:
         port = int(occupant.getsockname()[1])
         with (
             pytest.raises(RuntimeError, match="already"),
-            MockBroker("localhost", port, tmp_path / "broker.log"),
+            LocalBroker("localhost", port, tmp_path / "broker.log"),
         ):
             pass
 
@@ -52,7 +64,7 @@ def test_a_published_message_reaches_a_subscriber(tmp_path: Path) -> None:
         payloads.append(bytes(message.payload))
         received.set()
 
-    with MockBroker("localhost", port, log_path):
+    with LocalBroker("localhost", port, log_path):
         subscriber = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         subscriber.on_message = on_message
         subscriber.connect("127.0.0.1", port)
@@ -86,10 +98,10 @@ def test_a_published_message_reaches_a_subscriber(tmp_path: Path) -> None:
 def test_terminating_the_command_stops_mosquitto_too() -> None:
     port = free_port()
     command = subprocess.Popen(
-        [sys.executable, "-m", "factory_io.sim.mock_broker"],
+        [sys.executable, "-m", "factory_io.sim.local_broker"],
         env={
             **os.environ,
-            "MOCK_FACTORY_BROKER_URI": f"tcp://localhost:{port}",
+            "LOCAL_BROKER_URI": f"tcp://localhost:{port}",
             "FACTORY_BROKER_URI": "tcp://192.168.0.10:1883",
         },
         stdout=subprocess.PIPE,
@@ -97,7 +109,7 @@ def test_terminating_the_command_stops_mosquitto_too() -> None:
     )
     try:
         assert command.stdout is not None
-        assert "mock broker on" in command.stdout.readline()
+        assert "local broker on" in command.stdout.readline()
         command.send_signal(signal.SIGTERM)
         command.wait(timeout=10)
     finally:

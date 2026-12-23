@@ -1,4 +1,4 @@
-"""The mock factory: an order on f/o/order, and the messages that the real factory would send."""
+"""The virtual factory: an order on f/o/order, and the messages that the real factory would send."""
 
 import itertools
 import json
@@ -12,9 +12,9 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 import pytest
 
-from factory_io.sim.mock_broker import MockBroker
-from factory_io.sim.mock_camera import MockCamera
-from factory_io.sim.mock_factory import MockFactory
+from factory_io.sim.local_broker import LocalBroker
+from factory_io.sim.virtual_camera import VirtualCamera
+from factory_io.sim.virtual_factory import VirtualFactory
 from factory_state.order_plan import load_plans
 from settings import REPO_ROOT
 
@@ -45,10 +45,10 @@ Sent = tuple[float, str, dict[str, object]]
 
 def run_order(
     colour: str = "WHITE", seconds: float = 180.0
-) -> tuple[list[Sent], MockFactory]:
+) -> tuple[list[Sent], VirtualFactory]:
     """All messages of one order that is placed at 0, without a broker and without waiting."""
     clock = FakeClock()
-    factory = MockFactory(PLANS, clock=clock, seed=1)
+    factory = VirtualFactory(PLANS, clock=clock, seed=1)
     sent: list[Sent] = []
     begin = clock.now
     assert factory.handle_order(json.dumps({"type": colour, "ts": "x"}).encode())
@@ -150,14 +150,14 @@ def test_a_state_comes_late_as_from_the_real_factory() -> None:
     "payload", [b"", b"[]", b"{}", b'{"type": "GREEN"}', b'{"type": 3}', b"\xff"]
 )
 def test_what_is_no_order_changes_nothing(payload: bytes) -> None:
-    factory = MockFactory(PLANS)
+    factory = VirtualFactory(PLANS)
     assert not factory.handle_order(payload)
     assert factory.state.orders == []
 
 
 def test_an_order_from_the_page_goes_over_the_broker_like_any_other() -> None:
     clock = FakeClock()
-    factory = MockFactory(PLANS, clock=clock)
+    factory = VirtualFactory(PLANS, clock=clock)
     assert factory.handle_page({"do": "order", "slot": "C3", "colour": "blue"}) == ""
     commands = [p for topic, p in factory.messages() if topic == "f/o/order"]
     assert len(commands) == 1
@@ -169,7 +169,7 @@ def test_an_order_from_the_page_goes_over_the_broker_like_any_other() -> None:
 
 
 def test_the_page_hears_why_an_order_is_not_possible() -> None:
-    factory = MockFactory(PLANS)
+    factory = VirtualFactory(PLANS)
     assert "A1" in factory.handle_page({"do": "order", "slot": "A1", "colour": "red"})
     assert "dance" in factory.handle_page({"do": "dance"})
     assert [topic for topic, _ in factory.messages() if topic == "f/o/order"] == []
@@ -215,8 +215,8 @@ def test_stations_and_camera_answer_over_one_connection(tmp_path: Path) -> None:
             )
 
     stop = threading.Event()
-    with MockBroker("localhost", port, tmp_path / "broker.log"):
-        factory = MockFactory(PLANS, camera=MockCamera(position_interval_s=0.1))
+    with LocalBroker("localhost", port, tmp_path / "broker.log"):
+        factory = VirtualFactory(PLANS, camera=VirtualCamera(position_interval_s=0.1))
         thread = threading.Thread(target=factory.run, args=("localhost", port, stop))
         watcher = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         watcher.on_message = on_message

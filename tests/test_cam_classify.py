@@ -17,10 +17,10 @@ import paho.mqtt.client as mqtt
 import pytest
 
 from factory_io.camera.cam_frame import CAM_TOPIC
-from factory_io.sim.mock_broker import MockBroker
+from factory_io.sim.local_broker import LocalBroker
 from nes.render import render
 from nes.worker import NesReplSession, NesWorker
-from settings import REPO_ROOT, mock_factory_broker
+from settings import REPO_ROOT, local_broker
 
 QUERY = REPO_ROOT / "nes/queries/dev/cam_classify.sql"
 POSE_FRAMES = REPO_ROOT / "datasets/camera/poses/poses.jsonl"
@@ -51,7 +51,7 @@ def logits_of(row: dict[str, str]) -> tuple[float, ...]:
 
 @pytest.mark.skipif(missing_requirement() is not None, reason=str(missing_requirement()))
 def test_every_frame_gets_the_output_of_the_model(tmp_path: Path) -> None:
-    host, port = mock_factory_broker()
+    host, port = local_broker()
     recorded = [
         json.loads(line)["data"] for line in POSE_FRAMES.read_text().splitlines()[:2]
     ]
@@ -66,7 +66,7 @@ def test_every_frame_gets_the_output_of_the_model(tmp_path: Path) -> None:
     )
 
     with (
-        MockBroker(host, port, tmp_path / "broker.log"),
+        LocalBroker(host, port, tmp_path / "broker.log"),
         NesWorker(tmp_path, tmp_path / "worker.log"),
         NesReplSession(tmp_path / "repl.log") as repl,
     ):

@@ -1,12 +1,12 @@
-"""What the mock camera sees: a drawn look into an empty room with a marker per station.
+"""What the virtual camera sees: a drawn look into an empty room with a marker per station.
 
 A stand-in for a real picture, not a likeness of the factory. It shows which
 station is in view at a pose and nothing about how a station looks.
 
-    uv run python -m factory_io.sim.mock_camera --room-view
+    uv run python -m factory_io.sim.virtual_camera --room-view
 
-room_view_frame is a FrameSource of the mock camera. A renderer of a real
-view or of a factory model replaces that one function; the mock camera and
+room_view_frame is a FrameSource of the virtual camera. A renderer of a real
+view or of a factory model replaces that one function; the virtual camera and
 everything that reads i/cam stay as they are.
 
 The markers stand on the directions of NAMED_POSITIONS. The recorded frames

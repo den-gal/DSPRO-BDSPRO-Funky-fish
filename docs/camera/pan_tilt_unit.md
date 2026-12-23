@@ -222,14 +222,14 @@ Limits of these numbers:
 - Eight of 84 commands are left out: six never showed their target in the
   feed, two matched only after 49 s and 64 s.
 
-## What the mocks reproduce
+## What the dummy and the virtual camera reproduce
 
 `DummyCamera` matches the real unit on scale, home pose, the four limits and
 refusing overshooting moves. It is idealised on timing: a move shows up in
 its position at once. Code tested only against the dummy can therefore still
 fail on the real unit if it reads the position too early.
 
-The mock camera on the mock broker (`factory_io/sim/mock_camera.py`) adds
+The virtual camera on the local broker (`factory_io/sim/virtual_camera.py`) adds
 the delay: a latency drawn from a range, then the travel time at a constant
 speed per axis, and only then does its feed show the new pose. Its default
 values (latency 0.2 to 0.6 s, uniform; pan 26 and tilt 30 degrees per second)

@@ -12,7 +12,7 @@ from experiments.camera_control.replay_run import (
 from factory_io.camera.ptu_position import NAMED_POSITIONS
 from nes.render import render
 
-MOCK = "tcp://localhost:1884"
+LOCAL = "tcp://localhost:1884"
 STATION_CODE = re.compile(r'"station" = \'(\w+)\', (\d+)\.0')
 
 
@@ -39,13 +39,13 @@ def test_the_commands_go_to_the_camera_control_broker_only() -> None:
         QUERY.read_text(),
         {
             "FACTORY_BROKER_URI": "tcp://factory:1883",
-            "CAMERA_CONTROL_BROKER_URI": MOCK,
+            "CAMERA_CONTROL_BROKER_URI": LOCAL,
             "NES_WORKER_GRPC": "localhost:8080",
             "NES_WORKER_DATA": "localhost:19090",
         },
     )
     sinks = re.findall(r"'([^']+)' AS \"MQTT_SINK\".\"SERVER_URI\"", statements)
-    assert sinks == [MOCK, MOCK]
+    assert sinks == [LOCAL, LOCAL]
 
 
 def test_the_query_is_not_rendered_without_a_camera_control_broker(

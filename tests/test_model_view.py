@@ -1,4 +1,4 @@
-"""The picture of the mock camera that an open factory page draws: who asks whom, and for how long it counts."""
+"""The picture of the virtual camera that an open factory page draws: who asks whom, and for how long it counts."""
 
 import http.client
 import json
@@ -19,8 +19,8 @@ from factory_io.camera.model_view import (
 )
 from factory_io.camera.ptu_position import PtuPosition
 from factory_io.camera.viewer import LatestFeed, make_server
-from factory_io.sim.mock_camera import (
-    MockCamera,
+from factory_io.sim.virtual_camera import (
+    VirtualCamera,
     frames_from_arguments,
     viewer_port_from_arguments,
 )
@@ -153,9 +153,9 @@ def test_the_viewer_of_the_real_factory_takes_no_pictures(tmp_path: Path) -> Non
         assert post(port, b"", {PAGE_HEADER: "a"}) == (200, "none")
 
 
-def test_the_mock_camera_publishes_what_the_page_drew() -> None:
+def test_the_virtual_camera_publishes_what_the_page_drew() -> None:
     view = ModelView()
-    camera = MockCamera(frames=view)
+    camera = VirtualCamera(frames=view)
     assert camera.frame_payload() is None
     view.exchange("a", jpeg("blue"), 0)
     payload = camera.frame_payload()
