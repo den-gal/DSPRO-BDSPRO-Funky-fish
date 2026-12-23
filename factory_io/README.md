@@ -11,6 +11,7 @@ Everything that talks MQTT to the factory, or stands in for it.
 | `record/runs.py` | Where a run writes its output; the `run.json` manifest |
 | `sim/local_broker.py` | A local MQTT broker (mosquitto on loopback) that stands in for the factory's broker at home |
 | `sim/replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
+| `camera/viewer.py` | A local page with the 3D model of the camera station, turned to the position on `i/ptu/pos`, and the latest frame of `i/cam` beside it. At `/factory` the same for the whole factory, from the parts in `assets/factory_24v/assembly.json`, with the view of the station's camera beside its picture; `?timeline=demo` plays a timeline of `assets/factory_24v/timelines/` (`docs/factory_model/animation.md`). Serves the web-weight parts of `parts_web/` where they exist, gzipped. Read-only |
 
 One rule: `experiments/` at the repo root may import from here, never the
 other way round.

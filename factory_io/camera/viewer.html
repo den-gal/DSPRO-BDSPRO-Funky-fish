@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera station</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #d9dde2; font: 14px/1.4 system-ui, sans-serif; color: #1b1f24; }
+  canvas { display: block; }
+  #hud { position: fixed; top: 12px; left: 12px; padding: 10px 14px; background: rgba(255, 255, 255, 0.88); border-radius: 8px; min-width: 15em; }
+  #hud table { border-collapse: collapse; }
+  #hud td { padding: 1px 0; }
+  #hud td + td { text-align: right; padding-left: 1.2em; font-variant-numeric: tabular-nums; }
+  #hud .big td { font-size: 20px; font-weight: 600; }
+  #state, #frame-state { margin-top: 6px; color: #5b6570; }
+  #state.stale, #frame-state.stale { color: #b3261e; }
+  #feed { position: fixed; right: 12px; bottom: 12px; padding: 10px; background: rgba(255, 255, 255, 0.88); border-radius: 8px; }
+  /* The camera sends 320 x 240; twice that is still sharp enough and leaves the model in view. */
+  #frame { display: block; width: min(480px, 34vw); aspect-ratio: 4 / 3; background: #1b1f24; border-radius: 4px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="hud">
+  <table>
+    <tr class="big"><td>Pan</td><td id="pan">-</td></tr>
+    <tr class="big"><td>Tilt</td><td id="tilt">-</td></tr>
+    <tr><td>Raw pan</td><td id="raw-pan">-</td></tr>
+    <tr><td>Raw tilt</td><td id="raw-tilt">-</td></tr>
+    <tr><td>Reported</td><td id="ts">-</td></tr>
+  </table>
+  <div id="state">Waiting for i/ptu/pos</div>
+</div>
+<div id="feed">
+  <img id="frame" alt="Latest frame of the camera">
+  <div id="frame-state">Waiting for i/cam</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Detail } from '/page/coarse.js';
+import { MovingShadows } from '/page/moving_shadows.js';
+import { DRAWINGS, Picture } from '/page/picture.js';
+import { lightOf } from '/page/room_light.js';
+import { StillShadows } from '/page/still_shadows.js';
+import { Surfaces } from '/page/surface.js';
+import { undeveloped } from '/page/tone.js';
+import { applyPose, findJoints, followFrames, followPose, showPoseNumbers, showState } from '/station_pose.js';
+
+// The model is drawn as light into a texture first, with smooth edges, and then as a phone would show it (picture.js).
+const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false });
+document.body.appendChild(renderer.domElement);
+const picture = new Picture(renderer);
+
+const scene = new THREE.Scene();
+scene.background = undeveloped(new THREE.Color(0xd9dde2));
+// Only for a model without traced light.
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 3));
+
+const eye = new THREE.PerspectiveCamera(35, 1, 0.01, 10);
+const controls = new OrbitControls(eye, renderer.domElement);
+
+// Models differ in size and in where their floor is, so the view is set from what was loaded.
+function frame(model) {
+  const box = new THREE.Box3().setFromObject(model);
+  const centre = box.getCenter(new THREE.Vector3());
+  const distance = box.getSize(new THREE.Vector3()).length() * 1.5;
+  // In its own frame the camera of the station looks along -Z, so the viewer stands in front of it and a
+  // little to its right. The file is a part of the factory: the station stands in it as it does there.
+  const station = model.getObjectByName('camera_station');
+  const offset = new THREE.Vector3(0.45, 0.5, -0.75).normalize().multiplyScalar(distance);
+  if (station) offset.applyQuaternion(station.getWorldQuaternion(new THREE.Quaternion()));
+  eye.position.copy(centre).add(offset);
+  controls.target.copy(centre);
+  controls.update();
+}
+
+function resize() {
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  const pixels = renderer.getDrawingBufferSize(new THREE.Vector2());
+  picture.resize(pixels.x, pixels.y);
+  eye.aspect = window.innerWidth / window.innerHeight;
+  eye.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+let joints = null;
+
+// The part that optimise.sh made is meshopt-compressed, and light.glb belongs to it (docs/factory_model/light.md).
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const light = loader.loadAsync('/factory/parts/light.glb').catch(() => null);
+loader.load('/camera_station.glb', async (gltf) => {
+  const traced = await light;
+  if (traced) {
+    const surfaces = new Surfaces({ ...lightOf(renderer, traced).uniforms, ...new MovingShadows().uniforms, ...new StillShadows(DRAWINGS).uniforms });
+    // The station stands here without its neighbours, so nothing may mirror them.
+    surfaces.showNeighbours(false);
+    scene.onBeforeRender = (_renderer, _scene, camera) => surfaces.setEye(camera, renderer.getCurrentViewport(new THREE.Vector4()).w);
+    surfaces.cover(gltf.scene);
+  }
+  // The file holds each mesh twice, fine and coarse.
+  new Detail().follow(gltf.scene);
+  scene.add(gltf.scene);
+  joints = findJoints(gltf.scene);
+  // The view is set at pan 0 and tilt 0, not at the pose the file was drawn in.
+  applyPose(joints, { pan: 0, tilt: 0 });
+  gltf.scene.updateMatrixWorld(true);
+  frame(gltf.scene);
+  // A line along the optical axis shows where the camera points.
+  const axis = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -0.6)]),
+    new THREE.LineBasicMaterial({ color: undeveloped(new THREE.Color(0x1565c0)) }),
+  );
+  gltf.scene.getObjectByName('optical_centre').add(axis);
+  applyPose(joints, pose.shown);
+});
+
+const pose = followPose(showPoseNumbers);
+const frames = followFrames(document.getElementById('frame'));
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  pose.step(clock.getDelta());
+  applyPose(joints, pose.shown);
+  showState(document.getElementById('state'), pose.state());
+  showState(document.getElementById('frame-state'), frames.state());
+  picture.draw(scene, eye);
+});
+</script>
+</body>
+</html>

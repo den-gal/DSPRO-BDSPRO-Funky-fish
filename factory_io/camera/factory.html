@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory</title>
+<style>
+  :root { --panel: rgba(250, 250, 249, 0.86); --ink: #1b1f24; --muted: #5b6570; --accent: #c62828; --line: rgba(27, 31, 36, 0.12); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cdd0d4; font: 13px/1.4 system-ui, sans-serif; color: var(--ink); }
+  canvas { display: block; }
+  .fixed { position: fixed; }
+  .panel { background: var(--panel); backdrop-filter: blur(8px); border-radius: 10px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12); }
+  #side { top: 12px; left: 12px; width: 17.5em; overflow-x: hidden; max-height: calc(100% - 24px); overflow-y: auto; padding: 12px 14px; box-sizing: border-box; }
+  h1 { font-size: 15px; margin: 0 0 6px; letter-spacing: 0.02em; }
+  summary { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; cursor: pointer; padding: 10px 0 6px; }
+  summary:hover { color: var(--accent); }
+  #pose { display: grid; grid-template-columns: auto 1fr; gap: 0 1em; font-size: 18px; font-weight: 600; }
+  #pose span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+  #state, #frame-state { margin-top: 4px; color: var(--muted); }
+  #state.stale, #frame-state.stale { color: #b3261e; }
+  #stations { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+  button { font: inherit; padding: 4px 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { color: #a9afb5; cursor: default; }
+  #overview { grid-column: span 2; }
+  /* One button folds every panel away; it stays, or there would be no way back without the key. */
+  #panels { top: 12px; right: 12px; padding: 6px 12px; z-index: 10; }
+  body.bare .panel:not(#loading), body.bare #camera { display: none; }
+  /* A factory in Python has its own time and its own pucks. */
+  body.live #transport, body.live #moves-block, body.live #rack-block label { display: none !important; }
+  #widgets { top: 12px; left: calc(50% + 8.75em); transform: translateX(-50%); display: flex; gap: 4px; padding: 8px 10px 6px; max-width: calc(100vw - 38em); overflow-x: auto; box-sizing: border-box; }
+  #widgets[hidden] { display: none; }
+  #widgets button { border: 0; background: none; display: grid; justify-items: center; padding: 0 5px; line-height: 1.25; }
+  #widgets canvas { width: 92px; height: 92px; border-radius: 50%; border: 4px solid #9fcfae; background: #cdd0d4; transition: transform 0.15s; }
+  #widgets button:hover canvas { transform: scale(1.05); }
+  #widgets [data-state=busy] canvas { border-color: #e9c33c; }
+  #widgets [data-state=occupied] canvas { border-color: #6ea6ec; }
+  #widgets .focused canvas { box-shadow: 0 0 0 3px var(--accent); }
+  #widgets span { margin-top: 4px; font-weight: 600; }
+  #widgets small { color: #2e7d4a; }
+  #widgets [data-state=busy] small { color: #a87900; }
+  #widgets [data-state=occupied] small { color: #2f6fc4; }
+  #order { top: 52px; right: 12px; padding: 4px 34px 4px 12px; max-width: 17em; }
+  #order[hidden] { display: none; }
+  #order summary { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); padding: 4px 0; }
+  #order-close { position: absolute; top: 5px; right: 6px; width: 24px; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; }
+  #order-stations { padding: 2px 0 6px; }
+  #order-stations div { display: flex; align-items: center; gap: 8px; }
+  #order-stations i { width: 9px; height: 9px; border-radius: 50%; }
+  #order-stations span:last-child { margin-left: auto; color: var(--muted); }
+  #order-note { color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); padding: 5px 0 4px; }
+  #rack-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin: 6px 0 3px; }
+  #rack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 6px; }
+  #rack button { display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; column-gap: 6px; padding: 5px 0 3px; }
+  #rack i { grid-column: 2; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(27, 31, 36, 0.35); box-sizing: border-box; }
+  #rack small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; line-height: 1.3; }
+  #rack [data-state=queued] { border-color: #e9c33c; background: #fdf7e0; color: var(--ink); }
+  #rack [data-state=out] { border-color: #e9c33c; background: #f7e39a; color: var(--ink); }
+  #rack [data-state=empty] { border-style: dashed; background: none; }
+  #rack [data-state=out] i, #rack [data-state=empty] i { border-width: 2px; border-style: dashed; }
+  #rack button.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #rack-foot { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: var(--muted); }
+  #rack-foot button { padding: 4px 12px; }
+  #rack-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 4px; }
+  #rack-actions[hidden] { display: none; }
+  #moves { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #moves .wide { grid-column: span 2; }
+  #moves-note { color: var(--muted); margin-top: 6px; }
+  #rack-note { color: var(--muted); }
+  #all-parts { border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-bottom: 4px; }
+  label[hidden] { display: none !important; }
+  label { display: flex; align-items: center; gap: 6px; padding: 1px 0; cursor: pointer; }
+  label input[type=range] { flex: 1; }
+  #parts label { justify-content: space-between; }
+  #parts label > span:first-of-type { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #parts .size { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #parts .missing { color: #b3261e; }
+  #parts .loading { color: var(--accent); }
+  #notice { margin-top: 8px; color: #b3261e; }
+  #notice:empty { display: none; }
+  #camera { position: fixed; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+  #camera .panel { position: static; padding: 8px 10px 10px; }
+  .caption { color: var(--muted); margin: 0 0 4px; display: flex; justify-content: space-between; gap: 1em; }
+  /* The view of the model is drawn into the canvas under the empty #lens box, so
+     that box has a solid frame and nothing in it: a panel would veil and blur the view. */
+  #lens-block .caption { margin: 0; padding: 6px 10px 4px; background: var(--panel); border-radius: 10px 10px 0 0; }
+  #lens { border: 6px solid rgba(250, 250, 249, 0.95); border-top-width: 2px; border-radius: 0 0 10px 10px; cursor: zoom-in; }
+  #camera.large #lens { cursor: zoom-out; }
+  #lens-block[hidden] { display: none; }
+  /* The camera sends 320 x 240; the view of the model has the same shape so that both can be compared. */
+  #lens, #frame { display: block; width: min(320px, 22vw); aspect-ratio: 4 / 3; box-sizing: content-box; }
+  /* Both boxes and their captions still fit the height of the window. */
+  #camera.large #lens, #camera.large #frame { width: min(640px, 42vw, calc((100vh - 110px) * 2 / 3)); }
+  #frame { background: #1b1f24; border-radius: 4px; }
+  #loading { left: 50%; bottom: 18px; transform: translateX(-50%); padding: 10px 14px; width: min(420px, 50vw); transition: opacity 0.6s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  #bar div { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+  #transport { left: 50%; bottom: 18px; transform: translateX(-50%); padding: 8px 12px; width: min(560px, 46vw); display: flex; align-items: center; gap: 10px; }
+  #transport[hidden] { display: none; }
+  #transport button { width: 4.5em; }
+  #transport input[type=range] { flex: 1; accent-color: var(--accent); }
+  #transport select { font: inherit; }
+  #clock { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="side" class="panel fixed">
+  <h1>Factory</h1>
+  <div id="pose"><span>Pan</span><span id="pan">-</span><span>Tilt</span><span id="tilt">-</span></div>
+  <div id="state">Waiting for i/ptu/pos</div>
+  <details open>
+    <summary>Look at</summary>
+    <div id="stations">
+      <button id="overview">Whole factory</button>
+    </div>
+  </details>
+  <details id="rack-block" open hidden>
+    <summary>Order from the rack</summary>
+    <div id="rack-note"></div>
+    <div id="rack-ends" title="The rack as you see it from the crane"><span>&larr; back</span><span>conveyor &rarr;</span></div>
+    <div id="rack"></div>
+    <div id="rack-foot"><span id="rack-count"></span><button id="rack-reset" title="End all orders and fill the rack">Reset</button></div>
+    <label><input type="checkbox" id="rack-swap"> Swap colours</label>
+    <div id="rack-actions" hidden><button id="rack-shuffle">Shuffle</button><button id="rack-original">As it was</button></div>
+  </details>
+  <details id="moves-block" hidden>
+    <summary>Try a move</summary>
+    <div id="moves"></div>
+    <div id="moves-note">A new move may interrupt the last one. Play, or the next order, goes back to the orders.</div>
+  </details>
+  <details>
+    <summary>Display</summary>
+    <label id="widgets-toggle" hidden><input type="checkbox" id="show-widgets" checked> Station views</label>
+    <label id="order-toggle" hidden><input type="checkbox" id="show-order" checked> Order status</label>
+    <label><input type="checkbox" id="show-lens" checked> What the camera sees</label>
+    <label title="The red lamp of the camera station: it burns while the factory is online"><input type="checkbox" id="online" checked> Lamp "online"</label>
+    <label title="Automatic: the whole picture when nothing moves, and less detail in motion if this computer is too slow for it">Quality
+      <select id="quality"><option value="auto" selected>Automatic</option><option value="full">Always full</option><option value="fast">Fast</option></select></label>
+    <label>Brightness <input type="range" id="exposure" min="0.4" max="2" step="0.05" value="1"></label>
+  </details>
+  <details>
+    <summary>Show or hide parts</summary>
+    <label id="all-parts"><input type="checkbox" id="every-part" checked> All parts</label>
+    <div id="parts"></div>
+  </details>
+  <div id="notice"></div>
+</div>
+<button id="panels" class="fixed" title="Key H">Hide controls</button>
+<div id="widgets" class="panel fixed" hidden></div>
+<div id="order" class="panel fixed" hidden>
+  <details>
+    <summary id="order-now"></summary>
+    <div id="order-stations"></div>
+    <div id="order-note">States are recorded. The moves between them are a model.</div>
+  </details>
+  <button id="order-close" title="Hide; Display brings it back">&times;</button>
+</div>
+<div id="camera">
+  <div id="lens-block">
+    <div class="caption"><span>Model, seen by the camera</span></div>
+    <div id="lens" title="Click to enlarge"></div>
+  </div>
+  <div id="frame-block" class="panel">
+    <div class="caption"><span>Camera</span><span id="frame-state">Waiting for i/cam</span></div>
+    <img id="frame" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+  </div>
+</div>
+<div id="transport" class="panel fixed" hidden>
+  <button id="play">Play</button>
+  <input type="range" id="scrub" min="0" max="1" step="0.01" value="0">
+  <span id="clock">0.0 s</span>
+  <select id="speed" title="Speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select>
+  <label id="loop-toggle" title="Start again at the end"><input type="checkbox" id="loop" checked> Loop</label>
+</div>
+<div id="loading" class="panel fixed">
+  <div id="loading-text">Reading the list of parts</div>
+  <div id="bar"><div></div></div>
+</div>
+<script type="module" src="/page/main.js"></script>
+</body>
+</html>
