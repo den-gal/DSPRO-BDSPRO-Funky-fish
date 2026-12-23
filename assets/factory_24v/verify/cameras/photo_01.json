@@ -1,0 +1,27 @@
+{
+ "picture": "datasets/external/factory_photos/photo_01.jpg",
+ "held_back": false,
+ "W": 2212,
+ "H": 1661,
+ "fx": 1042.1412146487808,
+ "cx": 1106.0,
+ "cy": 830.5,
+ "k1": -0.008401175440615291,
+ "k2": 0.009518985727486745,
+ "rvec": [
+  2.4495420461760493,
+  0.007394349565498179,
+  -0.012478599001543227
+ ],
+ "tvec": [
+  125.2408343558069,
+  94.44877292697112,
+  856.5813813641732
+ ],
+ "joints": {
+  "pan": 35.0,
+  "tilt": -18.0
+ },
+ "about": "photo 1, from the front, ultra-wide. Solved on 184 points of the fixed station parts, board and case; median error 1.1 px.",
+ "pucks": {"A1": "red", "A2": "white", "A3": "white", "B1": "white", "B2": "red", "B3": "red", "C1": "blue", "C2": "blue", "C3": "blue"}
+}

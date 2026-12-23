@@ -1,0 +1,283 @@
+"""Lights, backdrop and viewpoints for the preview images of the factory model.
+
+Nothing here goes into the glTF file: build.py and assemble.py call setup()
+only after the export. The viewpoints stand where the reference photos of
+our factory were taken, so that an image and a photo can be put side by
+side. There is no room and no desk (the owner wants the model alone): the
+factory stands on a seamless neutral floor. Light and tone are those of the
+web page: the lamp and the ceiling of light.json, and the curve of the phone.
+All of it is procedural; no image file is loaded.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+import bpy
+import layout
+import numpy as np
+from kit import MM
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "light"))
+import rig
+import tone
+
+View = tuple[tuple[float, float, float], tuple[float, float, float], float]
+
+
+def solved_camera(camera: dict) -> Matrix:
+    """Where the camera of a picture (verify/cameras/) stands in the finished model, in metres; it looks along -Z with Y up."""
+    turn = Matrix.Rotation(Vector(camera["rvec"]).length, 4, Vector(camera["rvec"]))
+    from_factory = Matrix.Translation(camera["tvec"]) @ turn
+    factory_from_model = Matrix.Translation((0.0, 0.0, layout.CASE_UNDERSIDE)) @ Matrix.Scale(1.0 / MM, 4)
+    return (Matrix.Diagonal((1, -1, -1, 1)) @ from_factory @ factory_from_model).inverted()
+
+
+def _photo_view(name: str) -> View:
+    """The view of a photo, aimed at the point of the board in the middle of the picture."""
+    camera = json.loads((Path(__file__).parent / "verify" / "cameras" / f"{name}.json").read_text())
+    eye, turn, _ = solved_camera(camera).decompose()
+    ahead = turn @ Vector((0.0, 0.0, -1.0))
+    board = (layout.BOARD_TOP - layout.CASE_UNDERSIDE) * MM
+    return tuple(eye), tuple(eye + ahead * (board - eye.z) / ahead.z), camera["fx"] / camera["W"] * 36.0
+
+
+# name: (eye, target, focal length in mm on a 36 mm sensor). Metres, in the world of the finished model:
+# X to the sorting line, Y to the back (multi-processing station), Z up from the underside of the tray.
+VIEWS: dict[str, View] = {
+    "front": _photo_view("photo_01"),  # standing
+    "plc_side": _photo_view("photo_02"),  # from the left, behind the PLC
+    "delivery": _photo_view("photo_03"),  # from the front, at the height of the delivery station
+    "right_side": _photo_view("photo_05"),  # over the sorting line
+    # No photo: a three-quarter view from the front right that shows every station, for documents.
+    "hero": ((0.78, -1.08, 0.78), (-0.09, 0.0, 0.07), 30.0),
+    "top": ((-0.1, -0.02, 2.0), (-0.1, 0.0, 0.0), 50.0),
+}
+
+# Optional lens settings per view, keyed like VIEWS: "fstop" (full-frame equivalent) and "focus_m" (distance
+# from the eye; default: the distance to the target). A view not listed gets the f-number of the phone camera
+# its focal length belongs to (PHONE_FSTOP or ULTRA_WIDE_FSTOP), focused on its target.
+VIEW_EXTRAS: dict[str, dict[str, float]] = {
+    "top": {"fstop": 16.0},
+}
+
+# Depth of field of a phone, as full-frame equivalent f-numbers: the main camera (f/1.7, sensor about 4 times
+# smaller than full frame) is about f/7; the ultra-wide (f/2.2 on a sensor about 7 times smaller) about
+# f/16, which keeps a close view sharp from front to back as in photo 4. Below ULTRA_WIDE_MM of equivalent
+# focal length a photo is taken to come from the ultra-wide.
+PHONE_FSTOP = 7.0
+ULTRA_WIDE_FSTOP = 16.0
+ULTRA_WIDE_MM = 22.0
+
+# What the camera sees behind the model, as the screen shows it, and how much light the floor sends back: both as on the page
+# (stage.js, surface.js). The floor turns into the backdrop between these distances from the model's origin (m): the floor
+# under the tray (at most 0.8 m out) keeps its contact shadows.
+BACKDROP_RGB = tone.undeveloped(np.array([0.610, 0.631, 0.658]))
+FLOOR_GREY = 0.375
+FADE_M = (0.9, 2.6)
+# Light above this is white in any case, so the curve of the phone ends here.
+WHITEST = 4.0
+
+# Render-only surface finish of the model's materials (setup() runs after the glTF export, so none of it
+# reaches the files). The CAD bricks have sharp edges that catch no light; a real moulded edge is rounded
+# by a few tenths of a millimetre and shows a thin highlight. The large faces of moulded plastic are not
+# perfectly even either; the variation is kept below what would read as dirt.
+EDGE_RADIUS_M = 0.00035
+EDGE_SAMPLES = 4
+SURFACE_ROUGHNESS_SPREAD = 0.05
+SURFACE_BUMP = 0.015
+
+STUDIO_COLLECTION = "studio"
+
+
+def _collection() -> bpy.types.Collection:
+    found = bpy.data.collections.get(STUDIO_COLLECTION)
+    if found is None:
+        found = bpy.data.collections.new(STUDIO_COLLECTION)
+        bpy.context.scene.collection.children.link(found)
+    return found
+
+
+def _world() -> bpy.types.World:
+    """A plain backdrop for the camera. It gives no light: all of that comes from light.json."""
+    world = bpy.data.worlds.new("studio_world")
+    world.use_nodes = True
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    nodes["Background"].inputs["Color"].default_value = (*BACKDROP_RGB, 1.0)
+    links.new(nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"], nodes["Background"].inputs["Strength"])
+    return world
+
+
+def _phone_tone(scene: bpy.types.Scene) -> None:
+    """The curve of the phone, as the curve that Blender lays over a picture before it turns it into sRGB."""
+    view = scene.view_settings
+    view.view_transform, view.look, view.exposure, view.gamma = "Standard", "None", 0.0, 1.0
+    view.use_curve_mapping = True
+    mapping = view.curve_mapping
+    mapping.white_level = (WHITEST,) * 3
+    mapping.extend = "HORIZONTAL"
+    curve = mapping.curves[3]
+    # Close together in the dark, where the curve bends most.
+    places = np.linspace(0, 1, 31) ** 2
+    while len(curve.points) < len(places):
+        curve.points.new(0.5, 0.5)
+    for point, x, y in zip(curve.points, places, tone.developed(places * WHITEST), strict=True):
+        point.location = (x, min(y, 1.0))
+        point.handle_type = "VECTOR"
+    mapping.update()
+
+
+def _floor() -> None:
+    """Seamless neutral floor.
+
+    Seen from the camera it fades into the backdrop colour from FADE_M on: a lit plane alone ends in a
+    horizon line (dark far floor, bright grazing reflection) that no photo of a model on a cyclorama has.
+    Light and shadows near the factory are those of the plain floor.
+    """
+    made = bpy.data.materials.new("studio_floor")
+    made.use_nodes = True
+    nodes, links = made.node_tree.nodes, made.node_tree.links
+    shader = nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = (FLOOR_GREY, FLOOR_GREY, FLOOR_GREY, 1.0)
+    shader.inputs["Roughness"].default_value = 0.9
+    shader.inputs["Specular IOR Level"].default_value = 0.0
+    backdrop = nodes.new("ShaderNodeEmission")
+    backdrop.inputs["Color"].default_value = (*BACKDROP_RGB, 1.0)
+    position = nodes.new("ShaderNodeNewGeometry")
+    distance = nodes.new("ShaderNodeVectorMath")
+    distance.operation = "LENGTH"
+    links.new(position.outputs["Position"], distance.inputs[0])
+    fade = nodes.new("ShaderNodeMapRange")
+    fade.interpolation_type = "SMOOTHSTEP"
+    fade.inputs["From Min"].default_value = FADE_M[0]
+    fade.inputs["From Max"].default_value = FADE_M[1]
+    links.new(distance.outputs["Value"], fade.inputs["Value"])
+    path = nodes.new("ShaderNodeLightPath")
+    camera_only = nodes.new("ShaderNodeMath")
+    camera_only.operation = "MULTIPLY"
+    links.new(fade.outputs["Result"], camera_only.inputs[0])
+    links.new(path.outputs["Is Camera Ray"], camera_only.inputs[1])
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(camera_only.outputs["Value"], mix.inputs["Fac"])
+    links.new(shader.outputs["BSDF"], mix.inputs[1])
+    links.new(backdrop.outputs["Emission"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], nodes["Material Output"].inputs["Surface"])
+    mesh = bpy.data.meshes.new("studio_floor")
+    half = 25.0
+    mesh.from_pydata([(-half, -half, -0.0005), (half, -half, -0.0005), (half, half, -0.0005), (-half, half, -0.0005)], [], [(0, 1, 2, 3)])
+    mesh.materials.append(made)
+    floor = bpy.data.objects.new("studio_floor", mesh)
+    _collection().objects.link(floor)
+
+
+def _finish_surfaces() -> None:
+    """Rounded edges for every material of the model, faint unevenness for the plastics."""
+    studio = {slot.material for item in _collection().all_objects for slot in item.material_slots if slot.material}
+    for made in bpy.data.materials:
+        if made in studio or not made.use_nodes or made.users == 0:
+            continue
+        nodes, links = made.node_tree.nodes, made.node_tree.links
+        shader = next((node for node in nodes if node.type == "BSDF_PRINCIPLED"), None)
+        if shader is None or shader.inputs["Normal"].is_linked or shader.inputs["Emission Strength"].default_value > 0.0:
+            continue
+        bevel = nodes.new("ShaderNodeBevel")
+        bevel.samples = EDGE_SAMPLES
+        bevel.inputs["Radius"].default_value = EDGE_RADIUS_M
+        normal = bevel.outputs["Normal"]
+        if shader.inputs["Metallic"].default_value < 0.5 and not shader.inputs["Roughness"].is_linked:
+            # World position: the CAD objects carry their own scales, so object space would give every
+            # brick a different grain. About 3 mm blotches, as on injection-moulded faces.
+            position = nodes.new("ShaderNodeNewGeometry")
+            blotch = nodes.new("ShaderNodeTexNoise")
+            blotch.inputs["Scale"].default_value = 300.0
+            blotch.inputs["Detail"].default_value = 2.0
+            links.new(position.outputs["Position"], blotch.inputs["Vector"])
+            spread = nodes.new("ShaderNodeMapRange")
+            base = shader.inputs["Roughness"].default_value
+            spread.inputs["To Min"].default_value = max(0.0, base - SURFACE_ROUGHNESS_SPREAD)
+            spread.inputs["To Max"].default_value = base + SURFACE_ROUGHNESS_SPREAD
+            links.new(blotch.outputs["Fac"], spread.inputs["Value"])
+            links.new(spread.outputs["Result"], shader.inputs["Roughness"])
+            bump = nodes.new("ShaderNodeBump")
+            bump.inputs["Strength"].default_value = SURFACE_BUMP
+            bump.inputs["Distance"].default_value = 0.0002
+            links.new(blotch.outputs["Fac"], bump.inputs["Height"])
+            links.new(bevel.outputs["Normal"], bump.inputs["Normal"])
+            normal = bump.outputs["Normal"]
+        links.new(normal, shader.inputs["Normal"])
+
+
+def setup(samples: int = 48, width: int = 1600, height: int = 1200) -> None:
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    # Adaptive sampling stops early on the floor and the flat tray. A threshold of 0.1 is coarse for a still,
+    # but the denoiser cleans it without smearing the grid holes of the plates (checked against 0.04 on the
+    # front view) and it halves the time of a 48-sample view.
+    scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.1
+    scene.cycles.adaptive_min_samples = 8
+    scene.cycles.use_denoising = True
+    scene.cycles.denoiser = "OPENIMAGEDENOISE"
+    scene.cycles.use_light_tree = True
+    scene.cycles.max_bounces = 4
+    scene.cycles.diffuse_bounces = 2
+    scene.cycles.glossy_bounces = 2
+    scene.cycles.transmission_bounces = 4
+    scene.cycles.transparent_max_bounces = 4
+    scene.cycles.caustics_reflective = False
+    scene.cycles.caustics_refractive = False
+    scene.cycles.sample_clamp_indirect = 4.0
+    scene.cycles.blur_glossy = 1.0
+    scene.render.use_persistent_data = True
+    scene.render.resolution_x = width
+    scene.render.resolution_y = height
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = False
+    scene.display_settings.display_device = "sRGB"
+    _phone_tone(scene)
+    scene.world = _world()
+    _floor()
+    rig.place(scene)
+    _finish_surfaces()
+
+
+def _phone_camera(
+    eye: tuple[float, float, float],
+    target: tuple[float, float, float],
+    lens_mm: float,
+) -> bpy.types.Object:
+    scene = bpy.context.scene
+    camera = scene.objects.get("preview")
+    if camera is None:
+        camera = bpy.data.objects.new("preview", bpy.data.cameras.new("preview"))
+        _collection().objects.link(camera)
+    extras = next(
+        (VIEW_EXTRAS.get(name, {}) for name, view in VIEWS.items() if view == (tuple(eye), tuple(target), lens_mm)),
+        {},
+    )
+    camera.data.lens = lens_mm
+    camera.data.sensor_width = 36.0
+    camera.data.clip_start = 0.01
+    camera.data.clip_end = 50.0
+    camera.location = Vector(eye)
+    camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.dof.use_dof = True
+    camera.data.dof.aperture_fstop = extras.get("fstop", ULTRA_WIDE_FSTOP if lens_mm < ULTRA_WIDE_MM else PHONE_FSTOP)
+    camera.data.dof.focus_distance = extras.get("focus_m", (Vector(target) - Vector(eye)).length)
+    scene.camera = camera
+    return camera
+
+
+def render(
+    path: Path,
+    eye: tuple[float, float, float],
+    target: tuple[float, float, float],
+    lens_mm: float = 35.0,
+) -> None:
+    scene = bpy.context.scene
+    _phone_camera(eye, target, lens_mm)
+    scene.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)

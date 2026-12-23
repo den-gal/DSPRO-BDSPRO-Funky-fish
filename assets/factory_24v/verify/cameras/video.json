@@ -1,0 +1,22 @@
+{
+ "picture": "datasets/external/factory_video/video/frames/f_0043.jpg",
+ "held_back": false,
+ "W": 576,
+ "H": 1024,
+ "fx": 471.74068470923595,
+ "cx": 288.0,
+ "cy": 512.0,
+ "k1": 0.0007049338896068741,
+ "k2": 0.0,
+ "rvec": [
+  2.055952947236313,
+  -2.1418891462667977,
+  -0.2514505943374449
+ ],
+ "tvec": [
+  2.08671770107257,
+  -69.2683687281614,
+  876.333172627449
+ ],
+ "about": "frame 43 of our top-down video. Solved on 362 points of the fixed station parts, board and case; median error 0.5 px."
+}

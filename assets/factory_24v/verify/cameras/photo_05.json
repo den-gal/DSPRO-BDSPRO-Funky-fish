@@ -1,0 +1,27 @@
+{
+ "picture": "datasets/external/factory_photos/photo_05.jpg",
+ "held_back": false,
+ "W": 2212,
+ "H": 1661,
+ "fx": 1956.5717147246255,
+ "cx": 1106.0,
+ "cy": 830.5,
+ "k1": 0.010831151074076097,
+ "k2": 0.0,
+ "rvec": [
+  1.546382200643697,
+  1.5555675955111725,
+  -0.9063490385675238
+ ],
+ "tvec": [
+  -0.3087153445104411,
+  102.24341637100979,
+  1093.4240315047305
+ ],
+ "joints": {
+  "pan": 35.0,
+  "tilt": -18.0
+ },
+ "about": "photo 5, from the right over the sorting line. Solved on 276 points of the fixed station parts, board and case; median error 1.9 px.",
+ "pucks": {"A1": "red", "A2": "white", "A3": "white", "B1": "white", "B2": "red", "B3": "red", "C1": "blue", "C2": "blue", "C3": "blue"}
+}

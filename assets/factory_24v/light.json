@@ -1,0 +1,35 @@
+{
+ "about": "The room of photos 1 to 3, found by a fit to them (docs/factory_model/light.md). Metres, X to the sorting line, Y to the back, Z up from the underside of the case. Radiance 1 is white paper in the photos. lamp: one long strip on the ceiling, cut into sections at these shares of its length (strip.py). ceiling: the radiance of the rest of it, a square from -half to half at the height high. faces: what else glows.",
+ "high": 1.666,
+ "half": 4.0,
+ "ceiling": 0.32,
+ "lamp": {
+  "ends": [
+   [
+    -1.812,
+    0.788
+   ],
+   [
+    3.931,
+    0.492
+   ]
+  ],
+  "wide": 0.069,
+  "radiance": 67.3,
+  "cuts": [
+   0.1936,
+   0.3155,
+   0.4374
+  ]
+ },
+ "faces": [
+  {"name": "wall_left", "corners": [[-4.0, -4.0, 0.0], [-4.0, 4.0, 0.0], [-4.0, 4.0, 1.666], [-4.0, -4.0, 1.666]], "colour": [1.0, 1.0, 1.0], "radiance": 0.95},
+  {"name": "wall_right", "corners": [[4.0, -4.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 1.666], [4.0, -4.0, 1.666]], "colour": [1.0, 1.0, 1.0], "radiance": 0.25},
+  {"name": "wall_back", "corners": [[-4.0, 4.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 1.666], [-4.0, 4.0, 1.666]], "colour": [1.0, 1.0, 1.0], "radiance": 0.25},
+  {"name": "wall_front", "corners": [[-4.0, -4.0, 0.0], [4.0, -4.0, 0.0], [4.0, -4.0, 1.666], [-4.0, -4.0, 1.666]], "colour": [1.0, 1.0, 1.0], "radiance": 0.25},
+  {"name": "ground", "corners": [[-4.0, -4.0, -0.004], [4.0, -4.0, -0.004], [4.0, 4.0, -0.004], [-4.0, 4.0, -0.004]], "colour": [1.0, 1.0, 1.0], "radiance": 0.1},
+  {"name": "ground_desk_left", "corners": [[-1.75, 0.0, -0.003], [-0.73, 0.0, -0.003], [-0.73, 0.76, -0.003], [-1.75, 0.76, -0.003]], "colour": [1.0, 0.94, 0.87], "radiance": 0.85},
+  {"name": "ground_back", "corners": [[-0.73, 0.43, -0.003], [0.73, 0.43, -0.003], [0.73, 1.3, -0.003], [-0.73, 1.3, -0.003]], "colour": [1.0, 0.99, 0.97], "radiance": 0.5},
+  {"name": "ground_right", "corners": [[0.73, -0.43, -0.003], [1.75, -0.43, -0.003], [1.75, 1.3, -0.003], [0.73, 1.3, -0.003]], "colour": [0.5, 0.85, 1.0], "radiance": 0.3}
+ ]
+}
