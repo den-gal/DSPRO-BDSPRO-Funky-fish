@@ -100,6 +100,8 @@ limits are listed in `factory_io/README.md`.
   other one, with the same time stamps. Do not put one into training and
   the other into test.
 - **For a normal idle** use `given/Idle`, not `idle_long`.
+- What each state and time in a normal order is:
+  `factory_state/order_plan.py`, `uv run python -m experiments.step_times.measure`.
 
 ## Open points
 

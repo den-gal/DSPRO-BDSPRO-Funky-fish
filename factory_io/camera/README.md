@@ -24,5 +24,7 @@ uv run python -m factory_io.camera.cam_frame      # show one live frame
   `move_camera_to(target, current)` for the real unit.
 - `ptu_position.py`: degrees, axis limits and `NAMED_POSITIONS`.
 - `dummy_camera.py`: `DummyCamera`, same interface without the factory.
+- `virtual_camera.py`: the `DummyCamera` on MQTT for the simulation at home: takes
+  `o/ptu`, publishes `i/ptu/pos` on the local broker.
 
 Measured behaviour of the unit: `docs/camera/pan_tilt_unit.md`.

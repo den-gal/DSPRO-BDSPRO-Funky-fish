@@ -33,6 +33,17 @@ Two parts of the figure are the plan and not the code of today:
 - The dashed boxes and arrows: ML inference feeding the camera control, and
   the 3D models of the stations in the twin.
 
+### Simulated setup
+
+![Simulated setup](diagrams/simulated_setup_light.png)
+
+How the loop runs without the factory: `factory_io/sim/replay.py` publishes a
+recording on the local broker, and `factory_io/sim/virtual_camera.py` stands in
+for the Node-RED flow, the PLC and the physical camera. Newer than the figure:
+`factory_io/sim/virtual_factory.py` can take the place of the replay, and the feed of
+the camera can be the 3D model instead of the room. The figure also has the old names: its
+mock MQTT broker is the local broker, its mock camera the virtual camera.
+
 ### Camera range
 
 ![Camera range](diagrams/camera_range_light.png)
@@ -49,6 +60,14 @@ One real frame per station pose, picked by hand from the recordings of
 `factory_io/camera/ptu_position.py` and need further calibration: HOME and
 VGR show nearly the same view, and the gripper robot moves through the views
 of the other stations.
+
+### Camera model in the viewer
+
+![Camera model in the viewer](camera/img/viewer_with_room_view.png)
+
+`factory_io/camera/viewer.py` turns the 3D model with the reported pose. The
+small picture is the frame of the virtual camera: a room with one marker per
+station.
 
 ### Evaluation plan
 

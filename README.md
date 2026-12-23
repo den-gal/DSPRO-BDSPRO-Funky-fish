@@ -30,7 +30,9 @@ README.
 |-- experiments/      one directory per question, run on the factory or on a simulation (WP1, WP4)
 |-- docs/             findings about the factory (pan-tilt unit), diagrams in docs/diagrams/
 |-- factory_io/       everything that talks MQTT to the factory or stands in for it (WP4):
-|                     camera/ (pan-tilt control, frames), record/, sim/ (replay, local broker)
+|                     camera/ (pan-tilt control, frames), record/, sim/ (virtual factory and camera, replay, local broker)
+|-- factory_state/    state of the stations, the rack and the camera, and how an order changes it; no MQTT.
+|                     The virtual factory runs on it
 |-- factory_twin/     digital twin model of the factory units (WP2/WP3)
 |-- nes/              NebulaStream queries: twin topics, analytics (WP1), per-topic capture (WP4)
 |-- runs/             local run history; only each run's run.json is tracked

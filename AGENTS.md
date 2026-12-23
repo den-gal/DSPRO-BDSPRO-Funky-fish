@@ -18,7 +18,8 @@ experiments/      one directory per question; may import factory_io and nes, nev
 factory_io/       talks MQTT to the factory or stands in for it
   camera/         pan-tilt camera over MQTT, frame decoding, dummy camera
   record/         capture (Python and NES), log_to_csv, run directories
-  sim/            replay, local broker
+  sim/            virtual factory and camera, replay, local broker
+factory_state/    what the stations, the rack and the camera are doing, and how an order changes it; no MQTT
 factory_twin/     digital twin model of the factory units
 nes/              render.py, worker.py (wraps the NES binaries), queries/{twin,analytics,capture,camera_control,dev}
 runs/             local run output; only run.json is tracked

@@ -21,6 +21,19 @@ shared by the experiments.
 the code path was exercised up to the API call, but no label has ever come
 back. Treat the prompt and the output handling as unvalidated.
 
+## experiments/step_times
+
+How long does each part of an order take on the real factory, and how much
+does that vary?
+
+```bash
+uv run python -m experiments.step_times.measure
+```
+
+Offline. Reads the station states of all recorded orders and prints each leg
+beside the limits that the virtual factory uses (`factory_state/pace.py`). Runs in
+`runs/` count only on a machine that has them.
+
 ## experiments/station_map
 
 At which pan/tilt is each station in view?
