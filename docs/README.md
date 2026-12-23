@@ -7,6 +7,8 @@ Code is documented next to the code (`factory_io/README.md`, `nes/README.md`,
 | Path | Content |
 |---|---|
 | `camera/pan_tilt_unit.md` | How the pan-tilt camera is controlled and how it behaves, measured on the real unit. |
+| `camera/model.md` | The 3D model of the camera station and how to build it again. |
+| `factory_model/` | The 3D model of the whole factory: how it is made, one page per part, rules for agents. |
 | `order_run/observations_20261204.md` | What the order and delivery recordings of 2026-12-04 showed. |
 | `node_red_dump/INDEX.md` | A map of the Node-RED flows of the factory. The export itself is on the share (`datasets.fetch node_red_dump`). |
 | `diagrams/` | The figures below, and `project_diagram.drawio`. |

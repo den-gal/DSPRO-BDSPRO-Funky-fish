@@ -1,0 +1,16 @@
+{
+"note": "Sizes from data sheets, checked against the part files by sizes.py (pytest runs it). Written from the documents, never from the scripts that draw. size: width, height, depth in mm along x, y (up), z of the glTF frame of the node 'frame' (default: the model); null: not checked. Documents are in datasets/external/manuals unless a URL is given.",
+"sizes": [
+{"what": "case, outside", "node": "case", "part": "base", "frame": "case", "size": [1190, null, 790], "within": 0.5, "source": "fischertechnik industry solutions guide 2025 p.12 (1190 x 790 x 370). The product sheet DS02 p.1 gives 30 mm for the lower part; the rim that the lid grips stands 5.4 mm above that in photos 1 to 3"},
+{"what": "board", "node": "board", "part": "base", "frame": "case", "size": [1140, null, 740], "within": 0.5, "source": "industry solutions guide 2025 p.13: 1140 x 740 x 340"},
+{"what": "TXT 4.0 controller", "node": "housing", "part": "txt", "frame": "TXT", "size": [90, 17.5, 90], "within": 1.0, "source": "TXT 4.0 operating manual p.30: 90 x 90 x 17.5"},
+{"what": "router TL-WR902AC", "node": "housing", "part": "router", "size": [67, 74, 22], "within": 1.0, "source": "https://www.tp-link.com/us/home-networking/wifi-router/tl-wr902ac/ : 74 x 67 x 22"},
+{"what": "CPU 1512SP F-1 PN", "node": "cpu_1512sp_f_1_pn_housing", "frame": "ET200SP", "size": [100, 117, null], "within": 1.0, "source": "Siemens data sheet 6ES7512-1SK01-0AB0 p.8: 100 x 117 x 75"},
+{"what": "I/O module", "node": "module_02_DQ_16x24VDC_ST_housing", "frame": "ET200SP", "size": [15, 73, 58], "within": 1.0, "source": "ET 200SP DI 16x24VDC ST manual p.16: 15 x 73 x 58"},
+{"what": "BaseUnit BU15-P16+A0", "node": "base_unit_02_DQ_16x24VDC_ST", "frame": "ET200SP", "size": [null, 117, 35], "within": 1.0, "source": "data sheet 6ES7193-6BP00-0DA0 p.2: 15 x 117 x 35; the Siemens model adds contacts that reach into the next unit"},
+{"what": "server module", "node": "server_module", "frame": "ET200SP", "size": [7, 117, 36], "within": 1.0, "source": "server module manual p.18: 7 x 117 x 36"},
+{"what": "Raspberry Pi case HighPi Pro", "node": "pi_case", "part": "iot_gateway", "size": [106.5, 41.45, 67], "within": 0.6, "source": "https://www.welectron.com/mediafiles/datasheets/highpi/HighPi_Pro-Case_Datasheet.pdf sheet 1: 106.50 x 67 x 41.45"},
+{"what": "container 160551", "node": "container_A1", "without": "workpiece", "size": [29.5, 17.5, 29.5], "within": 0.3, "source": "https://fischertechnik.de/en/products/spare-parts/other/160551-workpiece-carrier-29-5x29-5x17-5-black"},
+{"what": "workpiece D26", "node": "workpiece_A1_white", "size": [26, null, 26], "within": 0.3, "source": "https://www.fischertechnik.de/en/products/spare-parts/174622-workpiece-d26-lower-part-white"}
+]
+}
