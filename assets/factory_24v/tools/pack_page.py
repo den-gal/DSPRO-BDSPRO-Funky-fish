@@ -73,7 +73,7 @@ def pack(timeline: Path, orders: Path, parts_dir: Path, assembly: Path, joints: 
     data = json.dumps({name: base64.b64encode(body).decode() for name, body in files.items()})
 
     page = (CAMERA_DIR / "factory.html").read_text()
-    page, maps = re.subn(r'<script type="importmap">.*?</script>', "", page, flags=re.S)
+    page, maps = re.subn(r'<script type="importmap">.*?</script>', "", page, flags=re.DOTALL)
     script = '<script type="module" src="/page/main.js"></script>'
     if maps != 1 or page.count(script) != 1 or page.count("<body>") != 1:
         raise ValueError("factory.html no longer has the form this script expects")
