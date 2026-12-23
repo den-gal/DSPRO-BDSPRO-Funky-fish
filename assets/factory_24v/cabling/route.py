@@ -18,7 +18,7 @@ from mathutils import Vector
 UP = Vector((0.0, 0.0, 1.0))
 # Distance of the points on a curve before those that a straight run does not need are dropped, and what is dropped.
 STEP = 2.5
-STRAIGHT_WITHIN, STRAIGHT_TURN, STRAIGHT_TWIST = 0.15, math.radians(8.0), math.radians(2.5)
+STRAIGHT_WITHIN, STRAIGHT_TURN, STRAIGHT_TWIST = 0.15, math.radians(10.0), math.radians(3.5)
 
 
 @dataclass(frozen=True)
@@ -228,5 +228,5 @@ def thinned(line: list[Vector], every: int | None = None) -> list[Vector]:
     size = every or len(samples)
     kept = [samples[0].middle]
     for start in range(0, len(samples) - 1, size):
-        kept += [sample.middle for sample in _needed(samples[start : start + size + 1], math.radians(10.0))][1:]
+        kept += [sample.middle for sample in _needed(samples[start : start + size + 1], math.radians(14.0))][1:]
     return kept

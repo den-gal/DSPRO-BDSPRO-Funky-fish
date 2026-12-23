@@ -13,6 +13,7 @@ import layout
 from kit import FROM_CAD, MM
 from mathutils import Matrix, Vector
 
+from stations import fittings
 from stations.cad import Cad, Part
 
 SENSOR_POLE = "HBWSensorPole"
@@ -34,7 +35,9 @@ MAST_RODS = "159576_Metallachse260"
 # The posts end at the head, so they are shorter by as much; between the blocks they run from 113.1 to 323.1.
 MAST_POST, POST_FOOT, POST_LENGTH = "alu_profil_210", Vector((0.0, 0.0, 113.1)), 210.0
 SHORTER_POST = Matrix.Diagonal((1.0, 1.0, 1.0 + HEAD_SINKS.z / POST_LENGTH, 1.0))
-MOTOR_SOCKETS = "38216_Lampenstein"
+# The terminal strip of the lift motor lies across it on ours and not along it (P1): parts/cables.py draws it with its plugs. The claw with
+# its sleeve at the foot of the mast is not there (P1, P3).
+MOTOR_SOCKETS, FOOT_CLAW = "38216_Lampenstein", ("36819_lagerhulse_16", "31436_Gelenkwurfel_Klaue_14")
 # The limit switches of the fork are pushed further through their holders (P2, +-1.5).
 ARM_SWITCHES = {
     "HBWCraneArmMiniSwitchRetracted": Vector((0.0, -2.0, -3.5)),
@@ -43,10 +46,29 @@ ARM_SWITCHES = {
 # The end block of the arm sits between its two bricks, not on the front one (P2, +-1.5).
 ARM_END, ARM_END_SHIFT = "baustein_7_5_96", Vector((0.0, 9.0, 0.0))
 
+# The axle of the worm that moves the arm is silver and ends in its brick (P2); in the CAD it is black and sticks out.
+ARM_AXLE, ARM_AXLE_SHIFT = "31063_U-Achse60", Vector((5.5, 0.0, 0.0))
+# The two rods of the rail stick out of its end block to the front (tips at y -272.7 +-0.3 in P1 and P2).
+RAIL_RODS, RAIL_RODS_SHIFT = ("achse440", "achse440_2"), Vector((0.0, -11.9, 0.0))
+# Screws of the base plate (P3, +-3; the two beside the cables P1, one of them also in P3).
+SCREWS = ((-366.0, 98.4), (-156.1, 146.2), (-157.4, 93.6))
+
 # --- Conveyor --------------------------------------------------------------------------------------------------
 
+# The belt runs over two wheels side by side, 22 mm wide each, dull and with fine grooves of two depths (P2, +-0.5).
+# (middle along the wheel, width, depth)
+WHEEL, WHEEL_WIDTH, WHEEL_RADIUS = "felge", 22.3, 16.5
+WHEEL_GROOVES = ((2.3, 0.5, 0.4), (4.6, 0.9, 1.0), (7.8, 0.5, 0.4), (11.1, 0.9, 1.0), (14.3, 0.5, 0.4), (17.6, 0.9, 1.0), (20.0, 0.5, 0.4))
+LAMP_END = "HBWConveyorLightBarriersLEDEnd"
+LAMPS = {"HBWConveyorLightBarriersLEDStart": "HBWLampStart"}
+# In P3 the beam before this lamp hides its light, rim and all, which it does not where the CAD has the lamp.
+LAMP_END_UP = Matrix.Translation(Vector((0.0, 0.0, 2.0)) * MM)
+SENSORS = ("HBWConveyorPhotoTransistorStart", "HBWConveyorPhotoTransistorEnd")
 # This axle does not stick out of its bearing to the front (P1, P3); in the CAD it does by 7.5 mm.
 WHEEL_AXLE, WHEEL_AXLE_SHIFT = "stang90_3", Vector((0.0, 8.0, 0.0))
+# Red plates 15 x 30 lie across both ends of the bricks beside the wheels (P1 and P3, +-1); what the caps of the light barriers
+# leave free of them.
+END_PLATES = (((-133.8, -200.8, 175.6), (-108.8, -185.8, 177.8)), ((-133.8, -140.8, 175.6), (-108.8, -125.8, 177.8)))
 # A red plate 30 x 45 (38248) closes the middle of the back, under the roof: frames 37 and 38 cut with the face of the
 # posts give x -209 .. -178, z 160 .. 205 (+-2); another unit has it too (web, github-virtual-factory). The CAD shows
 # a socket there, which the plate does not leave room for, and a sensor, which must stand behind the plate.
@@ -92,10 +114,11 @@ PAINT = (
     # The belt is two thin cords, dark red brown (P2, web still 9xes 2:55), over a black drum with a red nut.
     ("Gummi", None, "belt_cord"),
     ("schraube_rad", None, "ft_red"),
-    ("felge", None, "ft_black"),
+    (WHEEL, None, "wheel_rubber"),
     ("167358", "00ff00", "sensor_green"),
     ("167358", "ff00ff", "sensor_green"),
     ("fototransitor", "e87108", "steel"),
+    (ARM_AXLE, None, "steel"),
 )
 
 
@@ -107,7 +130,9 @@ def _paint(part: Part, code: str) -> str | None:
 
 
 def _node_of(part: Part) -> str | None:
-    if part.article == BACK_SOCKET or part.article.startswith(WORKPIECES) or (part.article.startswith(ROOF_PLATE) and part.low.z > ROOF_ABOVE_Z):
+    if part.article in (BACK_SOCKET, *FOOT_CLAW) or part.article.startswith(WORKPIECES) or (part.article.startswith(ROOF_PLATE) and part.low.z > ROOF_ABOVE_Z):
+        return None
+    if part.node == MAST and MOTOR_SOCKETS in part.article:
         return None
     return part.node
 
@@ -115,12 +140,16 @@ def _node_of(part: Part) -> str | None:
 def _shift(part: Part) -> Vector | None:
     if part.node in HEAD_NODES:
         return HEAD_SINKS
-    if part.node == MAST and MOTOR_SOCKETS not in part.article:
+    if part.node == MAST:
         return HEAD_SINKS if part.low.z >= HEAD_FROM_Z or part.article.startswith(MAST_RODS) else None
     if part.article == ARM_END:
         return ARM_END_SHIFT
     if part.article == WHEEL_AXLE:
         return WHEEL_AXLE_SHIFT
+    if part.article == ARM_AXLE:
+        return ARM_AXLE_SHIFT
+    if part.article in RAIL_RODS:
+        return RAIL_RODS_SHIFT
     if part.node == BACK_SENSOR:
         return BACK_SENSOR_SHIFT
     return ARM_SWITCHES.get(part.node)
@@ -130,6 +159,13 @@ def _turned(part: Part, about: Vector, turn: Matrix, to: Vector, node: str = STR
     """The part turned about a point that then lies at another place."""
     move = Matrix.Translation(to * MM) @ turn @ Matrix.Translation(-about * MM)
     return part.moved(move, name=part.name + "_turned", node=node)
+
+
+def _wheel(part: Part) -> Part:
+    profile = [(0.0, WHEEL_RADIUS)]
+    for middle, width, depth in WHEEL_GROOVES:
+        profile += [(middle + share * width, WHEEL_RADIUS - deep) for share, deep in ((-0.5, 0.0), (-0.3, depth), (0.3, depth), (0.5, 0.0))]
+    return fittings.turned(part, [*profile, (WHEEL_WIDTH, WHEEL_RADIUS)], sides=40)
 
 
 def _aisle_strut(cad: Cad) -> list[Part]:
@@ -145,18 +181,29 @@ def _aisle_strut(cad: Cad) -> list[Part]:
 def build(factory: bpy.types.Object, cad: Cad) -> None:
     cad.must_match(
         names=(*FRONT_STRUT, *BACK_STRUT, *NOT_OURS),
-        nodes=(*HEAD_NODES, MAST, BACK_SENSOR, *ARM_SWITCHES),
-        articles=(ARM_END, WHEEL_AXLE, BACK_SOCKET),
+        nodes=(*HEAD_NODES, MAST, BACK_SENSOR, *ARM_SWITCHES, *LAMPS, LAMP_END, *SENSORS),
+        articles=(ARM_END, ARM_AXLE, WHEEL_AXLE, BACK_SOCKET, *FOOT_CLAW, *RAIL_RODS),
         articles_with=(*WORKPIECES, ROOF_PLATE, MAST_RODS, MAST_POST, MOTOR_SOCKETS, *(article for article, _, _ in PAINT)),
     )
     cad.parts = [
         _turned(part, POST_FOOT, SHORTER_POST, POST_FOOT, part.node)
         if part.node == MAST and part.article.startswith(MAST_POST)
-        else part
+        else _wheel(part)
+        if part.article.startswith(WHEEL)
+        else part.moved(LAMP_END_UP)
+        if part.node == LAMP_END
+        else fittings.redrawn(part)
         for part in cad.parts
     ]
     station = cad.station("HBW", factory, without=(SENSOR_POLE,), node_of=_node_of, shift=_shift, paint=_paint)
-    kit.box("HBWConveyorBackPlate", station, *BACK_PLATE, "ft_red", bevel=0.4)["source"] = kit.FROM_PHOTOS
+    kit.box("HBWConveyorBackPlate", station, *BACK_PLATE, "ft_red_plate", bevel=0.4)["source"] = kit.FROM_PHOTOS
+    for side, plate in zip(("Front", "Back"), END_PLATES):
+        kit.box(f"HBWConveyorEndPlate{side}", station, *plate, "ft_red_plate", bevel=0.4)["source"] = kit.FROM_PHOTOS
+    fittings.lamps(cad, LAMPS)
+    fittings.lamps(cad, {LAMP_END: "HBWLampEnd"}, rim=0.0)
+    fittings.lit_caps(cad, SENSORS)
+    fittings.leak(cad, "HBWConveyorLightBarriersLEDStart", "HBWLampStart_leak", Vector((-1.0, 0.0, 0.0)), 4.0, 2.0)
+    fittings.screws(station, SCREWS)
 
     pole = cad.station(SENSOR_POLE, factory, shift=lambda part: SENSOR_SHIFT, paint=_paint)
     env = kit.group("ENV", factory, FROM_CAD, tuple(pole.matrix_world.translation / MM))

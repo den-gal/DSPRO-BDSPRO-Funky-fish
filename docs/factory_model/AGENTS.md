@@ -99,8 +99,8 @@ piece that the CAD lacks is a `kit.box` in the same module, or a part of its own
 - The model is loaded in a browser. A part that we draw has about 150 000
   triangles at most. Bevel only what is large enough to see.
 - Use no image files as textures. Lettering is `kit.text`.
-- Use no random numbers without a fixed seed. Two builds draw the same model (the
-  order of the triangles can differ, see `status.md`).
+- Use no random numbers without a fixed seed: Blender's noise takes the clock if it gets none. Two builds of
+  the same code write the same files, byte by byte. So Git LFS stores only what you changed.
 - Only ASCII in code. A comment says why, not what.
 - The reference photos are not in the repository. One of them shows faces.
   Do not add them.

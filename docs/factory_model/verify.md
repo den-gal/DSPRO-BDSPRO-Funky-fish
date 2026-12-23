@@ -1,7 +1,8 @@
 # Check the model against documents and pictures
 
-The scripts are in `assets/factory_24v/verify/`. Two questions: has a part the
-size of its data sheet, and does it stand where our pictures show it?
+The scripts are in `assets/factory_24v/verify/`. Three questions: has a part the
+size of its data sheet, does it stand where our pictures show it, and does the
+page look like the photos?
 
 The commands run from the root of the repository. All but `sizes.py` need the
 pictures (`uv run python -m datasets.fetch`) and the group `model` of
@@ -55,6 +56,32 @@ found in the pictures, and how far off they are. Use it to compare two builds.
 uv run --group model python assets/factory_24v/verify/score.py /tmp/score --model old=DIR1 --model new=DIR2
 ```
 
+## Does it look like the photos? Blind rounds
+
+No formula says how close a picture comes to a photo: a highlight that lies five
+pixels beside the real one counts as two errors, and a grey blur as none. So
+judges look. A judge is a person or an agent who sees a photo and the same view
+of each candidate, and does not know which candidate is which.
+
+1. Start a page for each candidate (`uv run python -m factory_io.camera.viewer
+   --port ...`), also one of an older version from a worktree of its own.
+2. `judge/pictures.py` draws each page through the cameras of the photos.
+3. `judge/rounds.py WORK make ROUND` cuts the pictures into trials by a rule and
+   deals the letters anew for each. Everything around the model is even grey, in
+   the photo too.
+4. Each judge gets one folder `judge_N` and `judge/JUDGE.md`, and nothing else.
+5. `judge/rounds.py WORK score ROUND --notes` makes the table, and
+   `judge/rounds.py WORK sheet OUT.jpg` the picture that shows all side by side.
+
+`WORK` lies outside the repository. The photos show a room and people: `--below
+REF=ROW` leaves out the upper rows of a photo. Judge with pictures that are held
+back (see below). A photo to which the colours were fitted flatters the
+candidate that was fitted.
+
+Read the notes of the judges, not only the numbers: they name what to do next. But check each note with a
+measurement or a close-up first. Of the notes of one round, half named a real fault (hard white streaks, a dull
+frame, pale lettering). The others were wrong: black and red that are as dark in the photo, inside the same faces.
+
 ## What accuracy to expect
 
 | Way | Error |
@@ -68,14 +95,18 @@ An overlay does not show an error along the view. Look from two sides.
 
 ## Pictures that are held back
 
-`photo_05` and ten frames of the pan-tilt camera are held back: no part may be
-fitted to them. `score.py` judges with them. A picture to which a part was
-fitted agrees with that part, right or wrong, so it cannot judge.
+`photo_04`, `photo_05` and ten frames of the pan-tilt camera are held back: no
+part and no colour may be fitted to them. (The ten frames are used up for the look of
+that camera since 2026-12-23: the next blind round needs others.) `score.py` and the blind rounds judge
+with them. A picture to which a part was fitted agrees with that part, right or
+wrong, so it cannot judge. (Before 2026-12-23 photo 4 had no camera, and notes on
+the shape of some parts name photos 4 and 5 as their source.)
 
 ## The list of the pictures
 
 Each file in `verify/cameras/` is one picture: its path (`picture`), whether it is
-held back (`held_back`), its camera and the pose of the axes. The scripts and the
-photo views of `studio.py` read these files; there is no other list.
-`pan_tilt.json` is for all frames of the pan-tilt camera, and its `held_back` is a
-list of frame numbers. Photo 4 has no file: its camera was never solved.
+held back (`held_back`), its camera, the pose of the axes, and which puck lies in
+which slot (`pucks`; null is an empty box), and `online`: false if the red lamp
+of the camera station is off. The scripts and the photo views of `studio.py` read these
+files; there is no other list. `pan_tilt.json` is for all frames of the pan-tilt
+camera, and its `held_back` is a list of frame numbers.

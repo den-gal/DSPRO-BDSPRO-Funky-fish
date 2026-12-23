@@ -12,7 +12,7 @@ from dataclasses import dataclass
 # --- The board and the case (data sheets: 1140 x 740 and 1190 x 790) ---------------------------------------------
 
 BOARD_TOP = 63.0
-BOARD_X, BOARD_Y = (-675.0, 465.0), (-367.0, 373.0)
+BOARD_X, BOARD_Y = (-672.6, 467.4), (-364.4, 375.6)
 # Lowest point of the case. build.py puts it at 0, so a height of the finished model is this much less than one here.
 CASE_UNDERSIDE = 37.0
 STATION_PLATE_TOP = 71.0
@@ -67,26 +67,26 @@ CONTROL_PLATE_X, CONTROL_PLATE_Y = (-656.0, -399.0), (-261.0, 353.0)
 
 # The lid of the carrier is flat. Its front corner and the screw there in photos 1 and 2: z 118.0 and 117.3, gaps
 # 1.4 and 0.5. The Siemens depth of 67 in front of a 15 mm rail (knobloch/sps-01) under the module fronts at 198.5
-# gives the same 116.5, and only near this height do the walls of photo 2 stand upright. +-1.5.
+# gives the same 116.5. +-1.5.
 CARRIER_LID_TOP = 116.5
-CARRIER_LID_X, CARRIER_LID_Y = (-623.0, -449.0), (-128.0, 191.0)  # +-2
-# The ET 200SP lies on its back: CPU at the back end, terminals to -X. Seam between CPU and first module, photo 2,
-# +-1; upper end of CPU and BaseUnits: edge of the modules at x -485 (photo 2, +-1), 3.8 mm below that end (Siemens
-# BaseUnit manual, Fig. A-2).
-PLC_SEAM_Y = 85.0
-PLC_UPPER_END_X = -480.0
-# Module fronts: colour patches and the hole in the CPU corner in photos 1 and 2, z 196.5 .. 198.5. +-1.5.
-PLC_FRONT_Z = 198.5
+# The outer edge of the lid: three places along it in photo 1 and one in photo 2 agree to 1.5 mm. The other edges +-2.
+CARRIER_LID_X, CARRIER_LID_Y = (-627.7, -449.0), (-128.0, 191.0)
+# The ET 200SP lies on its back: CPU at the back end, terminals to -X. Seam between CPU and first module, upper end of CPU and
+# BaseUnits, and module fronts: eight colour patches on the fronts, seen in photos 1 and 2. +-0.4.
+PLC_SEAM_Y = 88.0
+PLC_UPPER_END_X = -478.0
+PLC_FRONT_Z = 199.2
 
 # --- Cover of the PLC connection board, behind the carrier -------------------------------------------------------
 
 # Its back right corner in photos 1 and 2: z 85.3, gap 0.4. +-1.5.
 COVER_TOP = 85.0
-COVER_X, COVER_Y = (-613.5, -449.5), (191.0, 325.0)  # +-3
+# Outer edge, in line with the wall of the carrier, and back edge: photo 2, and photo 1 to 1 mm (screw, LEDs). The others +-3.
+COVER_X, COVER_Y = (-624.3, -449.5), (191.0, 331.7)
 # Five 34-pin headers with their plugs, one behind the other, long side along Y. The SLD header is seen in photo 2;
 # the pitch is that of the drawing (occupancy plans p20), scaled by the fuses beside it (9.45 mm, photo 2). +-2.
-RIBBON_SLOT_Y = (193.5, 244.3)
-_SLD_SLOT_X, _SLOT_PITCH = -547.5, 18.3
+RIBBON_SLOT_Y = (198.5, 249.3)
+_SLD_SLOT_X, _SLOT_PITCH = -557.5, 18.3
 # Middle of the top of each plug: there the grey cable comes out and lies over to +X, the later ones over the
 # earlier ones. The height is that of a plug in its header on the board at 77 (estimate). +-3.
 RIBBON_SLOT = {
@@ -107,12 +107,12 @@ BOARD_AT = {
     "HBW": (-190.0, 266.5),
     # Back corner at -X: photos 1 and 2, gap 0.1. +-1.5.
     "SSC": (-28.0, 310.5),
-    # Back corner at +X: photos 1 and 3, gap 1.2. +-2.
-    "MPO": (173.0, 296.0),
+    # Photos 1 and 3 agree on 12 to 16 mm behind the back corner that was measured first: one step of the plates (15 mm) further.
+    "MPO": (173.0, 311.0),
     # Back corner at -X: photos 1 and 3, gap 0.9; the frame at pan -20, tilt -59 fits on all four edges. +-2.
     "VGR": (32.0, 13.0),
-    # Both front corners: photos 1 and 3, gaps 0.8 and 2.3; two frames fit on all four edges. +-1.5.
-    "SLD": (236.5, -18.0),
+    # Photos 1 and 3 agree on X, by the parts on the board; both front corners say 2.6 less. +-1.5.
+    "SLD": (239.1, -18.0),
 }
 BOARD_PCB_TOP = {"HBW": 75.0, "SSC": 75.5, "MPO": 77.5, "VGR": 75.0, "SLD": 75.0}
 
@@ -174,5 +174,5 @@ ROUTER_AT = (-199.0, 189.0, 116.0)
 # plugs at these ends.
 # Ethernet port of the Pi: HighPi Pro drawing (41.6 .. 58.2 from the left edge, 6.5 .. 20.5 up), plug and boot 32 mm.
 PI_LAN_CABLE = (PI_AT[0] - 106.5 / 2 - 32.0, PI_AT[1] + 67.0 / 2 - 49.9, PI_AT[2] + 1.45 + 13.5)
-# Port of the router, on its -X side: photo 2 cut with that side (y 190, z 137). +-3.
-ROUTER_LAN_CABLE = (ROUTER_AT[0] - 67.0 / 2 - 32.0, 190.0, 137.0)
+# Port of the router, on its -X side: photo 2 cut with that side (y 190; its light at z 132.6, its upper edge at 134). +-1.5.
+ROUTER_LAN_CABLE = (ROUTER_AT[0] - 67.0 / 2 - 32.0, 190.0, 133.0)

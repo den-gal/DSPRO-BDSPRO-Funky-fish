@@ -137,4 +137,6 @@ def at(rig: dict, pan: float, tilt: float) -> Camera:
         **{name: rig[name] for name in ("W", "H", "fx", "cx", "cy", "k1", "k2")},
         "rvec": cv2.Rodrigues(turn)[0].ravel().tolist(),
         "tvec": shift.tolist(),
+        "pucks": rig.get("pucks"),
+        "online": rig.get("online", True),
     }

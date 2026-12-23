@@ -1,7 +1,7 @@
 # 3D model of the factory
 
 A model of our factory (Training Factory Industry 4.0 24V with PLC S7-1500,
-Art. 560840) for the digital twin and for pictures. Status: 2026-12-22.
+Art. 560840) for the digital twin and for pictures. Status: 2026-12-23.
 
 The model is a set of parts. Each part is one glTF file. A list says which
 parts belong to the model, and one command puts them together.
@@ -10,7 +10,8 @@ parts belong to the model, and one command puts them together.
 assets/factory_24v/            how the model is made (Blender scripts)
   build.py                     makes the part files and joints.json
   assemble.py                  puts the part files together into one file
-  optimise.sh                  makes the light part files for the page
+  optimise.sh                  makes the part files for the page, with the light of the room traced into them
+  light/, light.json           what optimise.sh runs, and the room (light.md)
   assembly.json                the list of the parts
   layout.py                    where things stand that more than one script needs, with sources
   joints.py                    the moving axes: ranges, speeds, named poses (data only)
@@ -20,14 +21,14 @@ assets/factory_24v/            how the model is made (Blender scripts)
     cad.py, nodes.json         reads the CAD; which piece of it belongs to which node
   parts/                       one script per part that we draw ourselves
   cabling/                     helpers of parts/cables.py
-  verify/                      compares the model with data sheets and pictures (verify.md)
-  studio.py                    light and views for preview pictures
+  verify/                      compares the model with data sheets and pictures; judge/ for blind rounds (verify.md)
+  studio.py                    views and render settings for preview pictures, in the light of light.json
   glb.py, posing.py            read the part files; set them to a pose (posing.py in Blender)
   timelines/                   recorded and generated orders (animation.md)
   tools/                       video of a timeline, collisions, page in one file, tags for the visit
 factory_models/factory_24v/    the result (Git LFS)
   parts/NAME.glb               one file per part
-  parts_web/NAME.glb           the same parts, light, for the page (optimise.sh)
+  parts_web/NAME.glb           the same parts with traced light, and light.glb, for the page (optimise.sh)
   factory_24v.glb              all parts in one file; may be older than the parts (status.md)
 factory_models/sources/        downloads (Git LFS)
   base/                        what the build reads: the 9 V CAD, the Siemens housings
@@ -36,7 +37,8 @@ docs/factory_model/
   parts/NAME.md                one page per part: sources, dimensions, open points
   joints.md                    the moving axes
   animation.md                 how the model plays an order
-  look.md                      colours and light
+  look.md                      colours and gloss, and how they were found
+  light.md                     the light on the page: what is traced, what the page works out
   verify.md                    how to check the model against documents and pictures
   sources.md                   what the model is built from; no public 24 V model exists
   capture.md                   what to photograph and measure at the factory on the next visit
@@ -66,10 +68,19 @@ nix shell nixpkgs#blender -c blender -b -P assets/factory_24v/build.py
 nix shell nixpkgs#blender -c blender -b -P assets/factory_24v/assemble.py -- --renders /tmp/pictures
 ```
 
-The first command writes the part files and `joints.json` and takes about two
-minutes. Run `optimise.sh` after it: the page reads the light files. The second
-command writes `factory_24v.glb` and five pictures: four from the places where
-our photos were taken, one from above.
+The first command writes the part files and `joints.json` and takes about three
+minutes. The second one writes `factory_24v.glb` and five pictures: four from
+the places where our photos were taken, one from above.
+
+The page reads its own part files. After a build, make the timelines and these files again:
+
+```
+uv run python assets/factory_24v/timelines/make_orders.py
+assets/factory_24v/optimise.sh            # --draft for a first look
+```
+
+`optimise.sh` traces the light of the whole factory anew, because each part throws light and shadow on the others. That takes one
+and a half hours in the background. After a small change of colours only, `--keep-light` does it in minutes ([light.md](light.md)).
 
 To change one part, change its script and look at that part alone. This is
 faster and writes no part files:

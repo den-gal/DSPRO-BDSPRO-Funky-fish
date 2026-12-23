@@ -10,15 +10,16 @@ another look at the same places; their plates and labels are set to `null` in `s
 | Nodes | `SIGNS`, `sign_hbw`, `sign_vgr`, `sign_dps`, `sign_sld`, `sign_ssc`; each has `plate`, two `clip`, `label`, `lettering` |
 
 `sign_vgr` hangs on the joint `vgr_lift`, so it goes up and down with the arm. Without the CAD it hangs on `SIGNS`.
-The sign of the multi-processing station is a white sticker on the oven beam. The CAD has it right, so it stays.
+The multi-processing station has no plate: its name is a white sticker on the oven beam, drawn by `stations/mpo.py` as `MPOOvenSign` (`stations.md`).
 
 ## Dimensions and sources
 
 | item | value | source |
 |---|---|---|
-| Plates | 60 x 15 mm, delivery station 90 x 15 mm, 2.2 mm thick | photos 1 and 3: 59.4 x 15.1 and 90.8 x 14.8 measured; thickness is an estimate from photo 2 |
+| Plates | 60 x 15 mm, delivery station 90 x 15 mm, 2.9 mm thick | photos 1 and 3: 59.4 x 15.1 and 90.8 x 14.8 measured; thickness from the upper face of two signs in photo 3 (2.6 and 3.3) |
 | Places | those of the CAD signs | corners triangulated in photos 1 and 3, see below |
-| Yellow border | 2.0 mm at the ends, 1.7 mm above and below, round corners of the sticker | photo 3 |
+| Yellow border | another one for every sign, 0.3 to 2.5 mm: the stickers are put on by hand; their corners are nearly square (radius 0.7) | photo 3, +-0.3 |
+| Colour of the plates | `sign_yellow`, more lemon than the yellow bricks: 1.3 times as much green for the same red | photos 1, 2 and 3 |
 | Print | capitals 2.7 mm; widths 44.7, 49.0, 59.8, 26.0 and 25.7 mm | photo 3, +-1 |
 
 Middle of the front face, measured minus CAD (mm). The depth (y) of the two signs at the back is good to 4 mm, all else to 1 or 2 mm.
@@ -33,7 +34,8 @@ Middle of the front face, measured minus CAD (mm). The depth (y) of the two sign
 
 ## What is simplified or uncertain
 
-- The print is the built-in font of Blender, slanted, thickened and stretched. The real type is another bold sans serif.
+- The print is Inter, the font that comes with Blender: thickened, stretched and slanted. The real type is another
+  heavy sans serif, much like Helvetica.
 - The clips behind the plate are plain boxes.
 
 ## Open points

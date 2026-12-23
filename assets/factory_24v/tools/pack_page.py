@@ -68,6 +68,8 @@ def pack(timeline: Path, orders: Path, parts_dir: Path, assembly: Path, joints: 
     }
     for part in json.loads(files["/factory/assembly.json"])["parts"]:
         files["/factory/" + part["file"]] = (parts_dir / Path(part["file"]).name).read_bytes()
+    # The light of the room, which no part list names.
+    files["/factory/parts/light.glb"] = (parts_dir / "light.glb").read_bytes()
     data = json.dumps({name: base64.b64encode(body).decode() for name, body in files.items()})
 
     page = (CAMERA_DIR / "factory.html").read_text()

@@ -188,11 +188,13 @@ frames show about half the speed of the data sheet, which is for a motor without
 | The same for B3 | 44 s | 46 s (`errors/color_recognition_failure`) |
 | Gripper turns from the front to the conveyor | 17.7 s | 16.8 s |
 | Gripper from the conveyor to the oven | 14.7 s | 14.0 s |
-| Puck in the oven until the crane is there | 15.8 s | 15.2 s |
+| Puck in the oven until the crane is there | 16.8 s | 15.2 s |
 | Turntable: from the puck on it until it is back | 11 s | 9 s (`errors/color_recognition_failure`) |
-| Whole order, A1, white | 143 s | 159 s |
+| Whole order, A1, white | 157 s | 160 s |
 
-The factory waits longer when it takes a puck (1 to 2 s) and at the NFC reader (8 s, in the order 1.5 s).
+**Waits.** A cup stands 1.5 s on a puck before it lifts it, because the vacuum has to build up, and 1 s after it has set it
+down. The gripper holds the puck 8.3 s over the NFC reader. The first and the last are read off the recording; the second
+is an estimate. With them no moment of the order is more than 7 s away from the recorded one.
 The time for baking (4 s) is not measured. The turntable stands 4 s at the saw, as in the frames.
 
 **The queue.** `order_queue.js` in the page says what a click and Reset do. `orders.js` puts the orders one after the other.
@@ -224,8 +226,8 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 
 - The belts of the MPO and of the sorting line run link by link (`links` in `joints.json`). The belt of the HBW is two smooth cords:
   its drum and wheels turn, the cords do not.
-- A hand-over does not tilt a piece. The puck slides down the chute without leaning, and cuts about 2 mm into
-  the lip of the turntable and the roof of the conveyor.
+- A hand-over does not tilt a piece. The puck slides down the chute without leaning, and cuts about 1 mm into
+  the ramp behind the turntable.
 - `assets/factory_24v/tools/check_motion.py` lists what passes through what in a timeline. What is left is
   mostly geometry of the 9 V CAD, for example the switches beside the turntable.
 - The PLC heights of `vgr_lift` agree with the model within 8 mm (the reject bin does not: 25 mm).
@@ -238,6 +240,6 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 - The speeds of the cylinders and the saw are estimates.
 - `check_motion.py` finds these contacts of the machines in an order:
   - the feeder and the crane of the oven press their end switches. This is real;
-  - the saw is 2.5 mm in the puck while it works;
-  - the puck cannot tilt over the lip of the turntable (see above);
-  - on its way to the saw the puck touches the oven by 1.5 mm, for less than 0.1 s. The cause is not known.
+  - the saw is 3 mm in the puck while it works;
+  - on its way onto the belt the puck grazes the roof of the conveyor by 1 mm, for 0.1 s;
+  - the gripper grazes a lead at the roof of the warehouse conveyor by 1.5 mm, for less than 0.1 s.

@@ -4,13 +4,13 @@ Nothing here goes into the glTF file: build.py and assemble.py call setup()
 only after the export. The viewpoints stand where the reference photos of
 our factory were taken, so that an image and a photo can be put side by
 side. There is no room and no desk (the owner wants the model alone): the
-factory stands on a seamless neutral floor under the light of the lab of
-the photos, reduced to office ceiling panels and a room of plain walls that
-fills the reflections. All of it is procedural; no image file is loaded.
+factory stands on a seamless neutral floor. Light and tone are those of the
+web page: the lamp and the ceiling of light.json, and the curve of the phone.
+All of it is procedural; no image file is loaded.
 """
 
 import json
-import math
+import sys
 from pathlib import Path
 
 import bpy
@@ -18,6 +18,10 @@ import layout
 import numpy as np
 from kit import MM
 from mathutils import Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "light"))
+import rig
+import tone
 
 View = tuple[tuple[float, float, float], tuple[float, float, float], float]
 
@@ -66,28 +70,14 @@ PHONE_FSTOP = 7.0
 ULTRA_WIDE_FSTOP = 16.0
 ULTRA_WIDE_MM = 22.0
 
-# The light is fitted on photos 1, 2 and 3 together with the colours of kit.PALETTE (docs/factory_model/look.md), so
-# a render needs no tone curve and no exposure of its own: "Standard" is plain sRGB, and the tone of the phone is
-# close to it (fitted gamma 0.93, no gain in the error). Khronos PBR Neutral pulls the darkest channel of dark
-# colours down further, which made the red purer and the black deeper than in the photos.
-VIEW_TRANSFORM = "Standard"
-EXPOSURE = 0.0
-
-# The panels are warm white (about 3500 K), but the phone balanced the photos: the grey tray reads neutral in
-# photos 1 and 5. So only a trace of warmth is left.
-PANEL_RGB = (1.0, 0.96, 0.9)
-
-# Radiance of the room by direction: the white ceiling, the walls, and the desk below the horizon. A wall fades into
-# its neighbours, and all of them into the ceiling between these two sines of the height above the horizon.
-# The photos say that most of the light comes from the side walls and little from the back of the room.
-ROOM = {"ceiling": 0.72, "right": 1.17, "left": 0.86, "front": 0.45, "back": 0.17, "floor": 0.13}
-CEILING_FROM = (0.35, 0.75)
-
-# What the camera sees behind the model: about the brightness of the lit floor around it, so that floor and
-# backdrop meet without a line. The floor turns into the backdrop between these distances from the model's
-# origin (m): the floor under the tray (at most 0.8 m out) keeps its contact shadows.
-BACKDROP_RGB = (0.265, 0.265, 0.26)
-FADE_M = (1.2, 2.6)
+# What the camera sees behind the model, as the screen shows it, and how much light the floor sends back: both as on the page
+# (stage.js, surface.js). The floor turns into the backdrop between these distances from the model's origin (m): the floor
+# under the tray (at most 0.8 m out) keeps its contact shadows.
+BACKDROP_RGB = tone.undeveloped(np.array([0.610, 0.631, 0.658]))
+FLOOR_GREY = 0.375
+FADE_M = (0.9, 2.6)
+# Light above this is white in any case, so the curve of the phone ends here.
+WHITEST = 4.0
 
 # Render-only surface finish of the model's materials (setup() runs after the glTF export, so none of it
 # reaches the files). The CAD bricks have sharp edges that catch no light; a real moulded edge is rounded
@@ -109,75 +99,37 @@ def _collection() -> bpy.types.Collection:
     return found
 
 
-def _area_light(
-    name: str,
-    location: tuple[float, float, float],
-    aim: tuple[float, float, float],
-    size: tuple[float, float],
-    energy_w: float,
-    rgb: tuple[float, float, float],
-) -> bpy.types.Object:
-    data = bpy.data.lights.new(name, type="AREA")
-    data.shape = "RECTANGLE"
-    data.size, data.size_y = size
-    data.energy = energy_w
-    data.color = rgb
-    made = bpy.data.objects.new(name, data)
-    _collection().objects.link(made)
-    made.location = location
-    made.rotation_euler = (Vector(aim) - Vector(location)).to_track_quat("-Z", "Y").to_euler()
-    # The panel shapes are what the photos show in the glossy red plastic and on the aluminium rails;
-    # seen directly they would hang in the air of a room that is not there.
-    made.visible_camera = False
-    made.visible_glossy = True
-    return made
-
-
-def _room_image() -> bpy.types.Image:
-    """The light of ROOM by direction, as the equirectangular picture that Blender takes for a world."""
-    height, width = 128, 256
-    up = np.sin(((np.arange(height) + 0.5) / height - 0.5) * math.pi)[:, None]
-    turn = ((np.arange(width) + 0.5) / width - 0.5) * 2.0 * math.pi
-    right, back = -np.cos(turn)[None], np.sin(turn)[None]
-    # The squares of the two add up to one all around, so a corner of the room is neither a line nor a bright spot.
-    walls = sum(ROOM[name] * np.maximum(side, 0.0) ** 2 for name, side in (("right", right), ("left", -right), ("back", back), ("front", -back)))
-    ceiling = np.clip((up - CEILING_FROM[0]) / (CEILING_FROM[1] - CEILING_FROM[0]), 0.0, 1.0)
-    ceiling = ceiling * ceiling * (3.0 - 2.0 * ceiling)
-    grey = np.where(up > 0.0, walls * (1.0 - ceiling) + ROOM["ceiling"] * ceiling, ROOM["floor"])
-    pixels = np.ones((height, width, 4), np.float32)
-    pixels[..., :3] = grey[..., None]
-    image = bpy.data.images.new("studio_room", width, height, float_buffer=True, is_data=True)
-    image.pixels.foreach_set(pixels.ravel())
-    image.update()
-    return image
-
-
 def _world() -> bpy.types.World:
-    """Light of the office for the factory, a plain backdrop for the camera.
-
-    Light and reflections come from the room of ROOM. Rays from the camera see one neutral grey instead, close
-    to the far floor, so the backdrop has no horizon line.
-    """
+    """A plain backdrop for the camera. It gives no light: all of that comes from light.json."""
     world = bpy.data.worlds.new("studio_world")
     world.use_nodes = True
     nodes, links = world.node_tree.nodes, world.node_tree.links
-    room = nodes.new("ShaderNodeTexEnvironment")
-    room.image = _room_image()
-    path = nodes.new("ShaderNodeLightPath")
-    backdrop = nodes.new("ShaderNodeMix")
-    backdrop.data_type = "RGBA"
-    # The mix node has float, vector and colour sockets of the same names; index 6/7/2 are the colour ones.
-    colour_a, colour_b, colour_result = backdrop.inputs[6], backdrop.inputs[7], backdrop.outputs[2]
-    colour_b.default_value = (*BACKDROP_RGB, 1.0)
-    links.new(path.outputs["Is Camera Ray"], backdrop.inputs["Factor"])
-    links.new(room.outputs["Color"], colour_a)
-    links.new(colour_result, nodes["Background"].inputs["Color"])
-    nodes["Background"].inputs["Strength"].default_value = 1.0
+    nodes["Background"].inputs["Color"].default_value = (*BACKDROP_RGB, 1.0)
+    links.new(nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"], nodes["Background"].inputs["Strength"])
     return world
 
 
+def _phone_tone(scene: bpy.types.Scene) -> None:
+    """The curve of the phone, as the curve that Blender lays over a picture before it turns it into sRGB."""
+    view = scene.view_settings
+    view.view_transform, view.look, view.exposure, view.gamma = "Standard", "None", 0.0, 1.0
+    view.use_curve_mapping = True
+    mapping = view.curve_mapping
+    mapping.white_level = (WHITEST,) * 3
+    mapping.extend = "HORIZONTAL"
+    curve = mapping.curves[3]
+    # Close together in the dark, where the curve bends most.
+    places = np.linspace(0, 1, 31) ** 2
+    while len(curve.points) < len(places):
+        curve.points.new(0.5, 0.5)
+    for point, x, y in zip(curve.points, places, tone.developed(places * WHITEST), strict=True):
+        point.location = (x, min(y, 1.0))
+        point.handle_type = "VECTOR"
+    mapping.update()
+
+
 def _floor() -> None:
-    """Seamless neutral floor, a shade darker than the grey tray so that the tray edge stays visible.
+    """Seamless neutral floor.
 
     Seen from the camera it fades into the backdrop colour from FADE_M on: a lit plane alone ends in a
     horizon line (dark far floor, bright grazing reflection) that no photo of a model on a cyclorama has.
@@ -187,9 +139,9 @@ def _floor() -> None:
     made.use_nodes = True
     nodes, links = made.node_tree.nodes, made.node_tree.links
     shader = nodes["Principled BSDF"]
-    shader.inputs["Base Color"].default_value = (0.22, 0.22, 0.215, 1.0)
+    shader.inputs["Base Color"].default_value = (FLOOR_GREY, FLOOR_GREY, FLOOR_GREY, 1.0)
     shader.inputs["Roughness"].default_value = 0.9
-    shader.inputs["Specular IOR Level"].default_value = 0.2
+    shader.inputs["Specular IOR Level"].default_value = 0.0
     backdrop = nodes.new("ShaderNodeEmission")
     backdrop.inputs["Color"].default_value = (*BACKDROP_RGB, 1.0)
     position = nodes.new("ShaderNodeNewGeometry")
@@ -217,19 +169,6 @@ def _floor() -> None:
     mesh.materials.append(made)
     floor = bpy.data.objects.new("studio_floor", mesh)
     _collection().objects.link(floor)
-
-
-def _lights() -> None:
-    # Ceiling panels 625 mm square, 2 m above the desk, one nearly over the factory and the others around it
-    # as in a lab grid: the soft shadows of photo 1 and the square highlights on the red plastic. Their power is
-    # part of the fit. The windows of photo 4 are left out: photos 1, 2 and 3 show no light from them.
-    for name, location, energy in (
-        ("studio_panel_over", (-0.3, -0.4, 2.0), 12.5),
-        ("studio_panel_left", (-1.9, 0.2, 2.0), 11.0),
-        ("studio_panel_right", (1.5, -0.6, 2.0), 14.0),
-        ("studio_panel_back", (0.2, 1.4, 2.0), 27.0),
-    ):
-        _area_light(name, location, (location[0], location[1], 0.0), (0.62, 0.62), energy, PANEL_RGB)
 
 
 def _finish_surfaces() -> None:
@@ -298,13 +237,10 @@ def setup(samples: int = 48, width: int = 1600, height: int = 1200) -> None:
     scene.render.resolution_percentage = 100
     scene.render.film_transparent = False
     scene.display_settings.display_device = "sRGB"
-    scene.view_settings.view_transform = VIEW_TRANSFORM
-    scene.view_settings.look = "None"
-    scene.view_settings.exposure = EXPOSURE
-    scene.view_settings.gamma = 1.0
+    _phone_tone(scene)
     scene.world = _world()
     _floor()
-    _lights()
+    rig.place(scene)
     _finish_surfaces()
 
 

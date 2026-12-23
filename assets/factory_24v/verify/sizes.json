@@ -1,9 +1,9 @@
 {
 "note": "Sizes from data sheets, checked against the part files by sizes.py (pytest runs it). Written from the documents, never from the scripts that draw. size: width, height, depth in mm along x, y (up), z of the glTF frame of the node 'frame' (default: the model); null: not checked. Documents are in datasets/external/manuals unless a URL is given.",
 "sizes": [
-{"what": "case, outside", "node": "case", "part": "base", "size": [1190, 30, 790], "within": 0.5, "source": "fischertechnik industry solutions guide 2025 p.12 (1190 x 790 x 370); lower part 30 mm: product sheet DS02 p.1"},
-{"what": "board", "node": "board", "part": "base", "size": [1140, null, 740], "within": 0.5, "source": "industry solutions guide 2025 p.13: 1140 x 740 x 340"},
-{"what": "TXT 4.0 controller", "node": "housing", "part": "txt", "size": [90, 17.5, 90], "within": 1.0, "source": "TXT 4.0 operating manual p.30: 90 x 90 x 17.5"},
+{"what": "case, outside", "node": "case", "part": "base", "frame": "case", "size": [1190, null, 790], "within": 0.5, "source": "fischertechnik industry solutions guide 2025 p.12 (1190 x 790 x 370). The product sheet DS02 p.1 gives 30 mm for the lower part; the rim that the lid grips stands 5.4 mm above that in photos 1 to 3"},
+{"what": "board", "node": "board", "part": "base", "frame": "case", "size": [1140, null, 740], "within": 0.5, "source": "industry solutions guide 2025 p.13: 1140 x 740 x 340"},
+{"what": "TXT 4.0 controller", "node": "housing", "part": "txt", "frame": "TXT", "size": [90, 17.5, 90], "within": 1.0, "source": "TXT 4.0 operating manual p.30: 90 x 90 x 17.5"},
 {"what": "router TL-WR902AC", "node": "housing", "part": "router", "size": [67, 74, 22], "within": 1.0, "source": "https://www.tp-link.com/us/home-networking/wifi-router/tl-wr902ac/ : 74 x 67 x 22"},
 {"what": "CPU 1512SP F-1 PN", "node": "cpu_1512sp_f_1_pn_housing", "frame": "ET200SP", "size": [100, 117, null], "within": 1.0, "source": "Siemens data sheet 6ES7512-1SK01-0AB0 p.8: 100 x 117 x 75"},
 {"what": "I/O module", "node": "module_02_DQ_16x24VDC_ST_housing", "frame": "ET200SP", "size": [15, 73, 58], "within": 1.0, "source": "ET 200SP DI 16x24VDC ST manual p.16: 15 x 73 x 58"},

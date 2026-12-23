@@ -71,7 +71,7 @@ def render(shots: list[dict], parts: Path, joints: Path, work: Path, samples: in
         sys.exit("overlay: Blender failed\n" + (done.stdout + done.stderr)[-3000:])
 
 
-def bend(drawn: np.ndarray, camera: dict, scale: float, nearest: bool = False) -> np.ndarray:
+def bend(drawn: np.ndarray, camera: dict, scale: float, way: int = cv2.INTER_LINEAR) -> np.ndarray:
     """A straight, wider render as the lens of the picture would show it, in the size of the picture times scale."""
     height, width = round(camera["H"] * scale), round(camera["W"] * scale)
     u, v = np.meshgrid((np.arange(width) + 0.5) / scale - 0.5, (np.arange(height) + 0.5) / scale - 0.5)
@@ -81,7 +81,7 @@ def bend(drawn: np.ndarray, camera: dict, scale: float, nearest: bool = False) -
     zoom = drawn.shape[1] / (camera["W"] * MARGIN)
     across = (flat[..., 0] + 0.5 + camera["W"] * (MARGIN - 1) / 2) * zoom - 0.5
     down = (flat[..., 1] + 0.5 + camera["H"] * (MARGIN - 1) / 2) * zoom - 0.5
-    return cv2.remap(drawn, across.astype(np.float32), down.astype(np.float32), cv2.INTER_NEAREST if nearest else cv2.INTER_LINEAR)
+    return cv2.remap(drawn, across.astype(np.float32), down.astype(np.float32), way)
 
 
 def places(prefix: str) -> np.ndarray:
@@ -137,7 +137,7 @@ def main() -> None:
     render(shots, args.parts, args.joints, args.out, args.samples)
     for name, (picture, camera, scale) in found.items():
         look = bend(cv2.imread(str(args.out / f"{name}_look.png"), cv2.IMREAD_UNCHANGED), camera, scale)
-        ids = bend(cv2.imread(str(args.out / f"{name}_ids.png")), camera, scale, nearest=True)
+        ids = bend(cv2.imread(str(args.out / f"{name}_ids.png")), camera, scale, cv2.INTER_NEAREST)
         cv2.imwrite(str(args.out / f"{name}.jpg"), compose(picture, look, ids, scale), [cv2.IMWRITE_JPEG_QUALITY, 88])
         print(args.out / f"{name}.jpg")
 
