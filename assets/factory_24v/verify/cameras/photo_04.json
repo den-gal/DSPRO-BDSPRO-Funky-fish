@@ -1,0 +1,27 @@
+{
+ "picture": "datasets/external/factory_photos/photo_04.jpg",
+ "held_back": true,
+ "W": 2212,
+ "H": 1661,
+ "fx": 1028.6296012440778,
+ "cx": 1100.5946263606088,
+ "cy": 831.5392292158376,
+ "k1": -0.016442363538123863,
+ "k2": 0.009518985727486745,
+ "rvec": [
+  1.8312566788946574,
+  -0.224904454980547,
+  0.21209258812812182
+ ],
+ "tvec": [
+  45.88285467578263,
+  209.88290671354815,
+  491.7962930433315
+ ],
+ "joints": {
+  "pan": 35.0,
+  "tilt": -18.0
+ },
+ "about": "photo 4, from the middle of the front edge, 27 cm above the board, ultra-wide like photo 1. Solved on 440 of the 571 points found on the fixed station parts, board and case; median error of all 571 1.6 px, 95 % below 8 px. cx and cy were free: with cx in the middle of the picture the back stations are 3 px off.",
+ "pucks": {"A1": "red", "A2": "white", "A3": "white", "B1": "white", "B2": "red", "B3": "red", "C1": "blue", "C2": "blue", "C3": "blue"}
+}

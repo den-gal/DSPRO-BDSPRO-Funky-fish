@@ -3,24 +3,25 @@
  "held_back": false,
  "W": 2212,
  "H": 1661,
- "fx": 1882.4771141947801,
+ "fx": 1918.32099682879,
  "cx": 1106.0,
  "cy": 830.5,
- "k1": 0.13984388110499976,
+ "k1": 0.0,
  "k2": 0.0,
  "rvec": [
-  1.6006675048716197,
-  -1.5492306224777586,
-  0.9384915935868763
+  1.6044352498047005,
+  -1.5542660229265592,
+  0.9427122216684392
  ],
  "tvec": [
-  0.8493401841816551,
-  -6.233626635978949,
-  1154.7214404575705
+  -0.85358695727158,
+  -7.155831807934158,
+  1165.9555437662007
  ],
  "joints": {
   "pan": 35.0,
   "tilt": -18.0
  },
- "about": "photo 2, from the left over the PLC. Solved on 173 points of the fixed station parts, board and case; median error 1.0 px."
+ "about": "photo 2, from the left over the PLC. No bend: long edges of case and desk are straight in the picture. Solved on 239 corners of the fixed station parts and 15 points near the PLC whose rays have to meet those of photo 1; median error 1.4 px, gaps 0.4 mm.",
+ "pucks": {"A1": "red", "A2": "white", "A3": "white", "B1": "white", "B2": "red", "B3": "red", "C1": "blue", "C2": "blue", "C3": "blue"}
 }

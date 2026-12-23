@@ -42,8 +42,8 @@ def _even_light(picture: np.ndarray) -> np.ndarray:
 def find(picture: np.ndarray, camera: dict, prefix: str, scale: float, search_px: float, parts: set[str] | None = None, limit: int = 4000) -> Corners:
     """prefix: what render.py wrote for this camera, with "places". search_px: how far to look, pixels of the picture."""
     look = overlay.bend(cv2.imread(prefix + "_look.png", cv2.IMREAD_UNCHANGED), camera, scale)
-    ids = overlay.bend(cv2.imread(prefix + "_ids.png"), camera, scale, nearest=True)[..., ::-1].astype(int)
-    places = overlay.bend(overlay.places(prefix), camera, scale, nearest=True)
+    ids = overlay.bend(cv2.imread(prefix + "_ids.png"), camera, scale, cv2.INTER_NEAREST)[..., ::-1].astype(int)
+    places = overlay.bend(overlay.places(prefix), camera, scale, cv2.INTER_NEAREST)
     legend = json.loads(Path(prefix + "_ids.json").read_text())
     names = sorted(legend)
     owner = np.full(ids.shape[:2], -1)

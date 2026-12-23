@@ -22,5 +22,6 @@
   "pan": 35.0,
   "tilt": -18.0
  },
- "about": "photo 1, from the front, ultra-wide. Solved on 184 points of the fixed station parts, board and case; median error 1.1 px."
+ "about": "photo 1, from the front, ultra-wide. Solved on 184 points of the fixed station parts, board and case; median error 1.1 px.",
+ "pucks": {"A1": "red", "A2": "white", "A3": "white", "B1": "white", "B2": "red", "B3": "red", "C1": "blue", "C2": "blue", "C3": "blue"}
 }
