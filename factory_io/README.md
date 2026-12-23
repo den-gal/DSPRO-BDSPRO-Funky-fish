@@ -1,0 +1,63 @@
+# factory_io
+
+Everything that talks MQTT to the factory, or stands in for it.
+
+| Path | Role |
+|---|---|
+| `camera/` | The pan-tilt camera: commands, positions, frame decoding (see `camera/README.md`) |
+| `record/capture.py` | Record all factory MQTT topics to JSONL, without NES |
+| `record/nes_capture.py` | Record the same topics through NES into a dated run directory (see `nes/README.md`) |
+| `record/log_to_csv.py` | Convert a raw `mosquitto_sub` recording into `factory_*.csv` in the format of the given datasets |
+| `record/runs.py` | Where a run writes its output; the `run.json` manifest |
+| `sim/local_broker.py` | A local MQTT broker (mosquitto on loopback) that stands in for the factory's broker at home |
+| `sim/replay.py` | Replay a dataset folder (CSV or JSONL, with camera frames where recorded) onto an MQTT broker in the live factory format, in real time or faster |
+
+One rule: `experiments/` at the repo root may import from here, never the
+other way round.
+
+
+Planned here, not written yet: a data generator that fabricates streams
+instead of replaying them.
+
+Everything runs from the repo root as a module, for example
+`uv run python -m factory_io.record.capture OUT_DIR`.
+
+## Replay and convert
+
+```bash
+uv run python -m factory_io.sim.replay datasets/given/TwoOrdersComplete --speed 10
+uv run python -m factory_io.record.log_to_csv recording.log --template datasets/given/TwoOrdersComplete --out <dataset folder>
+```
+
+- `replay` reads every set under `datasets/`. Messages keep their recorded
+  timestamps and are sent at their original offsets from the first one.
+  Not replayed: files recorded without a `ts` column (`factory_nfc_ds` in
+  `datasets/given/` and in the NES captures made before the query kept it;
+  the topic itself carries one), recorded commands (`o/ptu`, `f/o/order`),
+  and files in which every message carries a placeholder date.
+  The NES-captured JSONL sets only contain the fields their capture query
+  kept (for example no `rt`, `rh`, `gr` on `i/bme680`), so a consumer that
+  requires the full factory payload will not accept them.
+- `replay` options: `--only factory_stock` replays a single file, `--dry-run` prints
+  instead of publishing. The broker is `LOCAL_BROKER_URI` from `.env`
+  unless `--host` / `--port` are given, and the real factory broker is
+  refused: replayed messages would be indistinguishable from live ones.
+- `log_to_csv` reads a log written by
+  `mosquitto_sub -h 192.168.0.10 -t 'f/i/#' -t 'fl/i/#' -t 'i/bme680' -t 'i/ldr' -F '%I %t %p'`.
+  This is a second way to record next to `capture.py`: it yields CSV in the
+  given format without camera frames, while `capture.py` keeps the payloads
+  whole as JSONL with frames.
+
+## Run output
+
+Each run writes to `runs/<experiment>/<YYYYMMDD_HHMMSS>_<label>_<live|sim>/`.
+
+- `runs/` is local history. Git ignores everything in it except each run's
+  `run.json`, so the repo keeps a log of what was run without the data.
+- Ignored data is unprotected: a disk failure or `git clean -fdx` removes it,
+  and factory recordings cannot be re-created. Set `FACTORY_RUNS_DIR` to keep
+  the history on a backed-up path.
+- A session on the real factory goes to the share as well: `datasets/README.md`.
+- To keep a recording, promote it: move it into `datasets/` (see
+  `datasets/README.md`), commit it there, and add a `promoted_to` field to
+  its `run.json`.
