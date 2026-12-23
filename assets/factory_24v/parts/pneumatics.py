@@ -87,6 +87,20 @@ ELBOW_OVER, ELBOW_CORNER, ELBOW_ARM = 3.0, 6.0, 9.0
 ELBOW_SOCKET_RADIUS, ELBOW_NIPPLE_RADIUS = 2.5, 1.15
 TEE_HALF, TEE_LEG, TEE_RADIUS = 8.0, 8.0, 2.0
 
+# The tips of the two hose adapters of a 24 V valve, from the middle of its top plate: the first along the coil, the second to
+# the side and a little below the plate. Photo 3 (gripper robot, +-0.7) and web still sM57 0:45. The nipples of the 9 V valve in
+# the CAD sit elsewhere; from the CAD is only where the holders are. NIPPLE: the piece at the tip that a hose covers.
+NIPPLE = 3.5
+VALVE_FIRST, VALVE_SECOND, VALVE_SECOND_DOWN = 13.8 + NIPPLE, 23.4 + NIPPLE, 1.8
+
+
+def _valve(plate: Point, up: Point, across: Point) -> tuple[Port, Port]:
+    """The two nipples of the valve whose top plate has its middle at plate."""
+    middle, along = Vector(plate), Vector(up)
+    second = middle - VALVE_SECOND_DOWN * along + VALVE_SECOND * Vector(across)
+    return Port(tuple(middle + VALVE_FIRST * along), up, lead=4.0), Port(tuple(second), across, lead=3.0)
+
+
 # --- Sorting line -------------------------------------------------------------------------------------------------
 
 SLD_COMPRESSOR = Port((428.8, -22.3, 90.1), MINUS_Y)
@@ -97,9 +111,9 @@ SLD_T1_ELBOW = Port((401.2, -37.0, 104.1), MINUS_Y, lead=5.0)
 SLD_T2_RIGHT = Port((407.2, -88.5, 104.1), PLUS_X, lead=5.0)
 SLD_T2_TOP = Port((399.2, -88.5, 112.1), UP)
 SLD_T2_ELBOW = Port((386.3, -80.0, 104.1), PLUS_Y, lead=5.0)
-SLD_VALVE_WHITE_TOP, SLD_VALVE_WHITE_SIDE = Port((412.7, -47.0, 111.0), UP), Port((438.1, -46.9, 89.3), PLUS_X)
-SLD_VALVE_RED_TOP, SLD_VALVE_RED_SIDE = Port((427.7, -92.0, 111.0), UP), Port((453.1, -91.9, 89.3), PLUS_X)
-SLD_VALVE_BLUE_TOP, SLD_VALVE_BLUE_SIDE = Port((397.7, -107.0, 111.0), UP), Port((423.1, -106.9, 89.3), PLUS_X)
+SLD_VALVE_WHITE_TOP, SLD_VALVE_WHITE_SIDE = _valve((412.7, -47.0, 98.1), UP, PLUS_X)
+SLD_VALVE_RED_TOP, SLD_VALVE_RED_SIDE = _valve((427.7, -92.0, 98.1), UP, PLUS_X)
+SLD_VALVE_BLUE_TOP, SLD_VALVE_BLUE_SIDE = _valve((397.7, -107.0, 98.1), UP, PLUS_X)
 # Tips of the CAD elbows at the back of the ejector cylinders. Photo 1 shows the hoses leave them towards the belt.
 SLD_EJECTOR_WHITE = Port((432.7, -137.5, 123.1), MINUS_X, lead=5.0)
 SLD_EJECTOR_RED = Port((432.7, -197.5, 123.1), MINUS_X, lead=5.0)
@@ -162,9 +176,9 @@ SLD_ROUTES = (
         SLD_BLUE_OUT.port,
         SLD_EJECTOR_BLUE,
         (
-            (424.0, -118.0, 80.5),
-            (419.0, -120.5, 76.5),
-            (415.0, -128.0, 75.0),
+            (428.5, -125.0, 87.0),
+            (422.0, -127.0, 77.5),
+            (415.0, -132.0, 75.0),
             (406.0, -145.0, 75.0),
             (398.7, -163.5, 76.0),
             (398.7, -195.0, 75.0),
@@ -180,25 +194,43 @@ SLD_ROUTES = (
 # --- Gripper robot ------------------------------------------------------------------------------------------------
 
 VGR_COMPRESSOR = Port((136.3, -125.4, 86.1), PLUS_Y, lead=3.0)
-# The valve lies on its side. The white adapters (photo 3, frame 17) are where the CAD has them.
-VGR_VALVE_TOP, VGR_VALVE_SIDE = Port((111.3, -103.5, 81.6), MINUS_X), Port((133.0, -78.0, 81.6), PLUS_Y)
+# The valve lies on its side (photo 3, +-0.7).
+VGR_VALVE_TOP, VGR_VALVE_SIDE = _valve((124.8, -103.5, 81.6), MINUS_X, PLUS_Y)
 # Nipples at the back ends of the two foot cylinders.
 VGR_DRIVE_CYLINDER, VGR_VACUUM_CYLINDER = Port((113.7, 36.5, 96.6), UP), Port((128.7, 36.5, 96.6), UP)
 
 VGR_ROUTES = (
-    # Photo 3 and frame 17: from the compressor over the valve in one flat loop to the adapter behind it.
+    # Photo 3, cut with estimated heights: past the front corner of the valve, over its adapter and in one flat loop back to it.
     Route(
         "vgr_compressor_valve",
         VGR_COMPRESSOR,
         VGR_VALVE_TOP,
-        ((135.5, -115.0, 94.5), (131.0, -101.0, 102.0), (120.0, -82.0, 104.0), (105.0, -74.0, 98.0), (94.0, -80.0, 92.0), (92.0, -95.0, 86.0)),
+        (
+            (134.0, -117.0, 87.0),
+            (128.5, -117.5, 88.5),
+            (121.0, -111.0, 91.0),
+            (113.3, -101.5, 92.0),
+            (105.0, -93.0, 91.5),
+            (96.0, -90.5, 89.5),
+            (91.0, -95.0, 86.0),
+            (95.0, -102.0, 83.0),
+        ),
     ),
-    # Frame 17: under the ribbon to the front ends of the cylinders and in a bow over their back ends.
+    # Photo 3: back to the clip of the CAD. Frame 17: from there to the front ends of the cylinders and in a bow over their back ends.
     Route(
         "vgr_valve_cylinder",
         VGR_VALVE_SIDE,
         VGR_DRIVE_CYLINDER,
-        ((128.0, -62.0, 80.0), (112.0, -54.0, 77.0), (103.0, -36.0, 75.0), (100.0, -4.0, 77.0), (99.5, 14.0, 88.0), (102.0, 32.0, 103.0)),
+        (
+            (124.5, -67.0, 80.0),
+            (115.0, -63.5, 79.0),
+            (105.5, -62.0, 78.0),
+            (102.6, -54.0, 77.5),
+            (102.0, -36.0, 75.0),
+            (100.0, -4.0, 77.0),
+            (99.5, 14.0, 88.0),
+            (102.0, 32.0, 103.0),
+        ),
     ),
 )
 
@@ -210,20 +242,20 @@ MPO_COMPRESSOR = Port(layout.MPO_COMPRESSOR(-13.7, 339.6, 91.1), MINUS_Y, lead=5
 # the free end of that brick.
 MPO_TA = Tee((93.7, 226.5, 109.1), PLUS_Y, UP)
 MPO_TB, MPO_TC = (Tee((x, 226.5, 109.1), PLUS_Y, UP) for x in (102.7, 111.7))
-MPO_DOOR_VALVE_TOP, MPO_DOOR_VALVE_SIDE = Port((112.7, 210.0, 110.0), UP), Port((138.1, 210.0, 89.4), PLUS_X)
-MPO_LOWER_VALVE_TOP, MPO_LOWER_VALVE_SIDE = Port((130.2, 227.5, 110.0), UP), Port((130.2, 252.9, 89.3), PLUS_Y)
-MPO_VACUUM_VALVE_TOP, MPO_VACUUM_VALVE_SIDE = Port((109.2, 243.0, 110.0), UP), Port((83.8, 243.0, 89.3), MINUS_X)
+MPO_DOOR_VALVE_TOP, MPO_DOOR_VALVE_SIDE = _valve((112.7, 210.0, 97.1), UP, PLUS_X)
+MPO_LOWER_VALVE_TOP, MPO_LOWER_VALVE_SIDE = _valve((130.2, 227.5, 97.1), UP, PLUS_Y)
+MPO_VACUUM_VALVE_TOP, MPO_VACUUM_VALVE_SIDE = _valve((109.2, 243.0, 97.1), UP, MINUS_X)
 
 
 def _on_ejector_valve(x: float, y: float, z: float) -> Point:
-    """A nipple of the ejector valve in the CAD, where it is on ours: behind the saw tower, with a plate below the valve."""
+    """A point of the ejector valve in the CAD, where it is on ours: behind the saw tower, with a plate below the valve."""
     x, y, z = layout.MPO_VALVE_BLOCK(x, y, z)
     return (x, y + layout.MPO_VALVE_PLATE, z)
 
 
-MPO_EJECTOR_VALVE_TOP, MPO_EJECTOR_VALVE_SIDE = Port(_on_ejector_valve(325.25, 287.6, 110.0), UP), Port(_on_ejector_valve(325.25, 262.2, 89.4), PLUS_X)
-# This elbow is of the CAD.
-MPO_EJECTOR_ELBOW = Port(_on_ejector_valve(316.75, 257.0, 89.4), MINUS_Y)
+MPO_EJECTOR_VALVE_TOP, MPO_EJECTOR_VALVE_SIDE = _valve(_on_ejector_valve(325.25, 287.6, 97.1), UP, PLUS_X)
+# This elbow is of the CAD; stations/mpo.py moves it to the nipple.
+MPO_EJECTOR_ELBOW = Port(_on_ejector_valve(316.75, 255.5, 95.3), MINUS_Y)
 MPO_DOOR_OUT = Elbow(MPO_DOOR_VALVE_SIDE, MINUS_Y)
 MPO_LOWER_OUT = Elbow(MPO_LOWER_VALVE_SIDE, PLUS_X)
 MPO_VACUUM_OUT = Elbow(MPO_VACUUM_VALVE_SIDE, DOWN)
@@ -232,7 +264,7 @@ MPO_DOOR_TEE = Tee((126.0, 192.0, 77.0), PLUS_X, MINUS_Y)
 MPO_DOOR_CYLINDER_RIGHT, MPO_DOOR_CYLINDER_LEFT = Port((98.7, 180.0, 73.1), PLUS_Y, lead=5.0), Port((-6.3, 153.0, 73.1), MINUS_Y, lead=5.0)
 # Back nipples of the vacuum cylinder pair: the valve pushes the one, the other sucks.
 MPO_DRIVE_CYLINDER, MPO_VACUUM_CYLINDER = Port((3.7, 196.5, 96.6), UP), Port((3.7, 211.5, 96.6), UP)
-MPO_EJECTOR_PISTON = Elbow(Port((228.5, 232.5, 143.1), MINUS_X), UP, "mpo_turntable")
+MPO_EJECTOR_PISTON = Elbow(Port((223.8, 230.8, 143.1), MINUS_X), UP, "mpo_turntable")
 
 MPO_ROUTES = (
     Route(
@@ -374,9 +406,9 @@ CLIP_ACROSS, CLIP_ALONG, CLIP_FOOT_TOP = 14.4, 7.5, 5.7
 # arm in three clips, and one loop beside the head, whose top it enters (photos 2 and 3).
 VGR_VACUUM_FLEX = (
     *riding("VGR", over_nipple(VGR_VACUUM_CYLINDER), lead_end(VGR_VACUUM_CYLINDER)),
-    *riding("VGR", (125.0, 40.5, 112.5), (115.0, 44.0, 115.0), (104.0, 41.0, 108.0), (93.0, 24.0, 93.0), (95.0, -4.0, 77.0), (95.0, -30.0, 76.0)),
+    *riding("VGR", (125.0, 40.5, 112.5), (115.0, 44.0, 115.0), (104.0, 41.0, 108.0), (93.0, 24.0, 93.0), (95.0, -4.0, 77.0), (96.5, -30.0, 76.0)),
     *riding(
-        "VGR", (98.0, -58.5, 77.0), (104.0, -92.0, 79.0), (111.0, -118.0, 79.0), (112.5, -137.0, 77.0), (105.0, -160.0, 75.0), (90.0, -170.0, 74.0)
+        "VGR", (98.8, -58.5, 76.5), (106.4, -81.5, 76.5), (111.8, -105.0, 75.6), (114.5, -134.0, 76.0), (108.5, -156.0, 74.0), (90.0, -170.5, 74.0)
     ),
     *riding("VGR", (66.0, -166.0, 74.0), (50.0, -158.0, 78.0), (46.2, -155.9, 95.0)),
     *riding("vgr_rotate", (45.0, -158.0, 118.0), (36.0, -178.0, 150.0), (21.0, -178.0, 182.0)),
@@ -443,7 +475,7 @@ MPO_EJECTOR_FLEX = (
         (248.0, 214.0, 76.0),
         (241.2, 191.0, 97.0),
     ),
-    *riding("mpo_turntable", (239.0, 195.5, 116.0), (232.0, 192.5, 131.0), (222.5, 187.0, 143.0), (219.0, 203.0, 153.0), (220.5, 220.0, 160.0)),
+    *riding("mpo_turntable", (238.3, 195.2, 116.0), (231.7, 191.5, 131.0), (222.8, 184.9, 143.0), (217.6, 200.5, 153.0), (217.2, 217.5, 160.0)),
     *riding("mpo_turntable", lead_end(MPO_EJECTOR_PISTON.port), over_nipple(MPO_EJECTOR_PISTON.port)),
 )
 

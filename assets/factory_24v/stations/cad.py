@@ -9,6 +9,7 @@ browser draws one mesh faster than two hundred.
 Lengths are millimetres in the frame of the factory (kit.py).
 """
 
+import itertools
 import json
 import math
 from collections.abc import Callable, Iterable
@@ -40,7 +41,6 @@ COLOURS = {
     **dict.fromkeys(("cccccc", "c0c0c0", "bfbfbf", "b0b0b0", "a59e96", "97aaae", "00ffff"), "steel"),
     **dict.fromkeys(("cad1ee", "cbd2ee", "cbd2ef"), "steel"),
     "ffffff": "ft_white",
-    "effeff": "print_white",
     **dict.fromkeys(("ffed19", "ffff00", "ffff80", "ffffaa", "ffffc0"), "ft_yellow"),
     **dict.fromkeys(("fedec2", "fcbc84"), "clear_plastic"),
     **dict.fromkeys(("0099ff", "3366cc"), "compressor"),
@@ -49,29 +49,66 @@ COLOURS = {
     **dict.fromkeys(("e87108", "ba5b06", "ff7f00"), "wire_orange"),
     "ff00ff": "led_off",
     "cc9933": "brass",
-    "c0ffff": "ft_grey",
 }
 # (part of the article, CAD colour) -> colour, where the article says more than the CAD colour.
 BY_ARTICLE: tuple[tuple[str, str, str], ...] = (
     # 24 V encoder and mini motors are black cylinders in red housings (photos 02 and 04), not grey.
-    ("encodermotor", "999999", "ft_black"),
-    ("MiniMotor", "999999", "ft_black"),
-    ("getriebe", "999999", "ft_black"),
+    ("encodermotor", "999999", "ft_black_motor"),
+    ("MiniMotor", "999999", "ft_black_motor"),
+    ("getriebe", "999999", "ft_black_motor"),
     ("feder", "999999", "steel"),
     # The barrels of the pneumatic cylinders are clear tubes in our factory; the red piston shows through.
     ("ylinder", "ffffff", "clear_plastic"),
-    # The lamps of the light barriers are lit in every photo.
-    ("linsenlampe", "ffffff", "led_white"),
+    # The bulb of a light barrier stands behind the light that fittings.py draws.
+    ("linsenlampe", "ffffff", "ft_white"),
+    # Smooth plates; the ones with a groove down the middle (bauplatte_15_30_3_75_nut) are as dull as bricks.
+    ("382", "ff0000", "ft_red_plate"),
+    ("38464", "ff0000", "ft_red_plate"),
+    ("31013", "ff0000", "ft_red_plate"),
+    ("Rastkettenrad", "ff0000", "ft_red_gear"),
+    ("ritzel", "ff0000", "ft_red_gear"),
+    # Girders and struts: greyer than the bricks, with a wide sheen (photos 1 to 3).
+    ("inkeltr", "404040", "ft_black_girder"),
+    ("trebe", "404040", "ft_black_girder"),
+    ("trebe", "666666", "ft_black_girder"),
+    # The plates with the slots under the stations dip around every slot: their tops return 3 to 4 times the light of the black
+    # bricks (photos 1 to 3).
+    ("bauplatte_gros", "404040", "ft_plate"),
+    ("grundpl", "404040", "ft_plate"),
+    # The belts have black grooves and ridges that are worn bright (photos 1 and 3).
+    ("raupenbelag", "000000", "ft_black_belt"),
     # The hose adapters are white plastic.
     ("35328", "c0c0c0", "ft_white"),
+    ("sauger", "ffffff", "silicone"),
 )
-# Share of light that passes; an index of refraction close to 1 keeps the piston in a thin barrel readable.
-TRANSPARENT = {"clear_plastic": (0.95, 1.1)}
+# Sockets for the plugs: silver rings in the black lamps, dark holes in the yellow sensors (photos 1 to 3). The CAD has a body
+# for each, smaller than this, mm.
+SOCKET = 5.2
+SOCKETS = (("ampenstein", "404040", "steel"), ("162134_led", "404040", "steel"), ("36134_fototr", "cccccc", "hole_black"))
+# Share of light that passes and index of refraction. Below 1 the rest would be white paint: a haze over piston and rod, which the
+# barrels in photos 1 and 3 do not have. The page does not bend the light; a path tracer needs the true index for their streaks.
+TRANSPARENT = {"clear_plastic": (1.0, 1.5)}
 
 # Faces that lie in one plane within this angle become one: the export cuts flat faces into slivers.
 FLAT_DEG = 1.0
-# Springs are drawn wire by wire with 17 000 triangles each; ours are a helix of the same size.
-SPRING = "132875_feder"
+# The CAD has every edge sharp, so bricks side by side look like one block. Real ones are rounded a little: the line of light or
+# shadow along them is all one sees of a seam (photos 1 and 3). mm; shorter edges stay sharp, they are holes and pegs, and
+# so do those below a share of the length of the part: 2400 edges of the slots in each base plate.
+EDGE_ROUND, EDGE_LONG, EDGE_SHARE = 0.3, 4.0, 0.1
+# An edge is a corner of a brick between these angles; flatter ones are the facets of a round face.
+EDGE_FROM_DEG, EDGE_TO_DEG = 50.0, 130.0
+SMOOTH_DEG = 35.0
+# The CAD draws springs with 13 000 to 17 000 triangles each; ours are a helix of the same size. The second kind is the wire
+# of a pneumatic cylinder: a body of one colour. (radius of the wire, length of a turn), mm.
+SPRING, CYLINDER = "132875_feder", "Zylinder_mit_feder"
+SPRING_WIRE, CYLINDER_WIRE = (0.35, 3.0), (0.2, 2.14)
+# Its clear barrel: colour in the CAD, and a width between that of the bore (13) and that of the tube (14.6), mm.
+BARREL, BARREL_BETWEEN = "color_ffffff", 14.0
+# Worm module 1.5. The CAD draws its thread as thin discs; photos 1 and 2 show the thread of a gear. mm.
+WORM = "schneckenteil1"
+WORM_LEAD, WORM_CORE, WORM_TIP, WORM_FLANK_DEG = 1.5 * math.pi, 2.9, 5.7, 20.0
+# Its axis (x, y) and its two ends (z) in the frame of its mesh, mm.
+WORM_AXIS, WORM_ENDS = (-52.5, -82.561), (99.8, 129.8)
 
 
 @dataclass(frozen=True)
@@ -126,7 +163,7 @@ class Cad:
         self.parts: list[Part] = []
         # Names of the parts that a station has taken, or has left out because our factory does not have them.
         self._settled: set[str] = set()
-        self._meshes: dict[str, bpy.types.Mesh] = {}
+        self._meshes: dict[str, tuple[bpy.types.Mesh, np.ndarray]] = {}
         for obj in imported:
             if obj.type != "MESH":
                 continue
@@ -138,7 +175,7 @@ class Cad:
             # The mesh outlives its object, which only slows Blender down.
             obj.data.use_fake_user = True
         bpy.data.batch_remove(imported)
-        self.must_match(articles_with=(SPRING, *(article for article, _, _ in BY_ARTICLE)))
+        self.must_match(articles_with=(SPRING, CYLINDER, WORM, *(article for article, _, _ in (*BY_ARTICLE, *SOCKETS))))
 
     def must_match(
         self,
@@ -166,7 +203,7 @@ class Cad:
         lost = [f"{part.name} ({part.article}) -> {part.node}" for part in self.parts if part.node is not None and part.name not in self._settled]
         if lost:
             raise RuntimeError(f"{len(lost)} parts of the CAD are in no station: {'; '.join(lost[:20])}")
-        bpy.data.batch_remove([*{part.mesh for part in self.parts}, *self._meshes.values()])
+        bpy.data.batch_remove([*{part.mesh for part in self.parts}, *(mesh for mesh, _ in self._meshes.values())])
         bpy.data.batch_remove([made for made in bpy.data.materials if made.users == 0])
 
     def station(
@@ -222,30 +259,39 @@ class Cad:
             found += [child for child, entry in self.nodes.items() if entry["parent"] == node and child not in without]
         return found
 
-    def _clean(self, part: Part) -> bpy.types.Mesh:
-        """The mesh of a part without the slivers of the export. Many parts share one."""
-        source = part.mesh
-        if source.name not in self._meshes:
-            built = bmesh.new()
-            built.from_mesh(source)
-            bmesh.ops.remove_doubles(built, verts=built.verts, dist=1e-5 / part.matrix.median_scale)
-            bmesh.ops.dissolve_limit(built, angle_limit=math.radians(FLAT_DEG), verts=built.verts, edges=built.edges, delimit={"MATERIAL"})
-            mesh = bpy.data.meshes.new(source.name + "_clean")
-            built.to_mesh(mesh)
-            built.free()
-            self._meshes[source.name] = mesh
-        return self._meshes[source.name]
+    def _clean(self, part: Part) -> tuple[bpy.types.Mesh, np.ndarray]:
+        """The mesh of a part as we draw it, in the frame of its CAD mesh, and the normal of each of its corners. Many parts
+        share one: without the slivers of the export, with round edges, a spring and a worm drawn anew."""
+        worm = part.article.startswith(WORM)
+        key = part.name if worm else part.mesh.name
+        if key not in self._meshes:
+            unit = part.matrix.median_scale / MM
+            narrow = None
+            if worm:
+                mesh = _worm(part, unit)
+            elif _is_spring(part):
+                mesh = _spring(part, unit)
+            else:
+                built = bmesh.new()
+                built.from_mesh(part.mesh)
+                bmesh.ops.remove_doubles(built, verts=built.verts, dist=0.01 / unit)
+                bmesh.ops.dissolve_limit(built, angle_limit=math.radians(FLAT_DEG), verts=built.verts, edges=built.edges, delimit={"MATERIAL"})
+                built, narrow = _round_edges(built, unit)
+                if part.article.startswith(CYLINDER):
+                    _bore_inwards(built, part, unit)
+                mesh = bpy.data.meshes.new(key + "_clean")
+                built.to_mesh(mesh)
+                built.free()
+            self._meshes[key] = mesh, kit.corner_normals(mesh, SMOOTH_DEG, narrow)
+        return self._meshes[key]
 
     def _merge(self, name: str, members: list[Part], to_node: Matrix, shift: Callable, paint: Callable) -> bpy.types.Mesh:
         colours: list[str] = []
-        points, corners, sizes, slots = [], [], [], []
+        points, normals, corners, sizes, slots = [], [], [], [], []
         first = 0
         for part in members:
-            if part.article.startswith(SPRING):
-                mesh, matrix, codes = _spring(part), to_node, ["999999"]
-            else:
-                mesh, matrix = self._clean(part), to_node @ part.matrix
-                codes = [made.name.removeprefix("color_")[:6] for made in part.mesh.materials]
+            (mesh, normal), matrix = self._clean(part), to_node @ part.matrix
+            codes = [made.name.removeprefix("color_")[:6] for made in part.mesh.materials]
             moved = shift(part)
             if moved is not None:
                 matrix = to_node @ Matrix.Translation(moved * MM) @ to_node.inverted() @ matrix
@@ -253,18 +299,23 @@ class Cad:
             mesh.vertices.foreach_get("co", co)
             turn = np.array(matrix, np.float64)
             points.append(co.reshape(-1, 3) @ turn[:3, :3].T + turn[:3, 3])
+            normal = normal @ np.linalg.inv(turn[:3, :3])
             index, size, slot = np.empty(len(mesh.loops), np.int32), np.empty(len(mesh.polygons), np.int32), np.empty(len(mesh.polygons), np.int32)
             mesh.loops.foreach_get("vertex_index", index)
             mesh.polygons.foreach_get("loop_total", size)
             mesh.polygons.foreach_get("material_index", slot)
             if matrix.determinant() < 0:
                 # A mirrored part would show its inside.
-                index = np.concatenate([run[::-1] for run in np.split(index, np.cumsum(size)[:-1])])
+                ends = np.cumsum(size)
+                turned = np.repeat(2 * ends - size - 1, size) - np.arange(len(index))
+                index, normal = index[turned], normal[turned]
             corners.append(index + first)
+            normals.append(normal)
             sizes.append(size)
             table = []
             for code in codes:
-                wanted = paint(part, code) or next((to for key, of, to in BY_ARTICLE if key in part.article and of == code), COLOURS.get(code))
+                rules = (*SOCKETS, *BY_ARTICLE) if max(part.high - part.low) < SOCKET else BY_ARTICLE
+                wanted = paint(part, code) or next((to for key, of, to in rules if key in part.article and of == code), COLOURS.get(code))
                 if wanted is None:
                     raise RuntimeError(f"{part.name} ({part.article}): CAD colour {code} has no colour of kit.PALETTE")
                 if wanted not in colours:
@@ -284,33 +335,137 @@ class Cad:
             made.materials.append(colour(wanted))
         made.polygons.foreach_set("material_index", np.concatenate(slots))
         made.update(calc_edges=True)
+        # validate() may drop a face; an attribute loses the same corners.
+        kept = made.attributes.new("corner_normal", "FLOAT_VECTOR", "CORNER")
+        kept.data.foreach_set("vector", np.concatenate(normals).astype(np.float32).ravel())
         made.validate()
-        kit.shade(made, 35.0)
+        kept = made.attributes["corner_normal"]
+        normal = np.empty(3 * len(made.loops), np.float32)
+        kept.data.foreach_get("vector", normal)
+        made.attributes.remove(kept)
+        normal = normal.reshape(-1, 3)
+        made.polygons.foreach_set("use_smooth", [True] * len(made.polygons))
+        made.normals_split_custom_set(normal / np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9))
         return made
 
 
-def _spring(part: Part, sides: int = 5, steps: int = 10) -> bpy.types.Mesh:
-    """A helix in the box of the spring, metres in the frame of the factory."""
-    size = part.high - part.low
+def _round_edges(built: bmesh.types.BMesh, unit: float) -> tuple[bmesh.types.BMesh, np.ndarray]:
+    """The brick with a narrow face along its long edges, and which faces those are. unit: mm per unit of the mesh."""
+    from_angle, to_angle = math.radians(EDGE_FROM_DEG), math.radians(EDGE_TO_DEG)
+
+    def broad(face: bmesh.types.BMFace, edge: bmesh.types.BMEdge) -> bool:
+        """Not the tip of a tooth or a lip, which would be all rounding."""
+        foot = edge.verts[0].co
+        way = (edge.verts[1].co - foot).normalized()
+        return any((vertex.co - foot).cross(way).length * unit > 4 * EDGE_ROUND for vertex in face.verts)
+
+    corner = [
+        edge
+        for edge in built.edges
+        if edge.is_manifold and edge.is_convex and from_angle < edge.calc_face_angle(0.0) < to_angle and all(broad(face, edge) for face in edge.link_faces)
+    ]
+    # The faces beside it cut a straight edge into pieces; what counts is the whole of it.
+    whole = {edge: edge for edge in corner}
+
+    def find(edge: bmesh.types.BMEdge) -> bmesh.types.BMEdge:
+        while whole[edge] is not edge:
+            edge = whole[edge]
+        return edge
+
+    for vertex in {vertex for edge in corner for vertex in edge.verts}:
+        here = [(edge, (edge.other_vert(vertex).co - vertex.co).normalized()) for edge in vertex.link_edges if edge in whole]
+        for (one, way), (two, other) in itertools.combinations(here, 2):
+            if way.dot(other) < -0.9998:
+                whole[find(one)] = find(two)
+    length: dict[bmesh.types.BMEdge, float] = {}
+    for edge in corner:
+        length[find(edge)] = length.get(find(edge), 0.0) + edge.calc_length() * unit
+    points = np.array([vertex.co for vertex in built.verts])
+    size = (points.max(0) - points.min(0)) * unit
+    long = [edge for edge in corner if length[find(edge)] >= max(EDGE_LONG, EDGE_SHARE * size.max())]
+    plain = np.zeros(len(built.faces), bool)
+    if not long or size.min() < 6 * EDGE_ROUND:
+        return built, plain
+    sharp = built.copy()
+    volume, open_edges = built.calc_volume(signed=True), sum(not edge.is_manifold for edge in built.edges)
+    narrow = bmesh.ops.bevel(built, geom=long, offset=EDGE_ROUND / unit, offset_type="OFFSET", segments=1, profile=0.5, affect="EDGES", clamp_overlap=False)
+    # Where two edges are closer than the rounding, the new faces fold over: such a part stays as it is.
+    if abs(built.calc_volume(signed=True) / volume - 1.0) > 0.04 or sum(not edge.is_manifold for edge in built.edges) > open_edges:
+        built.free()
+        return sharp, plain
+    sharp.free()
+    made = set(narrow["faces"])
+    return built, np.array([face in made for face in built.faces])
+
+
+def _bore_inwards(built: bmesh.types.BMesh, part: Part, unit: float) -> None:
+    """Turns the wall of the bore to the axis. In the CAD it looks outwards like the tube round it, so one would see the near
+    side twice and never the far one, which mirrors the lamps a second time, below the rod (photo 3)."""
+    built.faces.index_update()
+    for piece in kit.patches(built, lambda face, other: face.material_index == other.material_index):
+        low, high = box_of([vertex.co * unit for face in piece for vertex in face.verts])
+        if part.mesh.materials[piece[0].material_index].name.startswith(BARREL) and sorted(high - low)[1] < BARREL_BETWEEN:
+            for face in piece:
+                face.normal_flip()
+
+
+def _worm(part: Part, unit: float, sides: int = 24) -> bpy.types.Mesh:
+    """A worm with the thread of a gear. The thread is counted along its axis in the factory, so that the pieces of a row go on
+    in each other."""
+    turned = part.matrix.to_3x3().normalized()
+    way = turned @ Vector((0.0, 0.0, 1.0))
+    across = min((Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0))), key=lambda axis: abs(axis.dot(way)))
+    zero = turned.inverted() @ across
+    (x, y), (low, high) = WORM_AXIS, WORM_ENDS
+    # Where the thread is at the direction from which its turns are counted, in turns.
+    begin = math.atan2(zero.y, zero.x) / (2.0 * math.pi) + (part.matrix @ (Vector((x, y, 0.0)) / unit) / MM).dot(way) / WORM_LEAD
+    slope = (WORM_TIP - WORM_CORE) * math.tan(math.radians(WORM_FLANK_DEG))
+    land = 0.27 * WORM_LEAD
+    profile = ((0.0, WORM_TIP), (land, WORM_TIP), (land + slope, WORM_CORE), (WORM_LEAD - slope, WORM_CORE))
+    first, last = math.floor((low / WORM_LEAD + begin - 1.0) * sides), math.ceil((high / WORM_LEAD + begin) * sides)
+    points, faces = [], []
+    for step in range(first, last + sides + 1):
+        angle = 2.0 * math.pi * step / sides
+        for along, radius in profile:
+            z = (step / sides - begin) * WORM_LEAD + along
+            points.append(Vector((x + radius * math.cos(angle), y + radius * math.sin(angle), min(max(z, low), high))) / unit)
+    for step in range(last - first):
+        for place in range(len(profile)):
+            a, b = step * len(profile) + place, (step + 1) * len(profile) + place
+            # The next turn begins where this one ends.
+            c, d = (a + 1, b + 1) if place + 1 < len(profile) else (a + 1 + (sides - 1) * len(profile), b + 1 + (sides - 1) * len(profile))
+            if len({points[corner].z for corner in (a, b, c, d)}) > 1:
+                faces.append((a, b, d, c))
+    mesh = bpy.data.meshes.new("worm")
+    mesh.from_pydata(points, [], faces)
+    return mesh
+
+
+def _is_spring(part: Part) -> bool:
+    return part.article.startswith(SPRING) or (part.article.startswith(CYLINDER) and len(part.mesh.materials) == 1)
+
+
+def _spring(part: Part, unit: float, sides: int = 5, steps: int = 10) -> bpy.types.Mesh:
+    """A helix in the box of the spring."""
+    low, high = box_of([vertex.co * unit for vertex in part.mesh.vertices])
+    size, centre = high - low, (low + high) / 2
     axis = max(range(3), key=lambda index: size[index])
     across = [index for index in range(3) if index != axis]
-    wire = 0.35
+    wire, turn = CYLINDER_WIRE if part.article.startswith(CYLINDER) else SPRING_WIRE
     radius = min(size[index] for index in across) / 2 - wire
-    turns = max(4, round(size[axis] / 3.0))
-    centre = part.middle
+    count = max(4, round(size[axis] / turn)) * steps + 1
     ring, faces = [], []
-    count = turns * steps + 1
     for step in range(count):
         angle = 2 * math.pi * step / steps
-        along = part.low[axis] + wire + (size[axis] - 2 * wire) * step / (count - 1)
+        along = low[axis] + wire + (size[axis] - 2 * wire) * step / (count - 1)
         for side in range(sides):
             bend = 2 * math.pi * side / sides
             out = radius + wire * math.cos(bend)
-            point = [0.0, 0.0, 0.0]
+            point = Vector()
             point[axis] = along + wire * math.sin(bend)
             point[across[0]] = centre[across[0]] + out * math.cos(angle)
             point[across[1]] = centre[across[1]] + out * math.sin(angle)
-            ring.append(tuple(value * MM for value in point))
+            ring.append(point / unit)
             if step:
                 a, b = (step - 1) * sides, step * sides
                 faces.append((a + side, a + (side + 1) % sides, b + (side + 1) % sides, b + side))

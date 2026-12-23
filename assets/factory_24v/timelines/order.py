@@ -36,14 +36,13 @@ BELT_END_X_MM = -141.0
 # Middle of the well of the oven tray, x and z in mm with the feeder in the oven. Measured on
 # MPOOvenTray: the floor is free for x 32.5 .. 61 and z -202 .. -173, the puck needs 26.
 TRAY_WELL_MM = (46.9, -187.7)
-# Middle of the puck on the turntable, x in mm: 3.7 mm short of the end of the crane, where a wall
-# of the turntable begins (MPOFeederRotor, x 250.5).
-TABLE_X_MM = 236.9
+# Middle of the puck on the turntable, x in mm: where the crane ends (mpo_crane_travel 193.7), 0.6 beside the axis.
+TABLE_X_MM = 240.6
 # From the turntable to the belt the puck passes below the slanted roof (MPOConveyorRoof), over
-# the lip of the turntable (x 309) and a short ramp (x 318 .. 331): x and height of its underside.
-# A real puck tips over the lip. The timeline cannot tilt it, so at the lip it cuts 3 mm into
-# lip and roof; this way shares that evenly.
-EJECT_WAY_MM = ((309.0, 93.0), (322.6, 90.0), (344.2, 81.6))
+# the lip of the turntable (x 309) and a short ramp (x 316 .. 331): x and height of its underside.
+# A real puck tips onto the ramp. The timeline cannot tilt it, so there it cuts 1 mm into the
+# ramp, and it falls onto the belt when it has passed it.
+EJECT_WAY_MM = ((309.0, 93.3), (322.6, 94.2), (344.2, 89.8))
 # Middle of a puck in a bin of the sorting line, x in mm: between the back wall of the bin (x 249)
 # and the foot of the chute.
 BIN_X_MM = 262.3
@@ -55,8 +54,11 @@ CAMERA_DEG_S = 20.0
 START_S = 0.5
 # How long the puck slides down the ramp to the belt, and down the chute to the bin.
 ON_BELT_S, CHUTE_S = 0.15, 0.9
-# How long the gripper holds the puck over the NFC reader.
-NFC_S = 1.5
+# How long a cup stands on a puck before it lifts it, and stays when it has set it down: the vacuum has to build up and to
+# go. The gripper stands 1 to 2 s on a puck in the recorded order; how long it stays afterwards is an estimate.
+GRIP_S, RELEASE_S = 1.5, 1.0
+# How long the gripper holds the puck over the NFC reader (observed/order_white_20261130.json).
+NFC_S = 8.3
 # How long the oven bakes and the saw works at full speed. The baking time is plausible, not measured; the turntable
 # stands 4 s at the saw in frames 202 to 209 of datasets/recorded/errors/color_recognition_failure.
 BAKE_S, SAW_S = 4.0, 3.0
@@ -323,6 +325,7 @@ def take_puck(run: Run, rack: Warehouse, start: float, at_gripper: float) -> flo
     )
     t = move(t, {"vgr_lift": lift})
     timeline.hand_over(t, run.puck, "vgr_extend", station="VGR")
+    t += GRIP_S
     timeline.mark("puck_taken", t)
     return run.vgr_up(t)
 
@@ -379,7 +382,7 @@ def load_oven(run: Run, oven: Oven, puck_up: float) -> tuple[float, float, float
     )
     timeline.hand_over(t, run.puck, "mpo_oven_feeder", station="VGR")
     timeline.mark("puck_in_oven", t)
-    up = run.vgr_up(t)
+    up = run.vgr_up(t + RELEASE_S)
     arm_in = move(up, {"vgr_extend": run.poses["VGR"]["idle"]["vgr_extend"]})
     timeline.mark("vgr_leaves_oven", arm_in)
     idle = run.vgr_home(arm_in)
@@ -407,7 +410,7 @@ def bake_and_cross(
     )
     t = move(max(baked, crane_there), {"mpo_crane_lower": lower_take})
     timeline.hand_over(t, run.puck, "mpo_crane_lower", station="MPO")
-    t = move(t, {"mpo_crane_lower": 0.0})
+    t = move(t + GRIP_S, {"mpo_crane_lower": 0.0})
     timeline.mark("crane_leaves_oven", t)
     move(move(t, feeder_in), door_shut)
     x, z = TABLE_X_MM / MM, oven.well[1]
@@ -430,7 +433,7 @@ def bake_and_cross(
     )
     t = move(t, {"mpo_crane_lower": lower_put})
     timeline.hand_over(t, run.puck, "mpo_turntable", station="MPO")
-    t = move(t, {"mpo_crane_lower": 0.0})
+    t = move(t + RELEASE_S, {"mpo_crane_lower": 0.0})
     move(t, run.poses["MPO"]["idle"])
     return t
 
@@ -547,6 +550,7 @@ def deliver(run: Run, start: float, in_bin: Vector) -> None:
     )
     t = move(t, {"vgr_lift": lift})
     timeline.hand_over(t, run.puck, "vgr_extend", station="VGR")
+    t += GRIP_S
     timeline.mark("puck_from_bin", t)
     t = run.vgr_up(t)
     timeline.mark("vgr_leaves_bin", t)
@@ -587,7 +591,7 @@ def deliver(run: Run, start: float, in_bin: Vector) -> None:
     timeline.hand_over(t, run.puck, "DPS", station="VGR")
     timeline.mark("puck_delivered", t)
     timeline.output = [t, run.puck]
-    t = run.vgr_up(t)
+    t = run.vgr_up(t + RELEASE_S)
     timeline.mark("vgr_parked_2", run.vgr_home(t))
     timeline.move_slowly(t, 2.0, run.poses["SSC"]["default"])
 
