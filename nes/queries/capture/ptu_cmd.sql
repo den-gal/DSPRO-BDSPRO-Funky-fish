@@ -1,0 +1,34 @@
+-- Commands sent to the camera mount; home and stop carry no degree.
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
+
+CREATE LOGICAL SOURCE PTU_CMD(
+    "ts" VARSIZED NOT NULL,
+    "cmd" VARSIZED NOT NULL,
+    "degree" INT64
+);
+
+CREATE PHYSICAL SOURCE FOR PTU_CMD TYPE MQTT SET(
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'o/ptu' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
+    'JSON' AS "INPUT_FORMATTER"."TYPE"
+);
+
+CREATE SINK PTU_CMD_SINK(
+    "ts" VARSIZED NOT NULL,
+    "cmd" VARSIZED NOT NULL,
+    "degree" INT64
+) TYPE File SET(
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${NES_SINK_DIR}/factory_ptu_cmd.jsonl' AS "FILE_SINK"."FILE_PATH",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
+);
+
+SELECT
+    "ts",
+    "cmd",
+    "degree"
+FROM PTU_CMD
+INTO PTU_CMD_SINK;

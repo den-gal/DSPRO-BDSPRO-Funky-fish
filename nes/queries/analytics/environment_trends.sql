@@ -9,8 +9,9 @@
 -- placeholder time 1601-01-01 that the factory sent during a failure (it cannot be converted).
 --
 -- Broker address (used by every source and sink in this file):
---   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
---   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
+--   set in .env: FACTORY_BROKER_URI for sources, TWIN_BROKER_URI for MQTT sinks. Submit via nes.render (nes/README.md).
+
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
 
 CREATE LOGICAL SOURCE BME680_TREND(
     "ts" VARSIZED NOT NULL,
@@ -20,10 +21,11 @@ CREATE LOGICAL SOURCE BME680_TREND(
     "iaq" FLOAT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR BME680_TREND TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/bme680' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'i/bme680' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -44,10 +46,11 @@ CREATE SINK TWIN_ENV_TRENDS(
     "iaq_max" FLOAT64 NOT NULL,
     "samples" UINT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/analytics/environment' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${TWIN_BROKER_URI}' AS "MQTT_SINK"."SERVER_URI",
+    'twin/analytics/environment' AS "MQTT_SINK"."TOPIC",
+    1 AS "MQTT_SINK"."QOS",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT start AS "start_ms", end AS "end_ms",
@@ -67,10 +70,11 @@ CREATE LOGICAL SOURCE LDR_TREND(
     "br" FLOAT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR LDR_TREND TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/ldr' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'i/ldr' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -82,10 +86,11 @@ CREATE SINK TWIN_BRIGHTNESS_TRENDS(
     "br_max" FLOAT64 NOT NULL,
     "samples" UINT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/analytics/brightness' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${TWIN_BROKER_URI}' AS "MQTT_SINK"."SERVER_URI",
+    'twin/analytics/brightness' AS "MQTT_SINK"."TOPIC",
+    1 AS "MQTT_SINK"."QOS",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT start AS "start_ms", end AS "end_ms",

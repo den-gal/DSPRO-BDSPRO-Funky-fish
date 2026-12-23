@@ -3,8 +3,7 @@
 --   (rt, rh, gr are always 0 and are dropped), plus status labels -> twin/environment/bme680
 -- i/ldr: br = brightness %, ldr = raw resistance (FLOAT64: the recorded datasets store it as 1136.0) -> twin/environment/ldr
 -- Broker address (used by every source and sink in this file):
---   home (Mosquitto in Docker on the Mac, NES in another container): tcp://host.docker.internal:1883
---   factory (TP-Link_8C59 Wi-Fi):                                    tcp://192.168.0.10:1883
+--   set in .env: FACTORY_BROKER_URI for sources, TWIN_BROKER_URI for MQTT sinks. Submit via nes.render (nes/README.md).
 -- Every result carries the factory time twice: "ts" (original string) and "ts_ms" (Unix epoch milliseconds).
 -- NES may put several result lines into one MQTT message: split the payload by lines before json.loads.
 
@@ -17,6 +16,8 @@
 -- time "1601-01-01T00:00:00.000Z". CASTTOUNIXTS cannot convert times before 1970 and the whole query failed,
 -- so every query drops messages with that placeholder time before converting "ts".
 
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
+
 CREATE LOGICAL SOURCE BME680(
     "ts" VARSIZED NOT NULL,
     "t" FLOAT64 NOT NULL,
@@ -26,10 +27,11 @@ CREATE LOGICAL SOURCE BME680(
     "aq" UINT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR BME680 TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/bme680' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'i/bme680' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -45,10 +47,11 @@ CREATE SINK TWIN_BME680(
     "h_status" VARSIZED NOT NULL,
     "iaq_status" VARSIZED NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/environment/bme680' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${TWIN_BROKER_URI}' AS "MQTT_SINK"."SERVER_URI",
+    'twin/environment/bme680' AS "MQTT_SINK"."TOPIC",
+    1 AS "MQTT_SINK"."QOS",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "t", "h", "p", "iaq", "aq",
@@ -71,10 +74,11 @@ CREATE LOGICAL SOURCE LDR(
     "ldr" FLOAT64 NOT NULL
 );
 CREATE PHYSICAL SOURCE FOR LDR TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SOURCE"."SERVER_URI",
-    'i/ldr' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'i/ldr' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -84,10 +88,11 @@ CREATE SINK TWIN_LDR(
     "br" FLOAT64 NOT NULL,
     "ldr" FLOAT64 NOT NULL
 ) TYPE MQTT SET(
-    'tcp://host.docker.internal:1883' AS "SINK"."SERVER_URI",
-    'twin/environment/ldr' AS "SINK"."TOPIC",
-    1 AS "SINK"."QOS",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${TWIN_BROKER_URI}' AS "MQTT_SINK"."SERVER_URI",
+    'twin/environment/ldr' AS "MQTT_SINK"."TOPIC",
+    1 AS "MQTT_SINK"."QOS",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT "ts", CASTTOUNIXTS("ts") AS "ts_ms", "br", "ldr"

@@ -1,5 +1,5 @@
 -- Photoresistor wired to the TXT controller.
-CREATE WORKER 'localhost:8080' SET ('localhost:19090' AS DATA);
+CREATE WORKER '${NES_WORKER_GRPC}' SET ('${NES_WORKER_DATA}' AS DATA);
 
 CREATE LOGICAL SOURCE LDR(
     "ts" VARSIZED NOT NULL,
@@ -8,11 +8,11 @@ CREATE LOGICAL SOURCE LDR(
 );
 
 CREATE PHYSICAL SOURCE FOR LDR TYPE MQTT SET(
-    'localhost:8080' AS "SOURCE"."HOST",
-    'tcp://localhost:11883' AS "SOURCE"."SERVER_URI",
-    'i/ldr' AS "SOURCE"."TOPIC",
-    2 AS "SOURCE"."QOS",
-    100 AS "SOURCE"."FLUSH_INTERVAL_MS",
+    '${NES_WORKER_GRPC}' AS "SOURCE"."HOST",
+    '${FACTORY_BROKER_URI}' AS "MQTT_SOURCE"."SERVER_URI",
+    'i/ldr' AS "MQTT_SOURCE"."TOPIC",
+    2 AS "MQTT_SOURCE"."QOS",
+    100 AS "MQTT_SOURCE"."FLUSH_INTERVAL_MS",
     'JSON' AS "INPUT_FORMATTER"."TYPE"
 );
 
@@ -21,9 +21,9 @@ CREATE SINK LDR_SINK(
     "br" FLOAT64 NOT NULL,
     "ldr" UINT64 NOT NULL
 ) TYPE File SET(
-    'localhost:8080' AS "SINK"."HOST",
-    'fisher_sink/factory_ldr.jsonl' AS "SINK"."FILE_PATH",
-    'JSON' AS "SINK"."OUTPUT_FORMAT"
+    '${NES_WORKER_GRPC}' AS "SINK"."HOST",
+    '${NES_SINK_DIR}/factory_ldr.jsonl' AS "FILE_SINK"."FILE_PATH",
+    'JSON' AS "OUTPUT_FORMATTER"."TYPE"
 );
 
 SELECT
