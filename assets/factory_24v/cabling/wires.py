@@ -93,6 +93,14 @@ def bundle(name: str, parent: bpy.types.Object, points: Sequence[Point], colours
         kit.tube(f"{name}_{index + 1}", parent, course, radius, f"coded_{colour}", sides=SIDES, step=1000.0)
 
 
+def band(name: str, parent: bpy.types.Object, rows: Sequence[tuple[Point, Point, Point]], colours: Sequence[str]) -> None:
+    """A flat cable that does not stay flat: a clip folds it along its middle, and its two halves lie on each other from there on. rows: along
+    the cable, its middle, and the step from each wire to the next in the first and in the second half."""
+    for index, colour in enumerate(colours):
+        aside = index - (len(colours) - 1) / 2
+        wire(f"{name}_{index + 1}", parent, [Vector(middle) + aside * Vector(second if aside > 0 else first) for middle, first, second in rows], colour)
+
+
 @dataclass(frozen=True)
 class Hanging:
     """A flat cable between a fixed and a moving point. A point is (node it rides with, place of the wire pivot in the exported

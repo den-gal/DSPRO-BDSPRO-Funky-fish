@@ -82,6 +82,20 @@ class Tee:
         return Port(tuple(Vector(self.centre) + reach * Vector(way)), way, lead=5.0)
 
 
+@dataclass(frozen=True)
+class Straight:
+    """Black adapter on the side of a cylinder: a block, then a thin nipple in line with it (photo 5)."""
+
+    foot: Point
+    out: Point
+
+    @property
+    def port(self) -> Port:
+        return Port(tuple(Vector(self.foot) + (STRAIGHT_BLOCK + STRAIGHT_NIPPLE) * Vector(self.out)), self.out, lead=1.0)
+
+
+# Photo 5, cut with the height of the cylinders; +-0.7.
+STRAIGHT_BLOCK, STRAIGHT_NIPPLE, STRAIGHT_HALF = 8.0, 4.4, 2.6
 # Shapes read off the CAD (36915_winkelanschluss, 31642_T_stuck).
 ELBOW_OVER, ELBOW_CORNER, ELBOW_ARM = 3.0, 6.0, 9.0
 ELBOW_SOCKET_RADIUS, ELBOW_NIPPLE_RADIUS = 2.5, 1.15
@@ -114,12 +128,13 @@ SLD_T2_ELBOW = Port((386.3, -80.0, 104.1), PLUS_Y, lead=5.0)
 SLD_VALVE_WHITE_TOP, SLD_VALVE_WHITE_SIDE = _valve((412.7, -47.0, 98.1), UP, PLUS_X)
 SLD_VALVE_RED_TOP, SLD_VALVE_RED_SIDE = _valve((427.7, -92.0, 98.1), UP, PLUS_X)
 SLD_VALVE_BLUE_TOP, SLD_VALVE_BLUE_SIDE = _valve((397.7, -107.0, 98.1), UP, PLUS_X)
-# Tips of the CAD elbows at the back of the ejector cylinders. Photo 1 shows the hoses leave them towards the belt.
-SLD_EJECTOR_WHITE = Port((432.7, -137.5, 123.1), MINUS_X, lead=5.0)
-SLD_EJECTOR_RED = Port((432.7, -197.5, 123.1), MINUS_X, lead=5.0)
-SLD_EJECTOR_BLUE = Port((432.7, -257.5, 123.1), MINUS_X, lead=5.0)
-# The elbow of the red one points down: with it to the front, photo 1 would show the hose below the sign.
-SLD_WHITE_OUT, SLD_BLUE_OUT = (Elbow(side, MINUS_Y) for side in (SLD_VALVE_WHITE_SIDE, SLD_VALVE_BLUE_SIDE))
+# At the back of the ejector cylinders straight adapters point to the oven, and the hoses hang from them in a bow towards the belt
+# (photo 5 with photo 1, gaps below 0.2; the CAD has elbows there, which stations/sld.py leaves out).
+SLD_EJECTOR_WHITE = Straight((439.8, -148.9, 123.1), PLUS_Y)
+SLD_EJECTOR_RED = Straight((439.8, -208.9, 123.1), PLUS_Y)
+SLD_EJECTOR_BLUE = Straight((441.0, -266.5, 123.1), PLUS_Y)
+# Their elbows point down, two of them a little to the front (photo 5, +-10 degrees).
+SLD_WHITE_OUT, SLD_BLUE_OUT = Elbow(SLD_VALVE_WHITE_SIDE, (0.0, -0.34, -0.94)), Elbow(SLD_VALVE_BLUE_SIDE, (0.0, -0.5, -0.866))
 SLD_RED_OUT = Elbow(SLD_VALVE_RED_SIDE, DOWN)
 
 SLD_ROUTES = (
@@ -127,7 +142,8 @@ SLD_ROUTES = (
     # The supply hoses stand in small arcs over the valves, tops at z 126 to 130: photos 1 and 3 triangulated where both show
     # them (+-2), photo 1 cut with the plane through the two nipples where the sign hides them in photo 3 (+-4).
     Route("sld_t1_valve_white", SLD_T1_TOP, SLD_VALVE_WHITE_TOP, ((413.5, -37.8, 130.0),)),
-    Route("sld_t1_t2", SLD_T1_ELBOW, SLD_T2_ELBOW, ((395.2, -49.0, 104.8), (389.0, -62.5, 104.8))),
+    # It hangs down to the plate and comes to the second one from above (photo 5; photo 3 shows the middle, gap 0).
+    Route("sld_t1_t2", SLD_T1_ELBOW, SLD_T2_ELBOW, ((399.0, -49.0, 97.0), (394.0, -55.0, 80.0), (391.5, -61.5, 74.6), (390.0, -69.2, 77.5), (389.4, -73.4, 88.8), (388.8, -75.6, 104.0), (388.0, -80.0, 113.4), (387.2, -86.6, 111.0))),
     Route(
         "sld_t2_valve_red",
         SLD_T2_RIGHT,
@@ -136,57 +152,66 @@ SLD_ROUTES = (
     ),
     Route("sld_t2_valve_blue", SLD_T2_TOP, SLD_VALVE_BLUE_TOP, ((398.4, -97.8, 130.0),)),
     # From the elbows of the valves flat over the plate, the two longer ones through the clips of the CAD (x 413.7 at y
-    # -163.5; x 398.7 at y -163.5 and -223.5), then up behind the cylinder and level to its elbow. On the plate: photo 3
-    # cut with its height, photo 1 agrees; the way up: triangulated (+-2).
+    # -163.5; x 398.7 at y -163.5 and -223.5), then up to the adapters. On the plate: photo 5 cut with its height; the way up: photos 1
+    # and 5, gaps below 0.2.
     Route(
         "sld_valve_white_ejector",
         SLD_WHITE_OUT.port,
-        SLD_EJECTOR_WHITE,
+        SLD_EJECTOR_WHITE.port,
         (
-            (444.5, -76.0, 77.0),
-            (444.0, -93.0, 75.0),
-            (441.0, -107.0, 76.5),
-            (435.5, -112.5, 77.5),
-            (426.0, -118.5, 79.0),
-            (419.0, -121.5, 87.0),
-            (417.6, -124.5, 103.0),
-            (422.5, -131.0, 113.5),
+            (435.6, -62.0, 76.0),
+            (438.6, -72.0, 74.0),
+            (440.6, -86.9, 74.0),
+            (441.4, -100.6, 75.0),
+            (440.5, -111.0, 81.5),
+            (445.1, -114.4, 90.2),
+            (447.2, -118.6, 99.4),
+            (445.6, -126.0, 111.4),
+            (442.0, -133.0, 119.6),
         ),
     ),
     Route(
         "sld_valve_red_ejector",
         SLD_RED_OUT.port,
-        SLD_EJECTOR_RED,
+        SLD_EJECTOR_RED.port,
         (
-            (454.0, -95.0, 73.8),
-            (446.0, -99.5, 74.0),
-            (438.5, -106.0, 75.0),
-            (432.5, -116.5, 75.0),
-            (426.5, -127.5, 75.0),
-            (417.0, -147.0, 75.0),
-            (413.7, -163.5, 76.0),
-            (414.0, -173.5, 82.0),
-            (414.5, -183.0, 90.5),
-            (417.0, -192.0, 104.0),
-            (424.5, -197.0, 116.5),
+            (450.2, -98.0, 74.0),
+            (444.2, -102.8, 74.0),
+            (432.1, -106.6, 74.0),
+            (421.0, -111.4, 74.0),
+            (414.6, -117.5, 74.0),
+            (413.2, -128.2, 74.0),
+            (412.6, -142.4, 74.2),
+            (413.7, -160.5, 77.5),
+            (414.1, -171.9, 81.9),
+            (415.2, -181.4, 89.1),
+            (416.5, -189.2, 98.7),
+            (419.6, -194.0, 107.9),
+            (425.4, -195.6, 114.9),
+            (433.0, -194.6, 120.0),
         ),
     ),
     Route(
         "sld_valve_blue_ejector",
         SLD_BLUE_OUT.port,
-        SLD_EJECTOR_BLUE,
+        SLD_EJECTOR_BLUE.port,
         (
-            (428.5, -125.0, 87.0),
-            (422.0, -127.0, 77.5),
-            (415.0, -132.0, 75.0),
-            (406.0, -145.0, 75.0),
-            (398.7, -163.5, 76.0),
-            (398.7, -195.0, 75.0),
-            (398.7, -223.5, 76.0),
-            (401.5, -235.0, 82.0),
-            (408.0, -245.5, 92.0),
-            (415.5, -253.0, 105.0),
-            (424.5, -257.0, 116.5),
+            (417.4, -114.6, 79.6),
+            (418.9, -120.4, 78.4),
+            (422.1, -128.7, 77.8),
+            (418.6, -136.1, 77.0),
+            (408.0, -147.0, 75.0),
+            (398.7, -163.5, 75.6),
+            (392.0, -180.3, 74.4),
+            (391.8, -196.0, 74.0),
+            (394.0, -210.0, 74.4),
+            (398.7, -223.5, 76.4),
+            (403.0, -234.5, 80.0),
+            (410.0, -243.5, 85.0),
+            (418.0, -250.0, 92.5),
+            (426.0, -253.4, 101.0),
+            (434.8, -253.2, 110.7),
+            (439.4, -252.6, 117.6),
         ),
     ),
 )
@@ -294,7 +319,7 @@ MPO_ROUTES = (
         ((101.0, 206.0, 116.0), (100.0, 198.0, 132.0), (107.0, 200.0, 143.0), (112.5, 208.0, 132.0)),
     ),
     # Out of the oven behind its post, through the clip at the foot of the CAD tower, up through the clip on the
-    # block of the valve (triangulated 307, 301, 98) and in a loop down to the valve (web still DAqP 1:04).
+    # block of the valve (triangulated 307, 301, 98) and in a loop down to the valve (web still DAqP 1:04; from the tower on photo 5).
     Route(
         "mpo_ta_ejector_valve",
         MPO_TA.port(UP),
@@ -309,13 +334,16 @@ MPO_ROUTES = (
             (180.0, 256.5, 77.0),
             (204.0, 256.5, 77.0),
             (245.0, 257.0, 76.0),
-            (288.0, 260.0, 77.0),
-            (304.0, 272.0, 81.0),
-            (307.0, 290.0, 90.0),
-            (307.5, 301.0, 98.0),
-            (309.0, 303.0, 121.0),
-            (304.0, 311.0, 141.0),
-            (294.0, 320.0, 135.0),
+            (286.0, 262.0, 75.0),
+            (299.0, 274.0, 73.4),
+            (304.6, 288.0, 73.4),
+            (306.0, 299.0, 78.6),
+            (307.0, 303.4, 89.3),
+            (307.0, 304.1, 103.0),
+            (306.0, 305.0, 117.3),
+            (304.0, 308.0, 129.0),
+            (299.4, 314.0, 138.0),
+            (294.6, 320.0, 136.0),
         ),
     ),
     Route(
@@ -362,6 +390,7 @@ ELBOWS = {
     "elbow_mpo_vacuum": MPO_VACUUM_OUT,
     "elbow_mpo_ejector": MPO_EJECTOR_PISTON,
 }
+STRAIGHTS = {"adapter_sld_white": SLD_EJECTOR_WHITE, "adapter_sld_red": SLD_EJECTOR_RED, "adapter_sld_blue": SLD_EJECTOR_BLUE}
 TEES = {"tee_mpo_supply": MPO_TA, "tee_mpo_door": MPO_DOOR_TEE}
 
 # --- Hoses that move with the joints of the stations (docs/factory_model/joints.md) --------------------------------
@@ -411,8 +440,10 @@ VGR_VACUUM_FLEX = (
         "VGR", (98.8, -58.5, 76.5), (106.4, -81.5, 76.5), (111.8, -105.0, 75.6), (114.5, -134.0, 76.0), (108.5, -156.0, 74.0), (90.0, -170.5, 74.0)
     ),
     *riding("VGR", (66.0, -166.0, 74.0), (50.0, -158.0, 78.0), (46.2, -155.9, 95.0)),
-    *riding("vgr_rotate", (45.0, -158.0, 118.0), (36.0, -178.0, 150.0), (21.0, -178.0, 182.0)),
-    *riding("vgr_lift", (3.0, -80.0, 217.0), (12.0, -61.0, 231.0), (26.0, -62.0, 247.0), (41.0, -76.0, 262.0)),
+    # Out of the middle of the turntable to the clip on the back of the left profile (parts/detail_vgr.py), and from there up to the arm
+    # (photos 4 and 5, gaps 0).
+    *riding("vgr_rotate", (45.0, -157.0, 118.0), (36.0, -143.0, 134.0), (24.0, -127.0, 143.0), (13.0, -121.0, 150.0), (5.5, -120.0, 161.0), (3.7, -115.5, 173.0)),
+    *riding("vgr_lift", (2.6, -79.5, 216.6), (12.0, -61.0, 231.0), (26.0, -62.0, 247.0), (41.0, -76.0, 262.0)),
     *riding("vgr_lift", *ARM_CLIPS),
     *riding("vgr_lift", (41.0, -278.0, 252.0)),
     # The way up into the loop stays behind when the arm goes out: the loop gets longer and flatter, not the hose.
@@ -563,6 +594,15 @@ def draw_elbow(name: str, parent: bpy.types.Object, elbow: Elbow, origin: Vector
     kit.cylinder(f"{name}_nipple", parent, tuple(corner), tuple(corner + ELBOW_ARM * turn), ELBOW_NIPPLE_RADIUS, "ft_black", segments=10)
 
 
+def draw_straight(name: str, parent: bpy.types.Object, piece: Straight) -> None:
+    foot, out, half = Vector(piece.foot), Vector(piece.out), STRAIGHT_HALF
+    aside = Vector((half * (1.0 - abs(out.x)), half * (1.0 - abs(out.y)), half))
+    ends = (foot, foot + STRAIGHT_BLOCK * out)
+    low, high = (Vector(tuple(pick(a, b) for a, b in zip(*ends))) for pick in (min, max))
+    kit.box(f"{name}_block", parent, tuple(low - aside), tuple(high + aside), "ft_black", bevel=0.5)
+    kit.cylinder(f"{name}_nipple", parent, tuple(ends[1]), piece.port.tip, ELBOW_NIPPLE_RADIUS, "ft_black", segments=10)
+
+
 def draw_tee(name: str, parent: bpy.types.Object, tee: Tee) -> None:
     centre, bar, leg = Vector(tee.centre), Vector(tee.bar), Vector(tee.leg)
     kit.cylinder(f"{name}_bar", parent, tuple(centre - TEE_HALF * bar), tuple(centre + TEE_HALF * bar), TEE_RADIUS, "ft_blue", segments=12)
@@ -594,6 +634,8 @@ def build(factory: bpy.types.Object) -> None:
     fittings = kit.group("HOSE_FITTINGS", pneumatics, "elbows 36915 and T-pieces 31642 the CAD lacks; shape of those it has")
     for name, tee in TEES.items():
         draw_tee(name, fittings, tee)
+    for name, piece in STRAIGHTS.items():
+        draw_straight(name, fittings, piece)
     for name, elbow in ELBOWS.items():
         rides = elbow.node is not None and elbow.node in bpy.data.objects
         draw_elbow(name, bpy.data.objects[elbow.node] if rides else fittings, elbow, Vector(joints.BY_NAME[elbow.node].origin) if rides else Vector())

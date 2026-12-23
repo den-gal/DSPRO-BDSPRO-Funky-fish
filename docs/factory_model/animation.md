@@ -241,5 +241,4 @@ uv run python assets/factory_24v/timelines/from_recording.py datasets/recorded/o
 - `check_motion.py` finds these contacts of the machines in an order:
   - the feeder and the crane of the oven press their end switches. This is real;
   - the saw is 3 mm in the puck while it works;
-  - on its way onto the belt the puck grazes the roof of the conveyor by 1 mm, for 0.1 s;
-  - the gripper grazes a lead at the roof of the warehouse conveyor by 1.5 mm, for less than 0.1 s.
+  - on its way onto the belt the puck grazes the roof of the conveyor by 1 mm, for 0.1 s.

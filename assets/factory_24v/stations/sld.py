@@ -66,16 +66,21 @@ FRONT_PLATE = ((327.4, -306.0, 115.7), (329.4, -291.0, 130.7))
 FEET_TURNED = {"Schnitt-Rotation5_17": "Y", "Importiert1_210": "Z", "Importiert1_77": "Z"}
 
 # The tunnel over the colour sensor. Where the CAD has a mosaic of plates, photos 1 and 3 show no seam but that in the raised strip
-# across the lid, so each side is drawn as one plate. On the lid the strips beside the raised one are smooth, the rest is dull like
-# bricks. In the middle of its front edge the lid is cut back.
+# across the lid, so the front and the left side are drawn as one plate; the right side shows the seams of the CAD (photo 5). On the lid
+# the strips beside the raised one are smooth, the rest is dull like bricks. In the middle of its front edge the lid is cut back.
 TUNNEL_LEFT_OUT = (
     *("Importiert1_310", "Importiert1_21", "Importiert1_45", "Importiert1_157"),
     *("Importiert1_278", "Importiert1_682", "Importiert1_148", "Importiert1_347"),
     *("Importiert1_89", "Importiert1_262", "Importiert1_372", "Importiert1_654", "Importiert1_14", "Importiert1_317", "Importiert1_193"),
 )
+# Width of a seam between two plates, mm (photo 5: a dark line of 0.5 to 1 pixels).
+SEAM = 0.25
 TUNNEL_PLATES = {
     "SLDTunnelLeft": ((314.2, -81.0, 115.6), (318.2, 24.0, 160.6), "ft_red_plate"),
-    "SLDTunnelRight": ((374.2, -81.0, 115.6), (378.2, 24.0, 160.6), "ft_red_plate"),
+    **{
+        f"SLDTunnelRight{index}": ((374.2, low + SEAM / 2, 115.6), (378.2, high - SEAM / 2, 160.6), "ft_red_plate")
+        for index, (low, high) in enumerate(((-81.0, -51.0), (-51.0, -36.0), (-36.0, -21.0), (-21.0, -6.0), (-6.0, 24.0)), 1)
+    },
     "SLDTunnelLidFront": ((316.2, -80.9, 158.0), (376.2, -51.0, 162.6), "ft_red"),
     "SLDTunnelLidFrontStrip": ((316.2, -51.0, 158.0), (376.2, -36.0, 162.6), "ft_red_plate"),
     "SLDTunnelLidBackStrip": ((316.2, -21.0, 158.0), (376.2, -6.0, 162.6), "ft_red_plate"),
@@ -88,10 +93,16 @@ TUNNEL_FRONT = (
 )
 TUNNEL_FRONT_Y, TUNNEL_BACK_Y = -83.0, -80.9
 
-# Photo 3: the hose between the two T-pieces runs straight and low along the belt, x 400 at y -34 to x 386 at y -85, so the
+# At the back of the ejector cylinders ours has straight adapters (parts/pneumatics.py, photo 5) where the CAD has elbows.
+EJECTOR_ELBOWS = ("Importiert1_246", "Importiert1_285", "Importiert1_76")
+# Photo 3: seen from above, the hose between the two T-pieces runs straight along the belt, x 400 at y -34 to x 386 at y -85, so the
 # elbow of the first T-piece points to the front and that of the second to the back; in the CAD both point up.
 # (part, corner of the elbow, turn about X)
 T_ELBOWS = (("Importiert1_359", (401.2, -28.5, 104.1), math.pi / 2), ("Importiert1_75", (386.3, -88.5, 104.1), -math.pi / 2))
+
+
+# The red plate before the lamp at the start of the belt has no hole (photo 5). It is as thick as the pin of the lamp behind it is long; mm.
+HOLED_PLATE, LAMP_PLATE = "Schnitt-Linear_austragen1_3", ((376.2, 69.0, 115.6), (381.0, 99.0, 130.6))
 
 
 def _turned_elbows(cad: Cad) -> list[Part]:
@@ -108,7 +119,7 @@ def _front_blocks(cad: Cad) -> list[Part]:
 
 
 def _node_of(part: Part) -> str | None:
-    if part.name in TUNNEL_LEFT_OUT:
+    if part.name in (*TUNNEL_LEFT_OUT, *EJECTOR_ELBOWS, HOLED_PLATE):
         return None
     return f"{part.node}Rod" if part.node in EJECTORS else part.node
 
@@ -161,7 +172,7 @@ def _front_ends(station: bpy.types.Object) -> None:
 
 
 def build(factory: bpy.types.Object, cad: Cad) -> None:
-    cad.must_match(names=(*(name for name, _, _ in T_ELBOWS), *BIN_FLOORS, FRONT_BLOCK_OF, *FEET_TURNED, *TUNNEL_LEFT_OUT, NIPPLE), nodes=(*EJECTORS, *LAMPS, *SENSORS, COMPRESSOR), articles_with=(GUIDE, HOUSING, fittings.COVER))
+    cad.must_match(names=(*(name for name, _, _ in T_ELBOWS), *BIN_FLOORS, FRONT_BLOCK_OF, *FEET_TURNED, *TUNNEL_LEFT_OUT, *EJECTOR_ELBOWS, HOLED_PLATE, NIPPLE), nodes=(*EJECTORS, *LAMPS, *SENSORS, COMPRESSOR), articles_with=(GUIDE, HOUSING, fittings.COVER))
     cad.parts = [_placed(part) for part in (*_turned_elbows(cad), *_front_blocks(cad))]
     added = {f"{name}Rod": (cad.nodes[name]["parent"], (ROD_X, y, ROD_Z)) for name, y in EJECTORS.items()}
     station = cad.station("SLD", factory, node_of=_node_of, shift=_shift, new_nodes={**added, FRONT_BLOCK: ("SLD", tuple(FRONT_BLOCK_AT[0]))}, paint=_paint)
@@ -185,4 +196,5 @@ def build(factory: bpy.types.Object, cad: Cad) -> None:
         begin, end, radius = GUIDE_PIN
         ends = [into @ (Vector((x, axle.middle.y, axle.middle.z)) * MM) / MM for x in (begin, end)]
         kit.cylinder(f"{axle.node}GuidePin", rod, *ends, radius, "ft_black", segments=16)["source"] = FROM_PHOTOS
+    kit.box("SLDLampPlate", station, *LAMP_PLATE, "ft_red", bevel=0.4)["source"] = FROM_PHOTOS
     kit.box("SLDFrontDividerPlate", station, *FRONT_PLATE, "ft_red_plate", bevel=0.4)["source"] = FROM_PHOTOS

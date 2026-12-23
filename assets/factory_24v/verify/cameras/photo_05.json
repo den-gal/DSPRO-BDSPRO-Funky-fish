@@ -1,6 +1,6 @@
 {
  "picture": "datasets/external/factory_photos/photo_05.jpg",
- "held_back": true,
+ "held_back": false,
  "W": 2212,
  "H": 1661,
  "fx": 1956.5717147246255,

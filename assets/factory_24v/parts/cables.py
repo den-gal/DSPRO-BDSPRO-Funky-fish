@@ -229,25 +229,20 @@ CODED = {
         [Via((104.2, -136.4, 76.1), (-0.85, -0.15, 0.5)), Via((102.4, -125.9, 79.3), (-0.45, -0.3, 0.84)), Via((102.1, -116.7, 82.5), (-0.45, -0.35, 0.82)), Via((102.1, -110.7, 82.9), (-0.45, -0.35, 0.82))],
     ),
     "VGR_board": ([*_from_header("VGR", 0, (0.0, -1.0)), (43.5, -33.0, 85.0), (50.0, -43.0, 81.0)],),
-    # Both cables of the sorting line fold into one pack beside the board, go round its front corner in a flat bow, and end at
-    # the first clip below the bins (photos 1 and 3, +-2).
+    # Both cables of the sorting line fold into one pack beside the board. Before the clip at its front corner they go on as BANDS.
     "SLD_1": (
         [*_from_header("SLD", 0, (1.0, 0.0)), (SLD_X + 7.0, -5.2, SLD_Z + 2.4), (SLD_X + 14.0, -6.0, SLD_Z + 5.4), (294.7, -6.8, 93.0)],
         Fold(3.0, over=False),
         [(292.4, -45.0, 84.0), (291.0, -62.0, 79.5), (290.8, -88.6, 74.4)],
         Fold(2.0),
-        [(262.0, -91.0, 75.8), (245.0, -93.5, 78.0), (228.0, -91.5, 76.5), (215.0, -90.4, 75.6)],
-        Fold(3.0, over=False),
-        [(215.5, -108.0, 75.6), Via((219.0, -121.0, 76.4), (0.8, 0.0, 0.6))],
+        [(272.0, -89.4, 75.2)],
     ),
     "SLD_2": (
         [*_from_header("SLD", 1, (1.0, 0.0)), (SLD_X + 7.0, -38.2, SLD_Z + 3.0), (291.0, -39.0, 94.0)],
         Fold(4.0, over=False),
         [(290.8, -62.0, 80.8), (290.2, -87.4, 73.2)],
         Fold(4.2),
-        [(262.0, -89.8, 77.0), (245.0, -91.8, 79.3), (228.0, -90.5, 77.9), (216.0, -89.4, 76.9)],
-        Fold(5.4, over=False),
-        [(216.5, -108.0, 73.6), Via((220.0, -121.0, 74.6), (0.8, 0.0, 0.6))],
+        [(272.0, -88.2, 76.4)],
     ),
     # Beside the turntable of the oven: it stands up in a loop over the front of the board, turns to +X on its edge, lies flat
     # beside the turntable and rises to the clip on the motor of the feeder; from there it drops before the saw tower to a
@@ -287,16 +282,39 @@ CODED = {
     # ones in a band 10 to 13 mm wide (photo 1).
     "delivery_start": ([Via(at, (0.55, 0.53, 0.64)) for at in ((-70.0, 244.0, 80.0), (-58.0, 222.0, 88.0), (-46.5, 200.5, 91.0), (-41.0, 191.0, 90.4))],),
     # To the delivery station: through the clip at the corner of the oven, beside the strut, under the SLD cable, and through
-    # three clips along the gripper plate. Photos 1 and 3 show it on its edge most of the way, as dark as a bundle beside the
-    # strut, and flat only before the last clip. +-3.
+    # three clips along the gripper plate, the last one at y -148.5. Photos 1 and 3 show it on its edge as far as there, as dark as a
+    # bundle beside the strut. Behind it it lies flat beside the black blocks (both edges in photos 3 and 4, gaps below 0.5). +-3.
     "delivery": (
         [
             Via((-46.5, 200.5, 90.0), (-0.6, -0.2, 0.75)), Via((-41.0, 191.0, 89.6), (-0.8, 0.0, 0.6)), Via((-38.0, 170.0, 82.0), (-0.95, 0.0, 0.3)),
             Via((-36.6, 140.0, 74.0), (-0.7, 0.0, 0.7)), Via((-36.2, 105.0, 71.0), (0.1, 0.0, 1.0)), Via((-36.2, 60.0, 70.0), (0.6, 0.0, 0.8)), Via((-35.6, 5.0, 70.0), (0.7, 0.0, 0.7)), Via((-34.8, -30.0, 73.0), (0.5, 0.0, 0.87)),
             Via((-34.0, -44.0, 76.5), (-0.1, -0.3, 0.95)), Via((-24.0, -56.0, 76.5), (-0.42, -0.49, 0.76)), Via((-11.0, -67.0, 76.5), (-0.4, -0.45, 0.8)), Via((-8.2, -78.0, 76.0), (0.3, 0.0, 0.95)), Via((-8.6, -110.0, 75.0), (0.6, 0.0, 0.8)),
-            Via((-8.6, -143.0, 76.0), (0.3, 0.0, 0.95)), Via((-6.6, -158.0, 77.0), (0.6, 0.0, 0.8)), Via((-1.5, -172.0, 78.0), (0.95, 0.0, 0.3)), Via((2.2, -190.0, 76.0), (0.8, 0.0, -0.6)),
-            Via((5.8, -208.0, 74.6), (0.95, 0.0, 0.3)), Via((9.0, -226.0, 75.0), (0.85, 0.0, 0.5)), Via((9.0, -240.0, 78.0), (0.6, 0.0, 0.8)), Via((8.0, -252.0, 80.0), (0.4, 0.0, 0.9)),
+            Via((-7.4, -148.5, 77.5), (0.3, 0.0, 0.95)), Via((-4.6, -160.0, 80.8), (0.7, 0.0, 0.7)), Via((-0.4, -173.0, 83.3), (0.9, 0.0, 0.4)), Via((3.4, -187.5, 82.4), (0.95, 0.0, 0.3)),
+            Via((6.1, -201.0, 81.6), (0.99, 0.0, -0.1)), Via((7.8, -215.0, 80.8), (0.98, 0.0, -0.15)), Via((8.9, -227.0, 80.0), (0.97, 0.0, -0.1)), Via((9.0, -240.0, 79.8), (0.9, 0.0, 0.3)), Via((8.0, -252.0, 80.0), (0.5, 0.0, 0.85)),
         ],
+    ),
+}
+# The two cables of the sorting line from the board to the first clip below the bins: the clip at the corner of the board folds them along
+# their middle, and so they go round in a bow, both edges up (photos 1, 3 and 4; +-3).
+# (middle, step from wire to wire in the first and in the second half)
+BANDS = {
+    "SLD_1": (
+        ((274.0, -89.4, 75.2), (0.0, 1.27, 0.0), (0.0, 1.27, 0.0)), ((264.0, -89.2, 75.2), (0.0, 0.95, -0.1), (0.0, 0.95, 0.2)),
+        ((256.0, -89.0, 74.0), (0.0, 0.5, -0.45), (0.0, 0.35, 0.6)), ((248.8, -89.0, 73.2), (0.0, 0.22, -0.75), (0.0, 0.16, 0.8)),
+        ((240.0, -88.8, 73.2), (0.0, 0.2, -0.9), (0.0, 0.14, 0.92)), ((230.0, -88.2, 73.2), (0.0, 0.2, -0.92), (0.0, 0.14, 0.92)),
+        ((222.0, -88.6, 73.2), (-0.03, 0.2, -0.92), (-0.02, 0.14, 0.92)), ((215.5, -91.6, 73.2), (-0.1, 0.17, -0.92), (-0.07, 0.12, 0.92)),
+        ((213.2, -97.6, 73.2), (-0.2, 0.0, -0.92), (-0.14, 0.0, 0.92)), ((214.0, -105.4, 73.2), (-0.19, -0.05, -0.9), (-0.13, -0.04, 0.9)),
+        ((216.0, -113.0, 73.4), (-0.17, -0.1, -0.8), (-0.12, -0.07, 0.8)), ((218.6, -119.6, 73.8), (-0.14, -0.14, -0.65), (-0.1, -0.1, 0.65)),
+        ((220.4, -125.6, 74.2), (-0.1, -0.1, -0.5), (-0.07, -0.07, 0.5)),
+    ),
+    "SLD_2": (
+        ((274.0, -88.2, 76.4), (0.0, 1.27, 0.0), (0.0, 1.27, 0.0)), ((264.0, -88.0, 76.4), (0.0, 0.95, -0.1), (0.0, 0.95, 0.2)),
+        ((256.0, -86.8, 75.2), (0.0, 0.5, -0.45), (0.0, 0.35, 0.6)), ((248.8, -86.6, 74.2), (0.0, 0.22, -0.75), (0.0, 0.16, 0.8)),
+        ((240.0, -86.2, 74.2), (0.0, 0.2, -0.9), (0.0, 0.14, 0.92)), ((229.6, -85.6, 74.2), (0.0, 0.2, -0.92), (0.0, 0.14, 0.92)),
+        ((221.0, -86.0, 74.2), (-0.03, 0.2, -0.92), (-0.02, 0.14, 0.92)), ((213.0, -89.6, 74.2), (-0.1, 0.17, -0.92), (-0.07, 0.12, 0.92)),
+        ((210.0, -97.4, 74.2), (-0.2, 0.0, -0.92), (-0.14, 0.0, 0.92)), ((211.0, -106.6, 74.2), (-0.19, -0.05, -0.9), (-0.13, -0.04, 0.9)),
+        ((213.6, -115.0, 74.4), (-0.17, -0.1, -0.8), (-0.12, -0.07, 0.8)), ((216.8, -121.8, 74.8), (-0.14, -0.14, -0.65), (-0.1, -0.1, 0.65)),
+        ((219.0, -127.2, 75.0), (-0.1, -0.1, -0.5), (-0.07, -0.07, 0.5)),
     ),
 }
 # Flat band of the delivery station, off the TXT and across the front of the bay behind the light barrier: white at the back
@@ -310,7 +328,7 @@ BAND = {
 }
 # Wires of a coded cable, conductor 1 first; the others have fourteen. Two do not follow the colour code on the side that photo 1
 # shows, so their colours are read there.
-CODED_WIRES = {"HBW_front": colours(0, 4), "VGR": colours(1, 8), "VGR_second": colours(9, 6), "VGR_board": colours(0, 8), "MPO_turntable": colours(0, 10), "MPO_board": colours(0, 10), "SSC_lamps": tuple(f"strand_{name}" for name in ("red", "brown", "black", "black", "grey", "black", "brown", "red", "brown", "orange")), "delivery": colours(0, 9), "delivery_start": tuple(f"strand_{name}" for name in ("white", "black", "brown", "grey", "brown", "grey", "white", "grey"))}
+CODED_WIRES = {"HBW_front": colours(0, 4), "VGR": colours(1, 8), "VGR_second": colours(9, 6), "VGR_board": colours(0, 8), "MPO_turntable": colours(0, 10), "MPO_board": colours(0, 10), "SSC_lamps": tuple(f"strand_{name}" for name in ("orange", "brown", "black", "black", "grey", "white", "black", "brown", "orange", "brown")), "delivery": colours(0, 9), "delivery_start": tuple(f"strand_{name}" for name in ("white", "black", "brown", "grey", "brown", "grey", "white", "grey"))}
 # Their first wire is on the right at the start, that of the others on the left.
 FIRST_ON_THE_RIGHT = ("VGR", "VGR_second")
 
@@ -381,9 +399,20 @@ BUNDLES = {
     "MPO_sensor_1": (("violet", "blue"), ((305.2, 126.5, 142.2), (305.8, 125.6, 147.0), (308.8, 121.6, 149.4), (312.0, 119.0, 146.4), (313.6, 118.0, 138.6), (311.9, 118.0, 129.0))),
     "MPO_sensor_1_green": (("green",), ((305.2, 116.5, 142.2), (306.2, 116.6, 146.8), (309.8, 116.8, 147.8), (312.2, 117.0, 143.4), (311.5, 117.0, 136.0), (309.8, 117.0, 129.0))),
     "MPO_sensor_1_back": (("orange", "white"), ((301.7, 130.0, 128.9), (299.0, 130.0, 135.0), (293.6, 130.0, 137.2), (289.0, 130.0, 135.0), (286.4, 130.0, 129.4))),
-    "MPO_lamp": (("grey", "white"), ((374.0, 97.9, 142.2), (374.2, 99.8, 147.2), (375.9, 105.6, 150.4), (380.0, 116.0, 150.4), (386.6, 126.6, 146.8), (389.4, 131.4, 143.0), (389.7, 132.6, 139.0))),
-    "MPO_lamp_other": (("white",), ((393.6, 124.3, 137.8), (393.0, 122.8, 142.0), (389.4, 119.6, 146.0), (382.6, 114.0, 149.0))),
-    "MPO_lamp_down": (("blue", "green"), ((374.0, 87.9, 142.2), (375.4, 88.8, 146.6), (378.1, 91.0, 145.0), (380.6, 92.6, 139.4), (384.0, 94.0, 134.0), (386.7, 95.0, 128.8), (387.5, 96.0, 118.0))),
+    # The lamp of the light barrier before the tunnel: along the side of the belt to the valves, held by two clips (photo 5, cut with that
+    # side; +-1.5).
+    "MPO_lamp_blue": (("blue",), ((372.0, 85.8, 143.4), (373.6, 86.6, 148.0), (377.6, 89.4, 149.4), (381.0, 91.7, 145.2), (382.2, 91.6, 138.0), (382.2, 88.6, 130.0))),
+    "MPO_lamp_green": (("green",), ((372.0, 95.8, 143.6), (373.4, 97.4, 148.2), (377.6, 99.2, 148.6), (381.6, 97.6, 143.0), (382.8, 94.0, 135.4), (382.4, 89.4, 129.4))),
+    "MPO_lamp_long": (("blue", "green"), ((382.2, 89.0, 129.6), (382.2, 83.4, 123.0), (382.0, 77.1, 117.6), (381.6, 69.5, 112.4), (381.2, 63.3, 109.0), (381.2, 52.6, 105.6), (380.4, 44.0, 102.8), (380.0, 38.4, 102.9), (380.0, 27.5, 104.1), (380.0, 9.3, 105.2), (380.0, 0.2, 104.4), (381.0, -11.7, 103.8), (383.6, -18.0, 101.8), (384.4, -23.2, 97.4), (384.8, -30.3, 91.0), (385.4, -41.1, 81.1), (388.0, -49.0, 75.4), (395.0, -57.0, 73.4))),
+    # The lamp across the belt from its sensor (photo 5; the peak also in photos 1 and 3).
+    "MPO_far": (("white", "grey"), ((388.7, 116.5, 142.2), (389.8, 117.8, 147.6), (392.0, 121.4, 151.4), (394.0, 124.9, 151.4), (394.6, 128.7, 147.3), (395.4, 134.0, 138.4), (396.0, 136.9, 129.3), (396.4, 138.4, 120.1), (396.6, 138.2, 110.7), (396.6, 136.2, 100.3), (396.4, 131.9, 91.5), (396.0, 127.1, 85.6), (395.4, 123.4, 83.6), (394.4, 120.8, 85.6), (392.0, 119.4, 90.0), (385.0, 119.0, 90.6))),
+    "MPO_far_short": (("black",), ((388.7, 126.5, 142.2), (389.4, 125.8, 146.6), (391.8, 124.8, 149.8), (394.2, 126.4, 149.6))),
+    # Between the plugs of the motors: belt before the oven, feeder and saw (photo 5; +-2).
+    "MPO_belt_motor": (("white", "blue"), ((370.0, 297.2, 100.5), (374.6, 299.6, 101.0), (380.0, 304.0, 99.6), (385.0, 305.8, 97.4), (386.2, 301.6, 98.8))),
+    "MPO_belt_motor_down": (("blue", "green"), ((385.6, 302.0, 97.6), (385.0, 305.0, 92.0), (381.0, 304.6, 84.0), (374.0, 301.0, 76.0), (364.0, 298.0, 72.4))),
+    "MPO_feeder_motor": (("white", "black"), ((345.0, 266.0, 103.2), (345.6, 269.4, 102.4), (346.0, 270.8, 98.4), (345.6, 268.6, 94.0), (345.0, 264.0, 92.4))),
+    "MPO_saw_motor": (("violet", "grey"), ((252.0, 321.4, 195.6), (252.0, 324.6, 193.8), (252.0, 326.0, 189.5), (252.0, 325.6, 183.7), (252.0, 324.3, 175.1), (252.0, 321.5, 165.3), (252.0, 316.7, 155.4), (252.0, 311.4, 145.3), (252.0, 309.0, 125.0), (253.0, 310.0, 100.0), (256.0, 313.0, 76.0))),
+    "MPO_saw_motor_green": (("grey",), ((252.0, 321.6, 183.8), (252.4, 323.6, 185.4), (252.4, 325.4, 187.8))),
     # Colour sensor of the sorting line: up from the pack, through a clip on the edge of the belt, and over to its plugs.
     "SLD_tunnel": (
         ("green", "blue", "green"),
@@ -391,9 +420,10 @@ BUNDLES = {
     ),
     "SLD_tunnel_red": (("blue", "violet"), ((306.1, -127.8, 134.7), (306.0, -131.6, 141.0), (307.5, -132.6, 145.1), (311.2, -132.0, 148.0), (316.0, -129.4, 147.4), (317.8, -128.7, 142.2))),
     "SLD_tunnel_green": (("green", "brown"), ((307.5, -127.2, 134.3), (308.6, -130.0, 138.5), (310.7, -130.8, 141.5), (313.8, -135.0, 145.0), (317.0, -138.0, 146.0), (317.8, -138.7, 142.2))),
-    # Lamp across the belt from it, and the plugs of the compressor behind.
-    "SLD_far_lamp": (("white", "violet"), ((372.7, -128.7, 142.3), (373.8, -128.8, 146.8), (378.2, -129.6, 144.0), (380.4, -130.5, 134.0), (379.0, -130.5, 118.0))),
-    "SLD_far_lamp_green": (("white",), ((372.7, -138.7, 142.3), (374.0, -137.6, 146.4), (378.8, -134.0, 141.0), (380.4, -131.4, 131.0), (379.4, -130.5, 118.0))),
+    # Lamp across the belt from it, its wires along the side of the belt to the valves (photo 5, cut with that side; +-1.5), and the plugs of
+    # the compressor behind.
+    "SLD_far_lamp": (("white", "violet"), ((372.7, -128.7, 142.3), (373.8, -128.8, 146.8), (378.2, -128.6, 144.0), (380.6, -126.2, 138.0), (380.6, -123.0, 130.4), (380.2, -120.0, 118.9), (380.6, -116.4, 112.0), (381.2, -112.0, 108.6), (381.6, -104.5, 107.0), (381.0, -95.6, 103.0), (381.0, -88.4, 99.8), (381.6, -79.4, 97.4), (382.4, -70.4, 93.7), (383.4, -63.2, 88.6), (385.0, -57.6, 81.8), (388.0, -55.6, 75.6), (394.0, -58.0, 73.0))),
+    "SLD_far_lamp_green": (("white",), ((372.7, -138.7, 142.3), (374.0, -137.6, 146.4), (378.8, -134.0, 142.0), (380.8, -128.4, 135.0), (380.8, -123.8, 129.4))),
     "SLD_compressor_red": (("white",), ((442.4, -13.8, 101.4), (443.3, -19.3, 97.4), (441.8, -22.4, 87.7), (436.0, -22.0, 78.0))),
     "SLD_compressor_green": (("grey",), ((419.7, -13.8, 101.5), (422.3, -19.3, 97.0), (421.2, -21.9, 87.0), (424.0, -21.0, 78.0))),
     # Motor that turns the gripper robot (frames 16, 17, 28 and 29, cut at the height of the motor and of its strip, 113; photo 3
@@ -418,8 +448,10 @@ BUNDLES = {
     "VGR_compressor": (("black", "black"), ((100.4, -119.0, 84.6), (103.4, -124.0, 80.6), (112.0, -127.0, 78.4), (122.8, -128.0, 79.9))),
     # Delivery station: across the front of the bay (photos 1 and 3), and the pair of its light barrier.
     # The supply of the TXT: photo 3 shows both pairs as red wires that go on in green.
-    "DPS_plug_A1": (("red", "red"), ((95.4, -258.0, 83.0), (92.4, -254.5, 90.0), (90.4, -251.0, 95.4), (92.4, -248.4, 99.0), (99.6, -246.0, 99.4), (107.0, -243.6, 97.0), (112.6, -240.8, 93.8), (116.2, -240.8, 91.6), (116.6, -245.0, 91.0))),
-    "DPS_plug_A1_white": (("white",), ((93.0, -259.0, 82.0), (93.4, -252.0, 87.0), (97.4, -245.0, 91.0), (102.6, -241.4, 92.4), (106.2, -241.4, 91.6), (106.6, -245.0, 91.0))),
+    # Two red and two white wires: out of the backs of the plugs, to the left in two loops, through the clip and to the front (photos 3 and
+    # 4, gaps below 0.7; where they end in front is hidden).
+    "DPS_plug_A1": (("red", "red"), ((117.4, -229.0, 77.0), (116.4, -225.6, 76.0), (113.8, -221.5, 74.6), (110.0, -217.5, 73.0), (106.0, -214.5, 71.4), (101.2, -213.3, 70.4), (96.5, -215.0, 71.0), (92.6, -218.6, 72.0), (91.1, -225.6, 73.0), (93.1, -233.0, 74.9), (96.2, -238.7, 76.6), (96.8, -246.0, 77.6), (99.5, -251.0, 76.4), (104.6, -257.0, 75.0), (108.8, -265.0, 74.0), (111.0, -275.0, 73.0))),
+    "DPS_plug_A1_white": (("white", "white"), ((123.4, -229.0, 77.0), (120.5, -224.5, 75.0), (115.3, -221.4, 72.4), (111.2, -220.0, 70.4), (107.0, -220.1, 69.4), (102.6, -220.2, 69.0), (98.5, -221.7, 69.4), (94.4, -227.1, 71.1), (93.7, -232.4, 72.0), (94.6, -238.0, 74.6), (95.8, -246.0, 75.8), (98.5, -251.6, 74.8), (103.4, -258.0, 73.6), (107.4, -266.0, 72.6), (109.6, -275.0, 72.0))),
     "DPS_green": (("yellow", "green"), ((5.5, -268.0, 78.5), (9.0, -276.0, 77.4), (17.0, -281.0, 76.6), (30.0, -283.0, 76.4), (54.0, -284.0, 76.4), (72.0, -283.0, 77.0), (85.0, -279.4, 80.0), (91.0, -275.0, 81.0))),
     "DPS_white_end": (("white",), ((88.0, -273.4, 81.4), (92.4, -277.0, 82.0), (97.4, -280.4, 82.0), (104.0, -281.0, 82.0))),
     # Down beside the box of the light barrier at the entrance to its lamp (photo 1 with the plug in photo 3, gap 0.2).
@@ -438,15 +470,10 @@ BUNDLES = {
          (-164.0, -258.0, 76.0), (-150.0, -266.0, 74.8), (-135.0, -273.7, 72.0), (-122.9, -282.1, 72.0), (-115.2, -290.9, 76.5), (-108.2, -296.5, 87.0), (-97.1, -299.5, 100.2), (-88.6, -297.6, 104.4), (-85.1, -295.95, 100.1)),
     ),
     "HBW_photoresistor_green": (("green",), ((-197.2, -248.5, 164.6), (-192.2, -248.8, 163.6), (-189.4, -250.6, 157.0), (-189.4, -251.8, 146.0))),
-    "HBW_roof_green": (("green",), ((-241.3, -124.8, 204.8), (-241.0, -125.0, 209.6), (-237.4, -124.8, 216.0), (-230.0, -124.2, 222.6))),
-    # Green to the left of the crest, brown to the right of it (photo 3).
-    "HBW_roof": (
-        ("brown", "green"),
-        ((-251.3, -124.8, 204.8), (-250.4, -125.4, 209.4), (-246.0, -125.6, 213.0), (-231.0, -124.4, 222.0), (-218.8, -123.4, 228.6), (-204.2, -120.4, 231.5), (-190.4, -114.8, 231.0), (-176.4, -112.2, 230.6), (-165.7, -112.2, 229.6), (-158.5, -112.4, 228.0)),
-    ),
-    # At the other end each goes to a plug of its own (photo 1), the green one behind the brown one as long as it can (photo 3).
-    "HBW_roof_end_green": (("green",), ((-158.5, -112.4, 228.4), (-150.4, -111.4, 223.4), (-144.2, -109.4, 215.4), (-142.4, -106.6, 206.6), (-144.6, -105.8, 201.0), (-146.3, -110.2, 199.5))),
-    "HBW_roof_end_red": (("brown",), ((-158.5, -112.4, 226.4), (-149.6, -113.0, 222.6), (-142.4, -111.6, 214.4), (-137.4, -107.4, 204.6), (-136.3, -106.8, 200.4), (-136.3, -110.2, 199.5))),
+    "HBW_roof_green": (("green",), ((-241.3, -124.8, 204.8), (-243.5, -121.6, 207.8), (-246.6, -119.6, 212.0), (-245.4, -120.6, 216.4), (-241.0, -121.0, 219.0), (-235.2, -121.4, 222.2), (-227.6, -121.6, 226.0), (-214.8, -121.6, 230.0), (-200.6, -121.8, 232.4), (-189.8, -119.6, 232.6), (-182.0, -112.8, 230.2), (-172.2, -110.0, 227.0), (-162.6, -107.4, 223.2), (-155.0, -102.4, 216.2), (-147.6, -102.0, 208.4), (-144.6, -104.8, 202.0), (-146.3, -110.2, 199.5))),
+    # The brown one lies before the green one, which shows only left of the crest (photos 3 and 4, gaps 0 to the right of it; to the left
+    # both rays run in one plane, so it is cut with the plane of the plugs).
+    "HBW_roof": (("brown",), ((-251.3, -124.8, 204.8), (-249.6, -124.8, 209.4), (-243.2, -124.5, 216.1), (-237.0, -124.5, 220.7), (-231.0, -124.5, 223.7), (-222.7, -124.5, 226.8), (-214.3, -124.5, 229.4), (-201.6, -124.4, 231.8), (-190.6, -121.4, 232.4), (-182.6, -115.0, 229.4), (-172.8, -111.9, 226.6), (-162.9, -109.7, 222.6), (-154.7, -104.6, 215.6), (-146.5, -104.0, 207.6), (-140.3, -106.3, 200.0), (-136.3, -110.2, 199.5))),
     # From the tops of the plugs at the other end in small arches to the gap between them and down along the post, through its clip, to the
     # red block of the pack (photo 1; photo 2 with frame 38, gaps below 1; frame 29).
     "HBW_post_left": (("yellow",), ((-146.3, -124.8, 206.8), (-145.8, -125.2, 210.2), (-143.8, -124.8, 212.4), (-142.0, -122.6, 210.0), (-141.8, -119.4, 202.0))),
@@ -455,12 +482,11 @@ BUNDLES = {
         ("yellow", "orange", "orange"),
         ((-141.6, -119.4, 203.0), (-142.4, -116.4, 196.0), (-143.0, -114.6, 187.5), (-144.5, -115.0, 161.6), (-145.1, -115.8, 141.1), (-145.0, -116.6, 124.6), (-148.4, -119.4, 108.6), (-150.4, -124.4, 91.0), (-151.6, -121.0, 81.4), (-153.4, -109.0, 75.0), (-154.0, -93.0, 74.0), (-155.0, -80.0, 73.8)),
     ),
-    "HBW_front_left_short": (("yellow", "orange"), ((-251.3, -202.3, 202.2), (-250.2, -202.6, 206.6), (-246.3, -202.8, 208.0), (-242.4, -202.6, 206.4), (-241.3, -202.3, 202.2))),
+    "HBW_front_left_short": (("yellow",), ((-251.3, -202.3, 202.2), (-251.9, -204.6, 205.2), (-253.6, -207.4, 202.6), (-256.2, -209.8, 197.0))),
     "HBW_front_right_short": (("violet", "blue"), ((-146.3, -201.8, 202.2), (-145.4, -202.4, 206.8), (-141.4, -202.8, 208.2), (-137.2, -202.2, 206.4), (-136.3, -201.8, 202.2))),
-    "HBW_barrier_left": (
-        ("orange", "brown"),
-        ((-241.3, -202.3, 202.2), (-242.4, -204.6, 205.4), (-247.4, -208.4, 201.6), (-252.2, -211.2, 193.0), (-258.0, -214.0, 177.4), (-259.5, -217.0, 158.0), (-252.0, -219.0, 146.0), (-240.0, -218.0, 142.0), (-229.0, -214.0, 139.0)),
-    ),
+    # One wire from the green plug in a wide bow beside the leg to a clip on its front (photo 4 with photo 3, gap 0 at z 170 to 140; below that
+    # cut 13 mm before the leg), and a short yellow one from the red plug that joins it.
+    "HBW_barrier_left": (("orange",), ((-241.3, -202.3, 202.2), (-242.6, -204.4, 205.6), (-248.6, -207.6, 203.4), (-256.6, -210.4, 196.0), (-262.6, -212.4, 185.0), (-264.6, -215.0, 172.6), (-264.4, -217.0, 162.0), (-262.6, -214.6, 151.8), (-261.0, -214.0, 145.1), (-257.7, -213.6, 139.4), (-252.8, -212.0, 134.4), (-247.6, -208.4, 131.0), (-243.0, -205.4, 129.4), (-238.0, -205.0, 128.2))),
     # Down before the red plate under the plugs (photo 3), through the clip on the leg and round to the plugs of the motor (photos 1 and 3,
     # gaps 0.2 to 1.4).
     "HBW_barrier_right": (
@@ -499,7 +525,7 @@ BUNDLES = {
     "SSC_lamp": (("brown",), ((8.4, 173.4, 224.4), (5.5, 176.0, 228.0), (-2.5, 176.6, 231.0), (-10.0, 177.0, 233.0))),
     "MPO_oven_switch": (("white",), ((-32.4, 187.0, 62.0), (-32.6, 185.4, 72.0), (-29.0, 185.0, 80.4), (-22.0, 185.0, 84.4), (-13.6, 185.0, 84.2), (-6.0, 185.0, 80.4), (-3.0, 185.0, 78.6))),
     # Beside the oven to the coded cable at the turntable (frame 12, on the plate).
-    "MPO_corner": (("white", "orange"), ((303.0, 321.0, 96.0), (295.0, 306.0, 100.5), (280.0, 294.0, 92.0), (264.0, 284.0, 81.0), (251.0, 270.0, 80.0), (239.0, 259.0, 87.0), (224.0, 254.0, 92.0), (206.0, 249.0, 93.0))),
+    "MPO_corner": (("white", "orange"), ((301.0, 312.0, 78.0), (294.0, 303.0, 82.0), (280.0, 293.0, 82.0), (264.0, 284.0, 81.0), (251.0, 270.0, 80.0), (239.0, 259.0, 87.0), (224.0, 254.0, 92.0), (206.0, 249.0, 93.0))),
 }
 
 # White USB cable along the strut (photo 1 with photo 3, gaps 0.7 and 0.9): radius as in parts/electronics.py.
@@ -565,10 +591,17 @@ PLUGS = {
     "MPO_sensor_1_red": ((305.2, 126.5, 136.6), UPWARD, LEFT, "ft_red"),
     "MPO_sensor_2_green": ((319.8, 96.7, 136.6), UPWARD, LEFT, "plug_green"),
     "MPO_sensor_2_red": ((319.8, 86.7, 136.6), UPWARD, LEFT, "ft_red"),
-    "MPO_lamp_green": ((374.0, 97.9, 136.6), UPWARD, RIGHT, "plug_green"),
-    "MPO_lamp_red": ((374.0, 87.9, 136.6), UPWARD, RIGHT, "ft_red"),
-    "MPO_far_red": ((389.7, 132.6, 133.4), UPWARD, RIGHT, "ft_red"),
-    "MPO_far_green": ((393.6, 124.3, 132.2), UPWARD, RIGHT, "plug_green"),
+    "MPO_lamp_green": ((372.0, 95.8, 137.6), UPWARD, RIGHT, "plug_green"),
+    "MPO_lamp_red": ((372.0, 85.8, 137.6), UPWARD, RIGHT, "ft_red"),
+    "MPO_far_red": ((388.7, 126.5, 136.6), UPWARD, RIGHT, "ft_red"),
+    "MPO_far_green": ((388.7, 116.5, 136.6), UPWARD, RIGHT, "plug_green"),
+    # On the three small motors of the oven station (photo 5, cut with their faces; +-1.5).
+    "MPO_belt_motor_red": ((364.0, 297.2, 100.5), RIGHT, UPWARD, "ft_red"),
+    "MPO_belt_motor_green": ((386.0, 295.6, 98.9), BACK, UPWARD, "plug_green"),
+    "MPO_feeder_motor_green": ((345.0, 260.0, 103.2), BACK, UPWARD, "plug_green"),
+    "MPO_feeder_motor_red": ((345.0, 258.0, 92.4), BACK, UPWARD, "ft_red"),
+    "MPO_saw_motor_red": ((252.0, 315.4, 195.4), BACK, UPWARD, "ft_red"),
+    "MPO_saw_motor_green": ((252.0, 315.6, 183.8), BACK, UPWARD, "plug_green"),
     "MPO_oven_switch": ((2.0, 185.0, 77.6), LEFT, DOWNWARD, "plug_green"),
     # They stand out beside the edge of the red wall. The second one is green too (photo 3), whatever its name says.
     "SSC_red": ((-35.0, 178.0, 173.0), DOWNWARD, FRONT, "ft_red"),
@@ -584,10 +617,13 @@ PLUGS = {
     # Socket I3 and the one beside it.
     "TXT_input_red": ((-86.0, -296.4, 93.0), UPWARD, RIGHT, "ft_red"),
     "TXT_input_green": ((-78.5, -296.4, 93.3), UPWARD, RIGHT, "plug_green"),
-    # Level, their wires to the back (only photo 3 shows them).
-    "DPS_red": ((106.6, -251.3, 91.0), BACK, DOWNWARD, "ft_red"),
-    "DPS_green_1": ((116.6, -251.3, 91.0), BACK, DOWNWARD, "plug_green"),
-    "DPS_green_2": ((121.6, -251.3, 91.0), BACK, DOWNWARD, "plug_green"),
+    # Level in the backs of two lamp blocks of the CAD (lampenstein_7 and _8): both ends in photos 3 and 4, gaps below 0.8.
+    "DPS_red": ((107.5, -233.7, 76.6), BACK, LEFT, "ft_red"),
+    "DPS_green_1": ((117.4, -233.9, 76.8), BACK, LEFT, "plug_green"),
+    "DPS_green_2": ((123.6, -233.9, 76.8), BACK, LEFT, "plug_green"),
+    # In the fronts of the same two lamp blocks (photo 4).
+    "DPS_front_red": ((107.5, -259.5, 76.6), FRONT, LEFT, "ft_red"),
+    "DPS_front_green": ((117.4, -259.5, 76.8), FRONT, LEFT, "plug_green"),
     "HBW_photoresistor_green": ((-202.8, -248.5, 164.6), RIGHT, DOWNWARD, "plug_green"),
     "HBW_photoresistor_red": ((-202.8, -258.5, 164.6), RIGHT, DOWNWARD, "ft_red"),
     "HBW_back_left_red": ((-251.3, -124.8, 199.2), UPWARD, LEFT, "ft_red"),
@@ -793,9 +829,16 @@ CLIPS = {
     "SLD_motor": ((309.4, 20.6, 114.6), (0.6, 0.3, -0.5), (0.4, 0.0, 1.0)),
     # Upside down: photos 1 and 3 look on its foot.
     "SLD_motor_low": ((310.6, -38.0, 107.4), (0.0, 1.0, 0.7), (0.0, 0.0, -1.0)),
+    # On the motor of the feeder, round the ribbon beside the turntable (photo 5; the CAD has a clip there that stands across).
+    "MPO_feeder": ((316.0, 238.4, 121.6), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 13.0),
+    # On the side of the belt (photo 5, +-1).
+    "SLD_side_back": ((381.7, 52.6, 106.6), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)),
+    "SLD_side_middle": ((381.7, -11.7, 106.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)),
+    "SLD_side_front": ((381.7, -104.5, 108.6), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)),
     "MPO_ribbon": ((308.8, 184.0, 106.6), (0.0, 1.0, 0.4), (0.0, 0.0, 1.0)),
     "SSC_corner": ((-37.4, 275.4, 210.0), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0)),
     "limit_switch": ((-245.7, -258.5, 80.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+    "HBW_leg": ((-244.4, -205.4, 129.8), (1.0, 0.0, -0.3), (0.0, -1.0, 0.0)),
     # Round the white patch cables where they pass the travel motor of the crane (photos 1 and 2, gap 0.7).
     "patch_cables": ((-363.0, 196.0, 128.2), (1.0, 0.0, 0.1), (0.0, 0.0, 1.0), 13.6, 9.4),
     # Two beside the gateway (photo 2 alone, on the plate; +-8), the front one with a loop of white cable.
@@ -830,6 +873,8 @@ def _grey_cables(parent: bpy.types.Object) -> None:
 def _coded_cables(parent: bpy.types.Object) -> None:
     for name, course in CODED.items():
         ribbon.coded(f"ribbon_coded_{name}", parent, course, CODED_WIRES.get(name, FOURTEEN), "right" if name in FIRST_ON_THE_RIGHT else "left", uneven=UNEVEN_CODED, seed=3)
+    for name, rows in BANDS.items():
+        wires.band(f"ribbon_coded_{name}_bow", parent, rows, FOURTEEN)
     for name, course in BAND.items():
         ribbon.coded(f"ribbon_coded_{name}", parent, course, BAND_WIRES, "left", uneven=UNEVEN, seed=3)
     for station, pins in layout.MODEL_HEADER_PINS.items():

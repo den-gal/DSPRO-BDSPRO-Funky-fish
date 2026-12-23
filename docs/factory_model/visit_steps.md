@@ -4,6 +4,15 @@ Short version of [capture.md](capture.md). The pictures are renders of the
 model; the numbers in them are what the model has now. Bring a 1 m and a
 300 mm steel ruler, a caliper, the printed tags, putty and tape.
 
+**First of all**, with the factory switched on and idle, before rulers and tags lie around: 4 to 6 photos for the last blind round of
+the model ([verify.md](verify.md)). The normal lens of the phone (1x), held across, sharp, in the light as it is.
+
+- Three from places that photos 1 to 5 do not have: from the corner behind the camera station, steeply from above, and low from the
+  side of the sorting line. All four corners of the case are in the picture; the camera is found by them.
+- One to three from close by: the warehouse with its crane, the delivery station with the TXT, the saw with the turntable.
+- Nobody changes the model after a look at these photos until the judges have seen it, or they do not count. They show people and
+  posters, so they stay out of git like the others.
+
 | Step | What to do | Picture |
 |---|---|---|
 | 1 | Switch the factory off. Nothing moves until you are done. | |

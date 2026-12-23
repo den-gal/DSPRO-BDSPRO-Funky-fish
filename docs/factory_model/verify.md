@@ -95,12 +95,13 @@ An overlay does not show an error along the view. Look from two sides.
 
 ## Pictures that are held back
 
-`photo_04`, `photo_05` and ten frames of the pan-tilt camera are held back: no
-part and no colour may be fitted to them. (The ten frames are used up for the look of
-that camera since 2026-12-23: the next blind round needs others.) `score.py` and the blind rounds judge
-with them. A picture to which a part was fitted agrees with that part, right or
-wrong, so it cannot judge. (Before 2026-12-23 photo 4 had no camera, and notes on
-the shape of some parts name photos 4 and 5 as their source.)
+A picture to which a part was fitted agrees with that part, right or wrong, so it cannot judge. No part and no colour may be fitted to a
+picture that is held back; `score.py` and the blind rounds judge with those.
+
+**At the moment none is left.** `photo_04` and `photo_05` were held back until the round of 2026-12-23. After it wires, hoses and plugs were
+measured in them, because no other picture shows those. The ten frames in `held_back` of `pan_tilt.json` served to check the look of that
+camera and the red lamp. No part was measured in them, so `score.py` still takes them, but the judges need new pictures: the photos
+at the top of [visit_steps.md](visit_steps.md).
 
 ## The list of the pictures
 

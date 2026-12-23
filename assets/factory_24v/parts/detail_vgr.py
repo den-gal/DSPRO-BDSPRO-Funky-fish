@@ -18,7 +18,7 @@ import bpy
 import joints
 import kit
 import layout
-from cabling import ribbon
+from cabling import ribbon, wires
 from cabling.route import Fold, Via
 from kit import FROM_PHOTOS, MM
 from mathutils import Matrix, Vector
@@ -31,17 +31,22 @@ PLUG_ROWS = ((2.5, "plug_green"), (0.5, "ft_red"), (-0.5, "plug_green"), (-2.5, 
 PLUG_LENGTH, PLUG_WIDTH, PLUG_HEIGHT = 12.0, 4.4, 5.6  # photo 3
 # Middle of each strip and where its own axes point: across (the plugs), out (away from the motor), along (the rows).
 LIFT_STRIP = (129.3, -140.5, 336.0), ((1, 0, 0), (0, 1, 0), (0, 0, 1))
-ARM_STRIP = (107.5, -59.2, 253.5), ((0, 0, -1), (1, 0, 0), (0, -1, 0))
+ARM_STRIP = (107.5, -59.2, 251.3), ((0, 0, -1), (1, 0, 0), (0, -1, 0))
 
 # --- Ferrite cores and the red clips beside them ----------------------------------------------------------------------
 FERRITE_RADIUS = 4.8  # frames 404 and 539; +-0.7
 LIFT_FERRITE = (124.2, -130.5, 311.0), (125.8, -129.0, 285.0)
-ARM_FERRITE = (92.0, -78.0, 267.9), (92.5, -100.0, 268.0)  # photos 1 and 2
-LIFT_CLIP, ARM_CLIP = (118.8, -134.5, 313.0), (109.5, -101.3, 240.1)
+# It lies on the edge of the motor of the arm and hangs over it, its front end lower (photos 1 and 5, gaps below 0.1).
+ARM_FERRITE = (95.0, -78.6, 265.8), (104.1, -103.8, 264.0)
+LIFT_CLIP, ARM_CLIP = (118.8, -134.5, 313.0), (109.5, -101.3, 236.4)
 CLIP_SIZE = 8.0
+# The clip on the back of the left profile that holds the hose of the suction cup (photos 4 and 5, gap 1.6): the hose in it, and its way.
+HOSE_CLIP, HOSE_WAY = (6.6, -119.2, 168.0), (0.0, 0.35, 0.94)
 
 # --- Plugs of the encoder at the lower end of the lift motor (end of the housing at z 291) ----------------------------
 ENCODER_PLUG = (129.5, -164.0, 277.5), (134.5, -151.5, 291.0)
+# The same plug at the front end of the motor of the arm (photo 5, +-1).
+ARM_ENCODER_PLUG = (100.0, -115.2, 246.5), (105.0, -107.0, 257.0)
 SUPPLY_PLUGS = (((130.8, -149.5, 277.5), (135.6, -144.5, 291.0), "plug_green"), ((129.3, -171.0, 276.5), (134.8, -166.5, 291.0), "ft_red"))
 
 # --- Ribbons ----------------------------------------------------------------------------------------------------------
@@ -87,20 +92,26 @@ FOOT_LOOP = ((91.0, -112.0, 131.5), (94.5, -113.0, 131.8), (97.0, -113.5, 127.7)
 RIBBON_LAYER = Vector((0.55, 1.4, 0.0))  # from the lift ribbon to the arm ribbon lying on it
 
 # The arm ribbon: which body a point rides with, the point, the direction across. A viewer redraws the ribbon from
-# these points in every pose. At rest it runs from the tie to the right and up, seen on its edge from the front, and ends in a fan
-# of single wires below the motor (photos 2 and 3: the rays along both of its edges meet within 0.1 mm); with the arm down it bulges
+# these points in every pose. At rest it runs from the tie to the right and up, seen on its edge from the front and flat from behind, to the
+# clip below the motor (white and blue wire in photos 3 and 5, gaps below 0.1; above z 205 photo 5 alone); with the arm down it bulges
 # to the side and hangs in a loop, as in frames 539 (lift 57), 475 (96) and 404 (121).
 ROTOR, ARM = "VGR_DETAIL_ROTOR", "VGR_DETAIL_ARM"
-ACROSS_ARM = (-0.23, 0.97, 0.05)
+ACROSS_ARM = (-0.1, 0.99, 0.05)
 ARM_RIBBON = (
     (ROTOR, (100.9, -115.1, 168.0), (-0.8, 0.32, 0.0)),
     (ROTOR, (101.6, -115.0, 177.5), (-0.7, 0.45, 0.1)),
     (ROTOR, (111.2, -112.9, 189.7), (-0.4, 0.75, 0.2)),
-    (ARM, (132.0, -107.5, 163.8), (-0.3, 0.9, 0.1)),
-    (ARM, (138.8, -103.7, 177.5), ACROSS_ARM),
-    (ARM, (137.8, -102.2, 182.3), ACROSS_ARM),
+    (ARM, (131.5, -107.6, 163.8), (-0.3, 0.9, 0.1)),
+    (ARM, (137.4, -104.3, 173.3), (-0.23, 0.97, 0.05)),
+    (ARM, (137.1, -101.9, 182.0), (-0.2, 0.98, 0.05)),
+    (ARM, (127.8, -99.2, 195.8), ACROSS_ARM),
+    (ARM, (120.8, -98.6, 204.6), ACROSS_ARM),
+    (ARM, (116.5, -98.3, 211.8), ACROSS_ARM),
+    (ARM, (113.5, -98.2, 220.6), ACROSS_ARM),
+    (ARM, (111.6, -97.0, 231.5), ACROSS_ARM),
 )
-ARM_FAN = (137.8, -102.2, 182.3)
+# Its white wire leaves the others below the clip and goes round it (photo 5).
+ARM_WHITE_END = ((114.1, -96.0, 221.3), (112.9, -99.9, 224.1), (112.7, -104.7, 227.8), (111.9, -106.6, 231.6), (111.0, -107.4, 235.9), (110.4, -105.8, 240.3), (109.8, -102.6, 241.9), (108.9, -99.3, 241.2), (108.1, -97.0, 238.4))
 
 # --- Leads ------------------------------------------------------------------------------------------------------------
 LEAD_RADIUS = 0.65
@@ -142,7 +153,7 @@ ROTOR_LEADS = (
     ("orange", ((132.5, -156.0, 279.0), (133.0, -154.0, 266.5), (132.5, -146.0, 260.0), (130.5, -136.5, 266.0), (125.0, -128.5, 286.0))),
     ("green", ((133.0, -147.0, 279.0), (133.0, -146.0, 268.0), (131.5, -140.0, 262.0), (129.0, -134.0, 268.0), (126.5, -128.0, 286.0))),
     ("yellow", ((123.0, -130.0, 310.0), (121.5, -131.5, 313.0), (118.8, -133.0, 314.5))),
-    ("white", ((120.0, -131.0, 314.0), (125.0, -125.0, 310.0), (128.0, -122.5, 298.0), (126.5, -126.0, 284.0))),
+    ("yellow", ((120.0, -131.0, 314.0), (125.0, -125.0, 310.0), (128.0, -122.5, 298.0), (126.5, -126.0, 284.0))),
     # Limit switch of the lift.
     ("white", tuple(point for point, _ in SWITCH_PAIR)),
     ("violet", tuple(tuple(here + 1.3 * way for here, way in zip(point, side, strict=True)) for point, side in SWITCH_PAIR)),
@@ -150,22 +161,28 @@ ROTOR_LEADS = (
 # On the arm: from the plugs above the strip in one bundle through the clip, over the ferrite core and round to the encoder at
 # the front end of the motor (photos 1 and 2); from those below it to the end of the arm ribbon (photos 2 and 3).
 ARM_LEADS = (
-    ("yellow", ((107.5, -46.7, 271.0), (104.5, -46.0, 274.4), (98.1, -47.0, 275.2), (92.6, -51.0, 273.8), (91.7, -55.5, 273.2), (92.8, -65.6, 270.9), (93.6, -74.0, 270.0))),
-    ("brown", ((107.5, -56.7, 272.0), (104.0, -53.0, 275.0), (97.0, -52.5, 274.4), (91.9, -57.5, 271.4), (92.4, -66.0, 269.8), (93.0, -74.0, 269.0))),
-    ("green", ((107.5, -71.7, 272.0), (106.8, -70.0, 276.8), (104.6, -66.0, 278.6), (98.6, -57.8, 277.6), (94.4, -58.5, 272.6), (93.4, -67.0, 270.0), (93.8, -74.0, 268.8))),
-    ("orange", ((93.6, -74.0, 270.2), (93.5, -78.5, 273.8), (92.4, -84.0, 276.6), (92.0, -89.0, 277.1), (91.9, -95.0, 275.9), (91.7, -100.0, 273.0), (91.7, -106.0, 270.4), (92.0, -112.0, 269.4))),
-    ("yellow", ((93.0, -74.0, 269.6), (92.4, -78.5, 272.8), (91.2, -84.0, 275.4), (90.8, -89.0, 275.9), (90.8, -95.0, 274.8), (91.0, -100.0, 272.0), (92.0, -107.0, 268.6))),
-    ("yellow", ((94.2, -74.0, 270.0), (98.4, -79.9, 272.4), (100.6, -88.0, 273.2), (99.6, -97.0, 272.0), (96.4, -106.0, 269.2))),
-    ("green", ((93.0, -99.0, 270.0), (93.2, -108.0, 271.4), (94.4, -116.5, 270.6), (96.4, -122.0, 264.0), (97.0, -119.0, 250.0), (96.0, -107.0, 246.0))),
-    ("brown", ((92.0, -99.0, 267.6), (91.6, -106.0, 268.4), (91.6, -113.5, 267.6), (92.0, -119.0, 263.0), (92.0, -116.5, 257.0), (90.0, -107.0, 256.0))),
-    ("yellow", ((92.6, -99.0, 269.0), (92.6, -109.0, 269.6), (93.4, -118.5, 268.0), (94.8, -121.8, 260.0), (94.5, -117.5, 252.5), (93.0, -107.0, 250.0))),
-    ("yellow", ((107.5, -46.7, 235.0), (109.0, -52.0, 226.0), (116.0, -66.0, 213.0), (126.5, -84.0, 199.0), (132.0, -95.0, 190.0), ARM_FAN)),
-    ("yellow", ((107.5, -61.7, 235.0), (110.0, -65.0, 226.0), (118.0, -75.0, 212.0), (129.5, -90.0, 198.0), (134.0, -97.5, 189.0), ARM_FAN)),
-    ("white", ((107.5, -56.7, 235.0), (108.0, -62.0, 222.0), (114.0, -74.0, 208.0), (122.5, -87.0, 199.0), (130.0, -95.0, 190.5), ARM_FAN)),
-    ("blue", ((107.5, -71.7, 235.0), (108.0, -74.0, 222.0), (113.5, -81.0, 206.0), (121.5, -90.0, 197.6), (129.5, -96.5, 189.0), ARM_FAN)),
-    ("black", ((113.0, -84.0, 222.0), (128.0, -88.0, 214.0), (138.5, -93.0, 204.0), (139.4, -98.0, 194.0), (138.4, -101.0, 187.0), ARM_FAN)),
-    ("green", ((114.0, -88.0, 218.0), (130.0, -92.0, 210.0), (139.5, -95.5, 200.0), (140.0, -99.5, 191.0), (139.0, -101.5, 186.0), ARM_FAN)),
-    ("orange", ((140.5, -97.0, 199.0), (143.0, -99.0, 194.5), (140.8, -100.0, 191.0), (142.4, -101.0, 187.0), (140.6, -102.0, 183.4), ARM_FAN)),
+    ("yellow", ((107.5, -46.7, 268.8), (104.5, -46.0, 272.2), (98.1, -47.0, 273.0), (92.6, -51.0, 271.6), (91.7, -55.5, 270.6), (93.0, -65.6, 268.4), (95.0, -76.0, 266.4))),
+    ("brown", ((107.5, -56.7, 269.8), (104.0, -53.0, 272.8), (97.0, -52.5, 272.2), (91.9, -57.5, 269.2), (92.8, -66.0, 267.4), (95.0, -76.0, 265.4))),
+    ("green", ((107.5, -71.7, 269.8), (106.8, -70.0, 274.6), (104.6, -66.0, 276.4), (98.6, -57.8, 275.4), (94.4, -58.5, 270.4), (94.0, -67.0, 267.8), (95.4, -76.0, 265.8))),
+    # Once round the core, over it.
+    ("orange", ((95.6, -77.5, 267.6), (95.2, -79.5, 271.0), (95.0, -83.0, 274.4), (96.0, -89.3, 275.2), (98.2, -95.9, 274.0), (100.6, -101.8, 271.4), (102.0, -104.6, 266.8))),
+    ("yellow", ((96.2, -77.5, 267.2), (96.2, -79.6, 269.8), (96.2, -83.0, 272.8), (97.2, -89.3, 273.5), (99.2, -95.9, 272.2), (101.4, -101.8, 269.8), (102.6, -104.6, 265.8))),
+    ("yellow", ((95.0, -76.0, 267.8), (99.2, -79.9, 270.2), (101.6, -88.0, 271.0), (102.6, -97.0, 269.8), (103.4, -105.0, 266.6))),
+    # Out of its front end: two to the tower, three round to the encoder. Photo 5 alone shows them, not how far they stand out; so far that the
+    # ribbon of the lift passes behind them when the arm goes down.
+    ("green", ((103.8, -103.0, 264.6), (107.4, -110.9, 266.9), (111.1, -115.8, 269.1), (112.9, -120.4, 271.3), (112.7, -124.2, 272.6))),
+    ("brown", ((103.8, -103.0, 263.6), (107.4, -110.9, 264.9), (111.1, -115.9, 265.9), (113.4, -120.5, 266.5), (113.6, -125.3, 265.9))),
+    ("yellow", ((104.2, -103.0, 262.6), (107.8, -111.0, 261.4), (111.1, -116.1, 260.7), (113.4, -119.9, 258.8), (113.8, -121.7, 255.7), (111.9, -120.7, 251.3), (108.0, -117.5, 248.3), (104.6, -115.0, 248.0))),
+    ("green", ((104.4, -103.0, 263.4), (107.9, -111.0, 262.3), (110.6, -115.6, 261.9), (112.5, -118.6, 260.3), (112.4, -119.6, 257.5), (110.0, -118.1, 254.3), (104.6, -115.0, 251.6))),
+    ("brown", ((104.0, -103.0, 263.0), (107.4, -110.2, 261.7), (109.7, -114.0, 260.7), (111.1, -116.1, 258.9), (110.6, -116.2, 256.4), (108.2, -114.7, 254.1), (104.6, -115.0, 254.4))),
+    # From the four lower plugs down into one bow and up behind the clip, where the ribbon ends (photo 5).
+    ("yellow", ((107.5, -46.7, 233.0), (109.5, -48.3, 230.0), (111.3, -53.4, 224.1), (113.0, -58.8, 220.1), (113.7, -65.4, 217.0), (114.3, -72.1, 218.7), (114.0, -78.7, 224.2), (113.7, -85.2, 230.3), (112.8, -91.8, 236.0), (111.6, -96.8, 238.4))),
+    ("orange", ((107.5, -56.7, 233.0), (109.1, -56.9, 230.3), (112.0, -55.8, 225.4), (113.2, -59.0, 221.3), (114.3, -65.4, 218.1), (114.7, -72.1, 220.0), (114.4, -78.7, 225.6), (114.0, -85.2, 231.7), (113.0, -91.8, 237.4), (111.4, -96.8, 239.6))),
+    ("red", ((107.5, -61.7, 233.0), (108.8, -61.8, 230.2), (112.0, -59.2, 226.3), (113.9, -61.0, 221.9), (114.7, -65.4, 219.0), (115.0, -72.1, 221.4), (114.7, -78.7, 227.0), (114.2, -85.2, 233.1), (113.0, -91.8, 238.6), (111.0, -96.8, 240.6))),
+    ("brown", ((107.5, -71.7, 233.0), (108.3, -71.4, 230.0), (111.6, -66.4, 225.1), (113.6, -63.8, 221.6), (114.9, -65.6, 219.8), (115.2, -72.1, 222.6), (114.9, -78.7, 228.4), (114.2, -85.2, 234.5), (112.8, -91.8, 239.8), (110.6, -96.8, 241.4))),
+    # Beside the strip, from the ferrite core to them.
+    ("grey", ((104.0, -78.0, 264.6), (113.3, -74.4, 264.9), (117.1, -77.5, 264.3), (118.0, -79.2, 259.3), (118.0, -78.9, 251.0), (116.9, -80.2, 244.6), (114.9, -83.8, 239.6), (113.6, -87.8, 236.0), (112.6, -92.8, 237.2))),
+    ("green", ((104.0, -77.6, 263.6), (112.6, -73.2, 263.7), (116.2, -76.3, 263.1), (117.2, -78.0, 258.7), (117.2, -77.7, 250.6), (116.1, -79.0, 243.8), (114.3, -82.8, 238.4), (113.2, -87.2, 234.8), (112.2, -92.6, 236.2))),
     # Limit switch of the arm: from its red plug down behind the crossbar.
     ("blue", ((52.0, -52.9, 278.0), (57.0, -54.5, 276.5), (60.5, -58.5, 271.0), (61.0, -65.0, 264.0), (61.5, -72.0, 254.0), (64.0, -76.0, 244.0))),
     ("white", ((52.0, -47.7, 278.0), (56.5, -50.0, 276.0), (59.0, -55.5, 270.0), (59.5, -63.0, 262.0), (60.0, -70.0, 252.0), (63.0, -74.0, 243.0))),
@@ -232,6 +249,8 @@ def _arm_ribbon(bodies: dict[str, bpy.types.Object]) -> None:
     rotor = bodies[ROTOR]
     for index, (colour, offset) in enumerate(_wires(ARM_WIRES)):
         riding = [(body, Vector(point) + offset * Vector(across)) for body, point, across in ARM_RIBBON]
+        if colour == "strand_white":
+            riding = [*riding[:-2], *((ARM, Vector(point)) for point in ARM_WHITE_END)]
         now = [(rotor.matrix_world.inverted() @ bodies[body].matrix_world @ (point * MM)) / MM for body, point in riding]
         kit.flex_tube(f"vgr_arm_ribbon_{index}", rotor, now, riding, WIRE_RADIUS, colour, sides=6, step=4.0)
 
@@ -290,9 +309,12 @@ def build(factory: bpy.types.Object) -> None:
     ribbon.coded("switch_ribbon", rotor, (SWITCH_RIBBON,), [f"strand_{colour}" for colour in SWITCH_RIBBON_WIRES], "left")
     _leads(rotor, ROTOR_LEADS)
 
+    wires.clip("hose_clip", rotor, HOSE_CLIP, HOSE_WAY, (0.0, 1.0, 0.0))
+
     _strip("arm_strip", arm, *ARM_STRIP)
     kit.cylinder("arm_ferrite", arm, *ARM_FERRITE, FERRITE_RADIUS, "ferrite", segments=20)
     _clip("arm_clip", arm, ARM_CLIP)
+    kit.box("arm_encoder_plug", arm, *ARM_ENCODER_PLUG, "ft_blue", bevel=0.4)
     for low, high, colour in ARM_SWITCH_PLUGS:
         kit.box("arm_switch_plug", arm, low, high, colour, bevel=0.4)
     _leads(arm, ARM_LEADS)

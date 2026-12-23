@@ -98,7 +98,7 @@ warehouse; ours stands in front of the conveyor (photo 01).
 | axle of the worm of the arm | silver, ends in its brick; the CAD has it black and 5.5 longer | P2 |
 | terminal strip of the lift motor | lies across the motor, not along it: the CAD pieces are left out, `cables.py` draws it with its plugs | P1 |
 | claw with a sleeve at the foot of the mast | left out: the flat cable to the lift motor runs there | P1, P3 |
-| screws of the base plate | `HBWScrew1` to `HBWScrew3` | P1 and P3, +-3 |
+| screws of the base plate | `HBWScrew1` to `HBWScrew5` | P1 and P3, +-3; 4 and 5: photos 3 and 4, +-1 |
 | belt of the conveyor | two rubber cords, `HBWConveyorCableLeft` and `...Right`, over red wheels and a dull black drum, 33 across and 22.3 wide, with seven grooves | P2 (grooves +-0.5), web stills |
 | ends of the conveyor | a red plate lies across the bricks beside the wheels, `HBWConveyorEndPlateFront` and `...Back`: x to -108.8, y -200.8 to -185.8 and -140.8 to -125.8, top z 177.8 | P1 and P3, +-1 |
 | lamp at the outer end | 2 higher than in the CAD | P3: the beam before it hides its light |
@@ -131,7 +131,7 @@ controllers, so on our factory some parts stand elsewhere:
 | compressor | x 61.2 .. 91.2, y 288.6 .. 354, turned half round, nipple to the oven | photo 2: back end x 60 +-3, y 352 +-3, top 105 +-2; plate pitch 15 mm |
 | saw tower | post x 271.2 .. 286.2, red plate x 241.2 .. 271.2, y 264 .. 294: the CAD mirrored in x 241.2 | photos 1 and 3: plate x 240 .. 270, y 262 .. 293, post up to x 284; +-2 |
 | motor, gear box and saw | 17.5 mm to +X of the CAD, spindle at (249.1, 249.5); the motor half a turn about its shaft, its flat side to the oven | photos 1 and 3 and the video: saw +15, block +17, motor +19; +-2 |
-| turntable | looks straight to the front at rest; the CAD draws it 6.3 degrees further clockwise. A white disc, 14.4 across, in the middle of its platform | photos 1 and 3: front left corner (224.4, 126.9), 0.2 from the model |
+| turntable | looks straight to the front at rest; the CAD draws it 6.3 degrees further clockwise. A silver disc, 14.4 across, in the middle of its platform | photos 1 and 3: front left corner (224.4, 126.9), 0.2 from the model |
 | chute over the belt | 7.5 higher, 2 further to the front, 1.2 to +X; a red brick more below its feet (`MPOChuteFoot`), and a red wall between the plates and the slanted roof (`MPOChuteWall`), behind which the puck slides through | photos 1 and 3, both ends, +-1; the wall: photo 3 |
 | clamp of the crane on its rail | a sleeve of 7.5 between two red ears, no bush beside it | photo 3 |
 | lamp across the belt | 2.6 to +X, 1.2 to the back | photos 1 and 3, +-0.7 |
@@ -192,6 +192,7 @@ model, except for:
 | VGR: carriage on the worm of the arm (plate, nut, bricks) | 12.4 further back than in the CAD, so that it touches the limit switch at rest | photo 2, +-0.7 |
 | VGR: limit switches | that of the arm 3.4 to +X and 2.9 back with its plate and brick, that of the lift 6 to +X | photos 1, 2 and 3, +-0.7 |
 | VGR: clips on the arm motor | 5 and 9 further back | photos 1 and 2, +-1 |
+| VGR: front left clip on the plate | one hole (15) further back, so that the screw before it is free | photos 1, 3 and 4 |
 | VGR: ends of the worms | the thread goes on to the sleeve; the CAD draws the clamping pieces there as discs | photo 2 |
 | VGR: more than in the CAD | a black strut 84 long on top of the arm, the red strip of the block at its front end, a third black brick in the head of the tower | photos 1, 2 and 3 |
 | VGR: front of the gripper; sleeves on its head | one smooth face; a pale ring round a round hole | photo 3 |
@@ -202,7 +203,9 @@ model, except for:
 | VGR: shaft of the motor that lifts the arm | silver, ends 0.6 above its gear; the CAD has 2 | photos 1 and 3 |
 | SLD: lamps across the belt | that at the entry 2.2 to +X and 1.2 back, the second 2.8 to -X | photos 1 and 3, +-0.7 |
 | SLD: compressor | 8.7 further back, 4 to +X, 1.5 lower; its nipple keeps its front end, where the hose begins | three corners in photos 1 and 3, +-1.5 |
-| SLD: tunnel over the colour sensor | one plate on each side instead of 15; the lid is smooth beside its raised strip, dull elsewhere, and cut back in the middle of its front edge (`SLDTunnel*`) | photos 1 and 3 show no other seam |
+| SLD: tunnel over the colour sensor | one plate on the left side instead of 15, five on the right; the lid is smooth beside its raised strip, dull elsewhere, and cut back in the middle of its front edge (`SLDTunnel*`) | photos 1 and 3 show no other seam; the right side is seen in photo 5 only |
+| SLD, MPO: red plates before the lamps of the two light barriers | closed; the CAD has a square hole in them (`SLDLampPlate`, `MPOLampPlate`) | photo 5 |
+| MPO: clip on the motor of the feeder | left out; `cables.py` draws one along the ribbon | photo 5 |
 | SLD: floors of the bins | white, red, blue like the workpieces; in the CAD all red | photos 1 and 3 |
 | SLD: divider before the last bin | ends with a red plate 15 x 15 like the two others, `SLDFrontDividerPlate` | photos 1 and 3 |
 | SLD: elbows of the two T-pieces | point to each other, front and back; in the CAD both point up | photo 3: the hose between them runs straight at z 105 |

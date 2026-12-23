@@ -177,8 +177,14 @@ def _placed(part: Part) -> Part:
     return part if move is None else part.moved(move)
 
 
+# The clip on the motor of the feeder stands across the ribbon in the CAD; parts/cables.py draws ours. And the red plate before the lamp
+# at the end of the belt has no hole (photo 5). It is as thick as the pin of the lamp behind it is long; mm.
+RIBBON_CLIP, HOLED_PLATE = "Importiert1_1782", "Schnitt-Linear_austragen1_53"
+LAMP_PLATE = ((391.2, 114.0, 100.6), (396.0, 129.0, 130.6))
+
+
 def _node_of(part: Part) -> str | None:
-    if part.name == RAIL_BUSH:
+    if part.name in (RAIL_BUSH, RIBBON_CLIP, HOLED_PLATE):
         return None
     if part.node == PUSHER and part.low.y < 205.0 and not part.article.startswith(SPRING):
         return PUSHER_ROD
@@ -208,7 +214,7 @@ def _sign(station: bpy.types.Object) -> None:
 
 def build(factory: bpy.types.Object, cad: Cad) -> None:
     cad.must_match(
-        names=(*WITH_MOTOR, *VALVE_HOLDER, VALVE_ELBOW, CRANE_ELBOW, SAW_MOTOR, *CHUTE_KEPT, RAIL_SLEEVE, RAIL_BUSH),
+        names=(*WITH_MOTOR, *VALVE_HOLDER, VALVE_ELBOW, CRANE_ELBOW, SAW_MOTOR, *CHUTE_KEPT, RAIL_SLEEVE, RAIL_BUSH, RIBBON_CLIP, HOLED_PLATE),
         nodes=(PUSHER, COMPRESSOR, TOWER, CRANE, *CRANE_HEAD, *SAW_NODES, CRANE_RAIL, OVEN_TRAY, *TURNTABLE, CHUTE, *LAMPS, *SENSORS),
         articles_with=(ADAPTER, ROUND_BASE, *RACKS),
     )
@@ -225,7 +231,8 @@ def build(factory: bpy.types.Object, cad: Cad) -> None:
     _sign(station)
     turntable = bpy.data.objects[TURNTABLE[0]]
     x, y, z = turntable.matrix_world.inverted() @ station.matrix_world @ (Vector(PLATFORM_DISC) * MM) / MM
-    kit.cylinder("MPOPlatformDisc", turntable, (x, y, z), (x, y, z + 0.2), PLATFORM_DISC_RADIUS, "ft_white", segments=32)["source"] = kit.FROM_PHOTOS
+    kit.cylinder("MPOPlatformDisc", turntable, (x, y, z), (x, y, z + 0.2), PLATFORM_DISC_RADIUS, "platform_disc", segments=32)["source"] = kit.FROM_PHOTOS
+    kit.box("MPOLampPlate", station, *LAMP_PLATE, "ft_red", bevel=0.4)["source"] = kit.FROM_PHOTOS
     kit.box("MPOChuteFoot", station, *CHUTE_FOOT, "ft_red", bevel=0.5)["source"] = kit.FROM_PHOTOS
     front, back = CHUTE_WALL_Y
     wall = kit.prism("MPOChuteWall", station, CHUTE_WALL, 0.0, back - front, "ft_red_plate")
