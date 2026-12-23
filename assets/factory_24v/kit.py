@@ -266,7 +266,10 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     # Suction cups: cream silicone, and the dull wheels under the belt of the warehouse; the lens tube of the pan-tilt camera
     # (photos 2 and 3). Mirrors of the colour sensor of the delivery station: old gold (photo 3).
     "silicone": ("#c9c2a5", 0.0, 0.3, 0.0),
-    "wheel_rubber": ("#555255", 0.0, 0.5, 0.0),
+    "wheel_rubber": ("#3a383a", 0.0, 0.5, 0.0),
+    # The disc on the turntable of the oven, silver and dull (photos 1 and 5), and the light sensor behind its clear cap (photos 3 and 4).
+    "platform_disc": ("#909090", 0.0, 0.35, 0.0),
+    "light_sensor": ("#7d7466", 0.0, 0.12, 0.0),
     "lens_tube": ("#1d1e1f", 0.0, 0.42, 0.0),
     "camera_housing": ("#333638", 0.0, 0.3, 0.0),
     "sensor_mirror": ("#d2b880", 0.2, 0.3, 0.12),

@@ -48,7 +48,9 @@ const pose = followPose((event) => {
   showPoseNumbers(event);
   if (event.factory) live.take(event.factory);
 });
-const frames = followFrames(element('frame', HTMLImageElement));
+const frameImage = element('frame', HTMLImageElement);
+const frames = followFrames(frameImage);
+frameImage.addEventListener('load', () => { if (!document.hidden) stage.matchFrame(frameImage).catch(console.error); });
 const poseIsLive = () => pose.lastEventAt !== null || pose.fixedFromAddress;
 
 /** @type {Motion | null} */

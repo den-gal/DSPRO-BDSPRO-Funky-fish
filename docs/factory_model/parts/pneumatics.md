@@ -30,17 +30,17 @@ From the air line plans of fischertechnik (Studica booklet 536634, p. 17, 24, 32
 | item | value | source |
 |---|---|---|
 | hose | silicone, 1.8 x 3.8 mm | vendor table (`HOSE_RADIUS`) |
-| hose ends | nipples of the CAD, hose 3 mm over the nipple | CAD; the elbows at the three ejectors fit photos 1 and 3 to 3 mm |
+| hose ends | nipples of the CAD, hose 3 mm over the nipple | CAD; at the three ejectors straight adapters (`adapter_sld_*`) instead of the elbows of the CAD, photo 5 |
 | hose ends at the valves | `_valve()`: 17.3 from the top plate along the coil; 26.9 to the side and 1.8 below the plate | photo 3, +-0.7, and web still sM57 0:45 (`valves.md`) |
 | two hoses at the valve of the gripper | from the compressor past the corner of the valve and over its adapter in one flat loop, x 91 to 134, z 83 to 92; from the side back to the clip of the CAD at y -58 | photo 3, cut with estimated heights, +-3 mm |
 | the two hoses of the oven crane | roof slots x 128.7, y 166.5 and 181.5; clip on the crane; loops up to z 310 and out to x 280 | triangulated in photos 1, 2 and 3, ray gap below 3 mm |
 | hose of the gripper cup, loop and arm | loop 75 mm wide, top z 341; three clips under the arm at y -88, -164.5, -248 | photos 2 and 3, gap below 1.5 mm |
-| its way down | behind the tower into the axis of the turntable, two clips on the plate, foot cylinder | photos 1 and 3 (inside the tower +-3 mm), photo 3 (plate, +-2 mm) |
+| its way down | from the arm to a clip on the back of the left profile of the tower at z 168, from there into the axis of the turntable, two clips on the plate, foot cylinder | photos 4 and 5, gap 0; frames 30 and 36 agree; between clip and axis an estimate; photo 3 (plate, +-2 mm) |
 | hose of the ejector | small arch at the pusher, down through the hole in the turntable | photos 1 and 3, frame 12 (+-3 mm); under the turntable web still DAqP 1:04 |
 | door hose | along the front edge of the oven plate, y 137, z 77 | frame 6 and photo 1 (+-4 mm), clips of the CAD |
 | hoses inside the oven | loops up to z 150 above the T-pieces | web still sM57 0:45 of another unit, +-15 mm |
 | SLD supply | arcs over the valves, tops at z 126 to 130; straight hose between the T-pieces at z 105 | photos 1 and 3 (+-2 mm); behind the sign photo 1 only (+-4 mm) |
-| SLD outputs | flat on the plate (z 75) through the clips of the CAD, up behind the cylinder, level to the elbow | photos 1 and 3 (+-2 mm); shape between them from the press picture of 2020 |
+| SLD outputs | flat on the plate (z 74) through the clips of the CAD, up behind the cylinder in a bow to the adapter, which points to the oven | photos 1 and 5, gaps below 0.2; on the plate photo 5 |
 
 ## Moving hoses
 
@@ -65,7 +65,7 @@ The hose of the gripper goes through the axis of the turntable, so a turn of the
 
 | hose | length at rest, mm | in the named poses |
 |---|---|---|
-| `hose_vgr_vacuum` | 1145 | 101 to 106 %; `sld_blue` 108 %, `mpo` 110 % |
+| `hose_vgr_vacuum` | 1105 | 99 to 114 %, longest with the arm down and out |
 | `hose_mpo_vacuum` | 574 | 105 % over the oven, 92 % half way; 109 % over the oven with the cup down |
 | `hose_mpo_lower` | 487 | 106 % over the oven, 92 % half way |
 | `hose_mpo_ejector` | 297 | 100 % at every turn |

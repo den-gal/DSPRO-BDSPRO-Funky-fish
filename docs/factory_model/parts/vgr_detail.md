@@ -15,12 +15,12 @@ groups have this frame, in every pose.
 ## The ribbon that changes its shape
 
 `vgr_arm_ribbon_0..7` are the eight wires of the ribbon to the motor of the arm. Each is a node with `flex_points` and `flex_radius_mm`, like a hose
-(`pneumatics.md`), so a viewer needs no flat version. Three points ride with the tower and three with the arm.
+(`pneumatics.md`), so a viewer needs no flat version. Three points ride with the tower and eight with the arm.
 
-At rest the ribbon runs from the tie to the right and up, seen on its edge from the front, and ends 55 mm above the tie in a fan of single
-wires. Both of its edges were followed in photos 2 and 3; their rays meet within 0.1 mm. With the arm down it hangs in a loop beside the
-tower, as in the frames. The real loop swings out more to the side when the arm is half way down (frame 475). The length of the curve
-changes by up to a third over the stroke.
+At rest the ribbon runs from the tie to the right and up to a red clip below the motor of the arm. The front sees its edge, the back its flat
+side: white and blue wire were followed in photos 3 and 5, gaps 0.0, and frame 36 agrees. Its white wire goes round the clip. With the arm
+down the ribbon hangs in a loop beside the tower, as in the frames. The real loop swings out more to the side when the arm is half way
+down (frame 475). The length of the curve grows by up to a half over the stroke, 73 mm; the real one hangs higher then.
 
 ## Dimensions and sources
 
@@ -29,10 +29,10 @@ frames 404, 475, 539 of `order_white_20261130`. The rays meet within 1 mm for mo
 
 | item | value (CAD drawing, mm) |
 |---|---|
-| Terminal strips | 30 x 15 x 10; lift motor: behind it, middle (129.3, -140.5, 336); arm motor: on its +X side, middle (107.5, -59.2, 253.5) (photos 1, 2 and 3) |
+| Terminal strips | 30 x 15 x 10; lift motor: behind it, middle (129.3, -140.5, 336); arm motor: on its +X side, middle (107.5, -59.2, 251.3) (photos 1, 2 and 3; height photo 5) |
 | Plugs | rows 1, 3, 4 and 6: green, red, green, red, on both sides, 12 long |
-| Ferrite cores | 9.6 across; the one of the arm lies on top of its motor, y -78 to -100 at z 268 (photos 1 and 2) |
-| Leads of the arm motor | from the upper plugs in one bundle through the red clip, in an arc over the ferrite and round to the encoder (photos 1 and 2); from the lower plugs to the fan of the arm ribbon (photos 2 and 3) |
+| Ferrite cores | 9.6 across; the one of the arm lies on the edge of its motor, its front end 1.8 lower and over the edge (photos 1 and 5, gaps below 0.1) |
+| Leads of the arm motor | from the upper plugs in one bundle through the red clip, once round the ferrite and to the blue plug of the encoder; from the lower plugs in one bow to the clip where the arm ribbon ends (photo 5, cut 4 mm before the motor) |
 | Leads of the lift motor | four loops to the right of the strip: their course in photo 3, how far they come to the front in photo 1 |
 | Pair of the lift switch | from the end of a six-wire ribbon behind the gears along the crossbar, once round the first clip, through the second, in an arc over the front of the head to the switch (photos 1, 2 and 3: gaps up to 0.8) |
 | Plugs of the limit switches | green over red at the lift, red before green at the arm (photos 1 and 3, +-0.7) |
@@ -66,8 +66,10 @@ which can explain the differences of up to 2 degrees and 3 mm.
 
 - The single leads follow the pictures only roughly, and which wire goes to which plug is partly an estimate.
 - How the ribbons get from the tower to their bow, and how they pass the turntable below it, is hidden in all pictures.
-- Which wires of the fan above the arm ribbon belong to which plug is an estimate; their colours and courses are those of photo 3.
-- The blue hoses and their clips are drawn by `pneumatics.py`.
+- Which wire of the arm ribbon goes to which plug is hidden in its clip.
+- How far the loops at the encoder of the arm motor stand out: photo 5 sees them from that side. They stand out so far that the ribbon of the
+  lift passes 2.5 mm behind them when the arm goes down.
+- The blue hoses are drawn by `pneumatics.py`; the clip of the hose on the tower (`hose_clip`) is here, because it turns with it.
 
 ## Open points
 

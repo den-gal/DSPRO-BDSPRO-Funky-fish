@@ -22,6 +22,13 @@ After that round a few things were changed, and no judge has seen them: the base
 pairs of wires at the conveyor of the warehouse have other colours (photos 1 to 3 confirm both), the red lamp "online" can be off, and
 the view of the pan-tilt camera has a look of its own. The ten frames helped with that, so they no longer count as held back.
 
+Then came the small faults that the judges had named, checked one by one in photos 4 and 5: a second ribbon at the tower of the gripper, a
+long pair of wires along the sorting line, the hoses of the ejectors, nine plugs, five clips, two screws, a hose that went the wrong way
+through the tower, and too wide a haze round the small lamps. Notes that did not hold: the columns are not too dark (daylight falls on
+them in photo 4), and the reds are called too warm in one photo and too cold in the next. Frames 30 and 36, in which nothing was
+measured, show the new hose and ribbon in the same place. **So no picture is left that the model has not seen.** The next round needs
+new photos (top of [visit_steps.md](visit_steps.md)).
+
 **Does it stand where the pictures show it?** Measured with `verify/score.py` on the same pictures
 ([verify.md](verify.md)). "Found" is the share of the corners of the model that the picture shows near the same
 place. It never gets near 100 %, because light, blur and noise hide most corners; use it to compare.
@@ -43,6 +50,9 @@ place. It never gets near 100 %, because light, blur and noise hide most corners
 | cables | 12 % | 12 % | 2.5 mm | 2.1 mm |
 | adapter boards | 9 % | 9 % | 1.3 mm | 1.5 mm |
 | hoses | 10 % | 4 % | 1.3 mm | 1.7 mm |
+
+The table is from the round, before the wires and hoses were corrected. In the ten frames the correction does not show in these numbers
+(cables 10 % before and after): at 320 x 240 pixels a wire is too small for them.
 
 The hoses lost: 4 of 110 corners instead of 9 of 87. The TXT is found twice as often, but 4 mm off in the middle. In photos 1 and 3,
 which give its place, it is off by less than 1 mm, so either the cameras of the held-back pictures are wrong there or somebody
@@ -95,34 +105,33 @@ Things that an earlier model, or a document, had wrong. They matter for the twin
 
 ## Weak points
 
-- **Exposure of the pan-tilt camera.** The view of the model has the look of its frames ([look.md](look.md)), but always the same
-  exposure. The real camera sets it anew for each picture, by up to a factor of two.
-- **What the judges still name**: a ribbon at the motor of the gripper and a long green wire along the sorting line are missing (photo 5),
-  the hoses leave the cylinders in too sharp a bend, and two screws of the plates are not there.
+- **Not judged**: nobody but us has compared the version of now with the photos.
 - **Reflections** of the neighbours in a glossy face come from a grid of 5 mm (`near.py`), so they are soft shapes without detail, also on the
   smooth side of the Raspberry Pi case.
 - **Edges of shadows** are exact only while nothing moves. In motion they are as soft as the corners of the triangles are apart.
 - **Wires** at the saw and inside the oven are not drawn: no picture shows them. The leads at the head of the gripper
   differ from photo 1. Where only one picture shows a wire, its depth is an estimate.
-- **Hoses** change their length by up to 10 % between poses; a real hose keeps it.
+- **Hoses** change their length by up to 14 % between poses, the ribbon of the gripper arm by half; real ones keep it.
 - **Speeds** of the cylinders and the saw are estimates. Single moments of an order are up to 7 s apart from the recorded one
   (`animation.md`).
 - **Encoder motors** have the size of the CAD (60 mm). The data sheet of ours says 65 mm, photo 3 fits 60.
-- **Contacts** in an order: 6. Three are end switches that are really pressed, one is the saw in the puck, two are grazes of 1 and
-  1.5 mm for a tenth of a second. Hoses that the page redraws are not checked.
+- **Contacts** in an order: 5. Three are end switches that are really pressed, one is the saw in the puck, one is a graze of 1 mm for a
+  tenth of a second. Hoses that the page redraws are not checked.
 - **Live twin**: a stream can move the joints (`run()`, `idle()`), but it cannot hand over a workpiece yet.
 - **`factory_24v.glb`**, all parts in one file, is still that of the second model: `assemble.py` makes it anew (65 MB in Git LFS).
 
 ## Could be done next
 
-1. On the next visit ([visit_steps.md](visit_steps.md)): height and depth of the PLC carrier, strokes of oven door and
+1. **The last blind round**, about an hour of work once there are 4 to 6 new photos ([visit_steps.md](visit_steps.md), top). It says whether
+   the changes since the last round can be seen, and gives a number for the version of now.
+2. On the next visit ([visit_steps.md](visit_steps.md)): height and depth of the PLC carrier, strokes of oven door and
    feeder, one known angle of the camera, which case the Raspberry Pi has. A photo of a grey card in the light of the lab
    would fix colours and light separately; now both come from the same fit.
-2. Ask fischertechnik for the 24 V CAD: owners get it on request ([sources.md](sources.md)).
-3. Hand-overs for the live twin.
-4. Errors in the mock factory (`factory_io/sim/mock_factory.py`), copied from the recordings in `datasets/recorded/errors/`:
+3. Ask fischertechnik for the 24 V CAD: owners get it on request ([sources.md](sources.md)).
+4. Hand-overs for the live twin.
+5. Errors in the mock factory (`factory_io/sim/mock_factory.py`), copied from the recordings in `datasets/recorded/errors/`:
    today every order goes well.
-5. A second recorded order as a timeline; the reader needs `all_topics.jsonl`.
+6. A second recorded order as a timeline; the reader needs `all_topics.jsonl`.
 
 ## Where things are
 

@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LENS } from './camera_lens.js';
+import { upright } from './camera_picture.js';
 import { Detail } from './coarse.js';
 import { Saving, WHOLE } from './effort.js';
+import { SAMPLE, exposureFrom, sampleOf } from './frame_exposure.js';
 import { MovingShadows } from './moving_shadows.js';
 import { DRAWINGS, Picture } from './picture.js';
 import { StillShadows } from './still_shadows.js';
@@ -25,6 +27,8 @@ const FLIGHT_S = 0.9;
 const STUDIO = undeveloped(new THREE.Color(0xcdd0d4));
 // Lines drawn over the model go on layer 1: the eye sees them, the camera of the station does not.
 const OVERLAY_LAYER = 1;
+// How often the view of the model takes over the exposure of the real camera, at most.
+const MATCH_EVERY_MS = 500;
 
 export class Stage {
   /**
@@ -46,6 +50,12 @@ export class Stage {
     this.detail = new Detail();
     /** Whether the red lamp of the camera station burns that says that the factory is online. */
     this.online = true;
+    /** What lensPicture() draws into, one for each size. @type {Map<string, THREE.WebGLRenderTarget>} */
+    this.films = new Map();
+    /** The exposure of the last frame of the real camera, for the view of the model beside it. */
+    this.frameExposure = 1;
+    this.matching = false;
+    this.matchedAt = -Infinity;
     /** Everything of the factory hangs here. */
     this.loaded = new THREE.Group();
 
@@ -100,8 +110,6 @@ export class Stage {
     );
     /** @type {THREE.LineSegments | null} */
     this.overlay = null;
-    /** What lensPicture() draws into; made for the first picture. @type {THREE.WebGLRenderTarget | null} */
-    this.film = null;
 
     /** @type {{ from: View, to: View, elapsed: number } | null} */
     this.flight = null;
@@ -184,7 +192,7 @@ export class Stage {
   }
 
   /** @param {number} value */
-  setExposure(value) { this.picture.showing.uniforms.exposure.value = value; this.invalidate(); }
+  setExposure(value) { this.picture.exposure = value; this.invalidate(); }
 
   // --- The camera of the station ---
 
@@ -217,18 +225,38 @@ export class Stage {
   }
 
   /** What the camera of the station takes: a frame in its own size, whatever the window shows.
+   * @param {{ width: number, height: number }} size px @param {number} [exposure]
    * @returns {Promise<Uint8Array>} RGBA, rows from the bottom up */
-  async lensPicture() {
-    const { renderer } = this;
-    const { width, height } = LENS;
+  async lensPicture({ width, height } = LENS, exposure) {
+    const { renderer, films } = this;
+    const name = `${width}x${height}`;
     this.freshShadows();
-    this.film ??= new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
-    this.picture.drawSmall(this.scene, this.lens, width, height, { target: this.film, station: true });
+    const film = films.get(name) ?? new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+    films.set(name, film);
+    this.picture.drawSmall(this.scene, this.lens, width, height, { target: film, station: true, exposure });
     const pixels = new Uint8Array(4 * width * height);
     // Waiting for the graphics card would make the big picture stumble. A hidden page has none, and its timers sleep.
-    if (document.hidden) renderer.readRenderTargetPixels(this.film, 0, 0, width, height, pixels);
-    else await renderer.readRenderTargetPixelsAsync(this.film, 0, 0, width, height, pixels);
+    if (document.hidden) renderer.readRenderTargetPixels(film, 0, 0, width, height, pixels);
+    else await renderer.readRenderTargetPixelsAsync(film, 0, 0, width, height, pixels);
     return pixels;
+  }
+
+  /** The real camera has taken a frame from where the lens of the model is. From now on the view of the model is as bright as that frame.
+   * @param {CanvasImageSource} frame */
+  async matchFrame(frame) {
+    // Each time the factory is drawn once more, and the exposure changes slowly.
+    if (this.matching || !this.lensShown || !this.overlay || performance.now() - this.matchedAt < MATCH_EVERY_MS) return;
+    this.matching = true;
+    this.matchedAt = performance.now();
+    try {
+      const real = sampleOf(frame);
+      const exposure = exposureFrom(real, upright(await this.lensPicture(SAMPLE, 1), SAMPLE.width));
+      if (exposure === null) return;
+      this.frameExposure = exposure;
+      this.invalidate();
+    } finally {
+      this.matching = false;
+    }
   }
 
   // --- Moving the eye ---
@@ -336,7 +364,8 @@ export class Stage {
     const bottom = window.innerHeight - (box.top + lensBox.clientTop + lensBox.clientHeight);
     const ratio = renderer.getPixelRatio();
     renderer.setViewport(left, bottom, lensBox.clientWidth, lensBox.clientHeight);
-    this.picture.drawSmall(this.scene, this.lens, Math.round(lensBox.clientWidth * ratio), Math.round(lensBox.clientHeight * ratio), { station: true });
+    this.picture.drawSmall(this.scene, this.lens, Math.round(lensBox.clientWidth * ratio), Math.round(lensBox.clientHeight * ratio),
+      { station: true, exposure: this.picture.exposure * this.frameExposure });
     renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
   }
 

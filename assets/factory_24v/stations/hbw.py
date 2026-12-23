@@ -51,7 +51,7 @@ ARM_AXLE, ARM_AXLE_SHIFT = "31063_U-Achse60", Vector((5.5, 0.0, 0.0))
 # The two rods of the rail stick out of its end block to the front (tips at y -272.7 +-0.3 in P1 and P2).
 RAIL_RODS, RAIL_RODS_SHIFT = ("achse440", "achse440_2"), Vector((0.0, -11.9, 0.0))
 # Screws of the base plate (P3, +-3; the two beside the cables P1, one of them also in P3).
-SCREWS = ((-366.0, 98.4), (-156.1, 146.2), (-157.4, 93.6))
+SCREWS = ((-366.0, 98.4), (-156.1, 146.2), (-157.4, 93.6), (-365.9, -47.8), (-365.7, -98.1))
 
 # --- Conveyor --------------------------------------------------------------------------------------------------
 
@@ -115,6 +115,7 @@ PAINT = (
     ("Gummi", None, "belt_cord"),
     ("schraube_rad", None, "ft_red"),
     (WHEEL, None, "wheel_rubber"),
+    ("fototransitor_neu", None, "light_sensor"),
     ("167358", "00ff00", "sensor_green"),
     ("167358", "ff00ff", "sensor_green"),
     ("fototransitor", "e87108", "steel"),

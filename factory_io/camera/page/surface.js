@@ -46,6 +46,8 @@ const FROM_LAMP = 0.65;
 // Photo 1 sees it at 0.95 in its full colours.
 const PALE = [0.18, 0.3, 0.72];
 const [IN_COLOUR, IN_PALE] = [0.95, 0.6];
+// From behind and low it is nearly dark: photo 5 and the frames of the pan-tilt camera see it from there, at a cosine of 0.44.
+const FROM_BEHIND = [0.055, 0.07, 0.08];
 // The lamp that says that the factory is online, and all that glows in its light, have names that begin with this (stations/ssc.py). Of the
 // lit bulb one sees a streak 3 mm wide that burns out, and the red plastic full of light around it (photo 1): their light, and how
 // far each reaches, in millimetres. The bulb is as long as this share of the cap.
@@ -647,7 +649,8 @@ void main() {
   vec3 result = (matt.rgb * light + more.rgb) * (1.0 + tint) + shine * (1.0 + tint * tint);
   #else
   vec3 body = matt.rgb * (1.0 - metal) * light + more.rgb;
-  vec3 result = mix(body, vec3(${PALE.join(', ')}), kind.g * clamp((${IN_COLOUR} - across) / ${(IN_COLOUR - IN_PALE).toFixed(2)}, 0.0, 1.0)) + shine;
+  vec3 pale = mix(vec3(${PALE.join(', ')}), vec3(${FROM_BEHIND.join(', ')}), smoothstep(-0.5, 0.1, -eye.z) * (1.0 - smoothstep(0.5, 0.7, across)));
+  vec3 result = mix(body, pale, kind.g * clamp((${IN_COLOUR} - across) / ${(IN_COLOUR - IN_PALE).toFixed(2)}, 0.0, 1.0)) + shine;
   if (kind.b > 0.0) result *= max(1.0 + kind.b * ${GRAIN_SPREAD.toFixed(1)} * (texture(grain, ASKEW * vPlace * ${SPECKS.toFixed(1)} + own, closer).a - 0.5), 0.0);
   #endif
   gl_FragColor = vec4(result, 1.0);

@@ -46,6 +46,8 @@ CARRIAGE = (
 ARM_SWITCH, ARM_SWITCH_FOOT, WORM_SLEEVE = "VGRMiniSwitchHorizontal", ("Schnitt-Linear_austragen1_18", "Importiert1_954"), "Importiert1_963"
 # The limit switch of the lift (photos 1 and 3, +-0.5), and the two clips on the motor of the arm (photos 1 and 2, +-1).
 LIFT_SWITCH, CLIPS = "VGRMiniSwitchVertical", ("Importiert1_994", "Importiert1_991")
+# The clip at the front left of the plate holds the ribbon one hole further back (photo 4; photos 1 and 3 show the screw before it free).
+PLATE_CLIP = "Importiert1_723"
 # The profiles of the tower end this far below the head, a dark gap in photo 2.
 COLUMN, COLUMN_NODE, COLUMN_DOWN = "alu_profil_210", "VGRRotor", Vector((0.0, 0.0, -2.4))
 SHIFTS = {
@@ -54,6 +56,7 @@ SHIFTS = {
     LIFT_SWITCH: Vector((6.0, 0.0, 0.0)),
     CLIPS[0]: Vector((-1.0, 5.0, 0.0)),
     CLIPS[1]: Vector((-2.0, 9.0, 0.0)),
+    PLATE_CLIP: Vector((0.0, 15.0, 0.0)),
     **dict.fromkeys(ARM_SWITCH_FOOT, 2.9 * BACK),
     WORM_SLEEVE: 2.0 * BACK,
     **dict.fromkeys(CARRIAGE, 12.4 * BACK),
@@ -115,7 +118,7 @@ def _pieces(cad: Cad) -> list[Part]:
 
 def build(factory: bpy.types.Object, cad: Cad) -> None:
     cad.must_match(
-        names=(MOTOR_SHAFT, WORM_SLEEVE, *SLEEVES, *CARRIAGE, *ARM_SWITCH_FOOT, *CLIPS, *TURNED, STRUT, *(name for name, _, _ in MORE), *(name for ends in WORM_ENDS for name in ends)),
+        names=(MOTOR_SHAFT, WORM_SLEEVE, *SLEEVES, *CARRIAGE, *ARM_SWITCH_FOOT, *CLIPS, PLATE_CLIP, *TURNED, STRUT, *(name for name, _, _ in MORE), *(name for ends in WORM_ENDS for name in ends)),
         nodes=(ARM, HEAD, GRIPPER, ARM_SWITCH, LIFT_SWITCH, COLUMN_NODE),
         articles_with=[*(article for article, _, _ in PAINT), fittings.CUP, fittings.GEAR, COLUMN],
     )

@@ -65,7 +65,7 @@ Everything in the scene is plain light, which adds up. The last step turns it in
 of the phone (`tone.js`): deep shadows, and highlights that run softly into white. The curve was fitted to photos 1 to 3
 together with the colours. So **a colour of `kit.PALETTE` only looks right with this light and this curve**.
 
-Two things that a phone does to its photos come on top (`picture.js`). Its lens spreads half a percent of the light over a
+Two things that a phone does to its photos come on top (`picture.js`). Its lens spreads a thousandth of the light over a
 few pixels (`GLOW`): one sees it only around the small lamps, which are a thousand times brighter than white paper. And it
 makes its photos crisp (`CRISP`), a little.
 
@@ -112,7 +112,7 @@ The list of colours that a material carries has more than a colour. All of it is
 | `waves` | `WAVES` | soft dents of a few millimetres |
 | `brushed` | `BRUSHED` | how much more of the lamp one line of the brushed board shows than the next |
 | `grain` | `GRAIN` | how much one speck differs from the next: only on the foam |
-| `fades` | `FADES` | 1 for a liquid crystal screen, which is pale from the side |
+| `fades` | `FADES` | 1 for a liquid crystal screen, which is pale from the side and nearly dark from behind |
 
 No two bricks lie in quite the same plane: `bricks.py` finds which triangles are one brick, and the page gives each its own
 small lean and gloss. An even wall of bricks would mirror the lamp like one plate. What is longer than 12 cm is no brick and

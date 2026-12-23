@@ -32,6 +32,11 @@ on the arm of the gripper robot by `detail_vgr.py`, the wires of the camera by `
 | Bow before the foot of the crane | brown at +X, front of the bow at y -255, z 86 to 106; it folds along the white wire | first, white and last wire in photos 1 and 3, gaps below 0.1 |
 | Cable from the foot to the arm | six wires, white at -X to yellow at +X, middle at x -307.5, z 238 at y -157, 205 at y -222; lowest at z 116 | both edges in photos 1 and 3, gaps below 0.1; 6.4 mm from the first to the last wire |
 | Cable from the foot to the lift motor | nine wires, brown on top; turns over at (-285.5, -210, 118) | brown, yellow, blue and white wire in photos 1 and 3, gaps below 0.1 |
+| Pack of the sorting line behind the clip at the corner of the board | folded along the middle by the clip, both edges up, then in a round bow, outermost at x 210 (`BANDS`) | photo 4 with photos 1 and 3, +-3 |
+| Side of the belt of the sorting line | blue and green wire of the lamp before the tunnel and the white and violet pair of the far lamp, z 98 to 106, three clips at y 52.6, -11.7 and -104.5 | photo 5, cut with that side of the belt; +-1.5 |
+| Roof of the conveyor of the warehouse | brown wire before the green one | photos 3 and 4, gaps 0 right of the crest |
+| Plugs behind the bay of the delivery station | noses in the lamp blocks at y -238.5, their wires in two loops through the clip | photos 3 and 4, gaps below 0.8 |
+| Plugs on the three small motors of the oven station | two on each | photo 5, cut with the faces of the motors; +-1.5 |
 | Two loops over the clip on the belt motor of the sorting line | up to z 135 and 143, down behind it | photos 1 and 3, gaps below 0.1 |
 | Flat piece at the belt motor of the sorting line | six wires, in an arch up to z 123 at y 5 | photos 2 and 3, gaps below 0.1; photo 1 agrees to 3 pixels |
 | Single wires | 1.2 mm; most places +-2 | photos 1 and 3, most gaps below 0.5; crane also photo 2 |
@@ -84,7 +89,7 @@ on the arm of the gripper robot by `detail_vgr.py`, the wires of the camera by `
 - Wires seen in one picture only were cut with the face of the part behind them: the coil and the plugs at the red wall of the oven (photo 1 or 2), the
   wire behind the reader (photo 1), the wires round the motor of the gripper robot (frames only). +-5.
 - Which socket a wire comes from below a clip is an estimate. The short ends at the strip of the gripper robot (`wire_VGR_strip_*`) follow photo 3 only
-  roughly. Eight plugs have no wire, because no picture shows where it goes: `DPS_green_2`, `DPS_entrance_2`, `VGR_compressor_green`, `SSC_red`,
+  roughly. Some plugs have no wire, because no picture shows where it goes: `DPS_front_red`, `DPS_front_green`, `DPS_entrance_2`, `VGR_compressor_green`, `SSC_red`,
   `SLD_motor_red_0`, `SLD_motor_red_1`, and `strip_4` and `strip_6` on the crane.
 - The bow at the crane foot comes out of its clip as in photos 1 and 3, but inside the clip the order of the wires is an estimate.
 - The two clips and the loop of white cable beside the gateway are seen in photo 2 only: +-8.

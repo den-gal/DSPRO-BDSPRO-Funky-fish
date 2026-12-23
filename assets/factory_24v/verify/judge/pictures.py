@@ -11,6 +11,7 @@ Needs Chrome (CHROME, default /usr/bin/google-chrome) with a graphics card, node
 """
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -77,6 +78,9 @@ def main() -> None:
         views[name]["camera"] = camera
         (work / "real").mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(work / "real" / f"{name}.png"), photo)
+        if views[name]["station"]:
+            # The page makes its view as bright as the frame beside it, so it has to see the frame.
+            views[name]["frame"] = "data:image/png;base64," + base64.b64encode(cv2.imencode(".png", photo)[1]).decode()
     listed = work / "views.json"
     listed.write_text(json.dumps(views))
     script = packages() / "pictures.mjs"
