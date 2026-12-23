@@ -1,0 +1,73 @@
+{
+  "experiment": "order_run",
+  "target": "live",
+  "commit": "ce5b973",
+  "scenario": "delivery",
+  "camera": "track",
+  "recorder": "both",
+  "dry_run": false,
+  "started": "2026-12-04T18:19:12.395Z",
+  "ended": "2026-12-04T18:21:48.086Z",
+  "end_reason": "all stations idle for 20 s",
+  "order_states": [
+    "WAITING_FOR_ORDER"
+  ],
+  "sweep_waypoints": [],
+  "sweep_dwell_s": null,
+  "camera_moves": [
+    {
+      "ts": "2026-12-04T18:19:21.614Z",
+      "to": "dso",
+      "from_pan_deg": 9.0,
+      "from_tilt_deg": -6.0
+    },
+    {
+      "ts": "2026-12-04T18:19:50.937Z",
+      "to": "vgr",
+      "from_pan_deg": 34.8,
+      "from_tilt_deg": -39.6
+    },
+    {
+      "ts": "2026-12-04T18:21:06.931Z",
+      "to": "hbw",
+      "from_pan_deg": 14.9,
+      "from_tilt_deg": -19.8
+    }
+  ],
+  "camera_errors": [],
+  "position_feed_is_trusted": true,
+  "nes_errors": [],
+  "nes_line_counts": {
+    "factory_bme680.jsonl": 7,
+    "factory_broadcast.jsonl": 1,
+    "factory_cam.jsonl": 534,
+    "factory_ldr.jsonl": 5,
+    "factory_nfc_ds.jsonl": 4,
+    "factory_nfc_ds_local.jsonl": 4,
+    "factory_order.jsonl": 3,
+    "factory_order_cmd.jsonl": 1,
+    "factory_ptu_cmd.jsonl": 7,
+    "factory_ptu_pos.jsonl": 82,
+    "factory_state_ack.jsonl": 1,
+    "factory_station_state.jsonl": 448,
+    "factory_stock.jsonl": 77
+  },
+  "raw_message_counts": {
+    "f/i/state/dso": 75,
+    "i/cam": 535,
+    "f/i/state/sld": 75,
+    "f/i/stock": 77,
+    "i/ptu/pos": 81,
+    "f/i/state/mpo": 75,
+    "f/i/state/hbw": 77,
+    "f/i/state/vgr": 76,
+    "f/i/state/dsi": 74,
+    "o/ptu": 7,
+    "i/bme680": 6,
+    "fl/o/nfc/ds": 10,
+    "f/i/order": 2,
+    "i/ldr": 4,
+    "fl/i/nfc/ds": 3,
+    "f/i/nfc/ds": 3
+  }
+}

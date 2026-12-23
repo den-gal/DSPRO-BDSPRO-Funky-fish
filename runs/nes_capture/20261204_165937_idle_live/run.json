@@ -1,0 +1,34 @@
+{
+  "experiment": "nes_capture",
+  "target": "live",
+  "commit": "8dc1648",
+  "label": "idle",
+  "broker": "tcp://192.168.0.10:1883",
+  "seconds": 31.0,
+  "ended_by": "interrupt",
+  "queries": [
+    "bme680.sql",
+    "broadcast.sql",
+    "cam.sql",
+    "ldr.sql",
+    "nfc_ds.sql",
+    "nfc_ds_local.sql",
+    "order.sql",
+    "ptu_pos.sql",
+    "station_state.sql",
+    "stock.sql"
+  ],
+  "repl_errors": [],
+  "sink_line_counts": {
+    "factory_bme680.jsonl": 1,
+    "factory_broadcast.jsonl": 1,
+    "factory_cam.jsonl": 106,
+    "factory_ldr.jsonl": 1,
+    "factory_nfc_ds.jsonl": 1,
+    "factory_nfc_ds_local.jsonl": 1,
+    "factory_order.jsonl": 1,
+    "factory_ptu_pos.jsonl": 17,
+    "factory_station_state.jsonl": 94,
+    "factory_stock.jsonl": 16
+  }
+}

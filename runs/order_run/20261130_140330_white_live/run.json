@@ -1,0 +1,58 @@
+{
+  "experiment": "order_run",
+  "target": "live",
+  "commit": null,
+  "colour": "WHITE",
+  "camera": "follow",
+  "dry_run": false,
+  "started": "2026-11-30T13:03:30.195Z",
+  "ended": "2026-11-30T13:06:29.426Z",
+  "end_reason": "all stations idle for 20 s",
+  "order_states": [
+    "ORDERED",
+    "IN_PROCESS",
+    "SHIPPED",
+    "WAITING_FOR_ORDER"
+  ],
+  "camera_moves": [
+    {
+      "ts": "2026-11-30T13:03:47.402Z",
+      "to": "hbw"
+    },
+    {
+      "ts": "2026-11-30T13:04:07.453Z",
+      "to": "vgr"
+    },
+    {
+      "ts": "2026-11-30T13:04:23.447Z",
+      "to": "mpo"
+    },
+    {
+      "ts": "2026-11-30T13:05:05.421Z",
+      "to": "sld"
+    },
+    {
+      "ts": "2026-11-30T13:05:28.475Z",
+      "to": "vgr"
+    },
+    {
+      "ts": "2026-11-30T13:06:05.397Z",
+      "to": "dso"
+    }
+  ],
+  "message_counts": {
+    "i/cam": 622,
+    "f/i/state/+": 534,
+    "i/ptu/pos": 93,
+    "f/i/stock": 89,
+    "f/o/order": 1,
+    "f/i/order": 105,
+    "i/ldr": 6,
+    "o/ptu": 9,
+    "i/bme680": 6,
+    "fl/i/nfc/ds": 1,
+    "f/i/nfc/ds": 1
+  },
+  "promoted_to": "datasets/recorded/order_white_20261130",
+  "note": "manifest written after the fact; code was uncommitted working-tree state at the time"
+}
