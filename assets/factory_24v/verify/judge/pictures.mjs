@@ -34,11 +34,13 @@ for (const [name, view] of Object.entries(views)) {
     const { drawn: [w, h], margin } = view;
     stage.renderer.setAnimationLoop(null);
     document.body.classList.add('bare');
-    // The same pucks as in the photo, whatever the page starts with.
-    if (view.pucks) rack?.paint(view.pucks);
-    for (const [slot, colour] of Object.entries(view.pucks ?? {})) if (colour === null) for (const mesh of rack.places.get(slot).meshes) mesh.visible = false;
+    // The same pucks as in the photo, whatever the view before this one had. A place with null is empty there.
+    rack?.paint(view.pucks ?? Object.fromEntries([...rack.places].map(([slot, { first }]) => [slot, first])));
+    for (const [slot, { meshes }] of rack?.places ?? []) for (const mesh of meshes) mesh.visible = view.pucks?.[slot] !== null;
+    // And no joint stays where the view before this one had it.
+    const rest = [...motion.joints.byName.values()].filter(({ follows }) => !follows).map((joint) => [joint.name, joint.rest]);
     const idle = Object.values(motion.file.poses ?? {}).map((station) => station.idle ?? {});
-    for (const [joint, value] of Object.entries(Object.assign({}, ...idle, view.joints))) motion.joints.setJoint(joint, value);
+    for (const [joint, value] of Object.entries(Object.assign(Object.fromEntries(rest), ...idle, view.joints))) motion.joints.setJoint(joint, value);
     stage.loaded.updateMatrixWorld(true);
     hoses?.update();
     if (stage.overlay) stage.overlay.visible = false;
@@ -60,7 +62,9 @@ for (const [name, view] of Object.entries(views)) {
     eye.setViewOffset(w, h, -(view.cx + 0.5 - view.W / 2) / view.W / margin * w, -(view.cy + 0.5 - view.H / 2) / view.H / margin * h, w, h);
     eye.updateProjectionMatrix();
     eye.updateMatrixWorld(true);
+    // The joints have moved, and the shadows must follow: the older pages have a map of them, the newer ones ask for it when told so.
     stage.renderer.shadowMap.needsUpdate = true;
+    stage.invalidate();
     // The page adds up drawings while it stands still. Pages from before 2026-12-23 draw once.
     if (stage.picture) for (let i = 0; i <= 64; i++) stage.draw(undefined, i > 0); else stage.draw(true);
     const picture = stage.renderer.domElement.toDataURL('image/png');

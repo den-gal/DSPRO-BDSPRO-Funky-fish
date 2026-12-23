@@ -77,6 +77,8 @@ def look_alike(files: list[Path]) -> None:
 def make(args: argparse.Namespace) -> None:
     names, below = args.candidates.split(","), {ref: int(row) for ref, row in (item.split("=") for item in args.below)}
     out = args.work / "rounds" / args.round
+    if any(out.glob("judge_*/scores.json")):
+        raise SystemExit(f"rounds: judges have answered in {out}; take another name for a new round")
     shutil.rmtree(out, ignore_errors=True)
     pictures, trials = {}, []
     for ref in args.refs.split(","):

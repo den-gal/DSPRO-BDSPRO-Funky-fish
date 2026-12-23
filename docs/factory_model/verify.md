@@ -78,7 +78,9 @@ REF=ROW` leaves out the upper rows of a photo. Judge with pictures that are held
 back (see below). A photo to which the colours were fitted flatters the
 candidate that was fitted.
 
-Read the notes of the judges, not only the numbers: they name what to do next.
+Read the notes of the judges, not only the numbers: they name what to do next. But check each note with a
+measurement or a close-up first. Of the notes of one round, half named a real fault (hard white streaks, a dull
+frame, pale lettering). The others were wrong: black and red that are as dark in the photo, inside the same faces.
 
 ## What accuracy to expect
 

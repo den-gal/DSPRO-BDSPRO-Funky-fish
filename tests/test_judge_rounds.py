@@ -76,6 +76,15 @@ def test_the_candidate_that_the_judges_prefer_comes_first_in_the_table(work: Pat
     assert "Seen twice by the same judge (3 trials)" in table
 
 
+def test_a_round_with_answers_is_not_overwritten(work: Path) -> None:
+    answers = dealt(work) / "judge_2" / "scores.json"
+    dealt(work)
+    answers.write_text("{}")
+    with pytest.raises(SystemExit, match="another name"):
+        dealt(work)
+    assert answers.exists()
+
+
 def test_a_ranking_without_every_letter_is_an_error(work: Path) -> None:
     judge = dealt(work) / "judge_1"
     (judge / "scores.json").write_text(json.dumps({"trial_01": {"ranking": ["A"], "A": {}, "B": {}}}))
