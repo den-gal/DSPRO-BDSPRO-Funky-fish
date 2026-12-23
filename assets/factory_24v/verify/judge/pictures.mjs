@@ -29,7 +29,7 @@ const renderer = await page.evaluate(() => {
 if (/swiftshader|llvmpipe|software/i.test(renderer)) throw new Error('no graphics card: ' + renderer);
 
 for (const [name, view] of Object.entries(views)) {
-  const { picture, outline } = await page.evaluate((view) => {
+  const { picture, outline } = await page.evaluate(async (view) => {
     const { stage, motion, hoses, rack, THREE } = window.__factory;
     const { drawn: [w, h], margin } = view;
     stage.renderer.setAnimationLoop(null);
@@ -68,6 +68,18 @@ for (const [name, view] of Object.entries(views)) {
     // The joints have moved, and the shadows must follow: the older pages have a map of them, the newer ones ask for it when told so.
     stage.renderer.shadowMap.needsUpdate = true;
     stage.invalidate();
+    // As bright as the frame, as the page does it in its view through that camera (frame_exposure.js). Older pages cannot.
+    const matching = view.frame && stage.picture && 'exposure' in stage.picture ? await import('/page/frame_exposure.js') : null;
+    if (stage.picture) stage.picture.exposure = 1;
+    if (matching) {
+      const frame = new Image();
+      frame.src = view.frame;
+      await frame.decode();
+      stage.draw();
+      const edge = (1 - 1 / margin) / 2;
+      const own = matching.sampleOf(stage.renderer.domElement, [edge * w, edge * h, w / margin, h / margin]);
+      stage.picture.exposure = matching.exposureFrom(matching.sampleOf(frame), own) ?? 1;
+    }
     // The page adds up drawings while it stands still. Pages from before 2026-12-23 draw once.
     if (stage.picture) for (let i = 0; i <= 64; i++) stage.draw(undefined, i > 0); else stage.draw(true);
     const picture = stage.renderer.domElement.toDataURL('image/png');

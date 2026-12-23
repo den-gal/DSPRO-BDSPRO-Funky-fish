@@ -35,6 +35,10 @@ vec3 filmed(vec3 light) {
   return clamp(${TOP.toFixed(2)} * x / (x + 1.0) - ${BLACK}, 0.0, 1.0);
 }`;
 
+/** How much light that camera has taken for a grey of this brightness (0 to 1), in a measure of its own: filmed() the other way round.
+ * @param {number} shown */
+export const lightOfFilm = (shown) => (shown + BLACK) / (TOP - shown - BLACK);
+
 /** @param {number} light */
 function developed(light) {
   const x = light * EXPOSURE;

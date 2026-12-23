@@ -14,7 +14,7 @@ uniform sampler2D picture; uniform vec2 filled; varying vec2 vUv;
 void main() { gl_FragColor = vec4(texture2D(picture, min(vUv * filled, filled - 0.5 / vec2(textureSize(picture, 0)))).rgb, 1.0); }`;
 // The lens of a phone spreads a little of each light around it. One sees it only where something is a hundred times brighter than white
 // paper: round the small lamps of the light barriers (photo 3). First the picture gets a quarter as wide and high, then blurred.
-const GLOW = 0.005;
+const GLOW = 0.0012;
 const GLOW_WIDE = 0.003;
 const SHRUNK = 4;
 const SHRINK_FRAGMENT = `
@@ -126,6 +126,8 @@ export class Picture {
     this.small = new Map();
     /** How many drawings are in the still picture; 0 while something moves. */
     this.drawings = 0;
+    /** The brightness that the user has set, for all pictures. */
+    this.exposure = 1;
     /** Whether the big picture looks like a frame of the pan-tilt camera and not like a photo of the phone: only to compare it with one. */
     this.station = false;
   }
@@ -173,8 +175,8 @@ export class Picture {
   }
 
   /** Turns light into a picture for the eye. @param {THREE.WebGLRenderTarget} light @param {THREE.WebGLRenderTarget | null} target null: the canvas
-   * @param {{ share?: number, crisp?: THREE.Vector2, filled?: THREE.Vector2, station?: boolean }} how */
-  show(light, target, { share = 1, crisp = CRISP, filled = new THREE.Vector2(1, 1), station = this.station } = {}) {
+   * @param {{ share?: number, crisp?: THREE.Vector2, filled?: THREE.Vector2, station?: boolean, exposure?: number }} how */
+  show(light, target, { share = 1, crisp = CRISP, filled = new THREE.Vector2(1, 1), station = this.station, exposure = this.exposure } = {}) {
     const { uniforms } = this.showing;
     this.shrinking.uniforms.picture.value = light.texture;
     this.shrinking.uniforms.filled.value = filled;
@@ -184,6 +186,7 @@ export class Picture {
     uniforms.share.value = share;
     uniforms.crisp.value = crisp;
     uniforms.station.value = station;
+    uniforms.exposure.value = exposure;
     uniforms.filled.value = filled;
     this.fill(this.showing, target);
   }
@@ -229,15 +232,15 @@ export class Picture {
 
   /** Another picture of the scene, for a part of the canvas or for a texture. Between two resize() its size in pixels must be one of a few.
    * @param {THREE.Scene} scene @param {THREE.Camera} camera @param {number} width @param {number} height
-   * @param {{ target?: THREE.WebGLRenderTarget | null, station?: boolean }} how station: with the look of the pan-tilt camera */
-  drawSmall(scene, camera, width, height, { target = null, station = false } = {}) {
+   * @param {{ target?: THREE.WebGLRenderTarget | null, station?: boolean, exposure?: number }} how station: with the look of the pan-tilt camera */
+  drawSmall(scene, camera, width, height, { target = null, station = false, exposure = this.exposure } = {}) {
     const { renderer, small } = this;
     const name = `${width}x${height}`;
     const light = small.get(name) ?? drawingOf(width, height);
     small.set(name, light);
     renderer.setRenderTarget(light);
     renderer.render(scene, camera);
-    this.show(light, target, { crisp: NOT_CRISP, station });
+    this.show(light, target, { crisp: NOT_CRISP, station, exposure });
   }
 }
 const NOT_CRISP = new THREE.Vector2(0, 0);

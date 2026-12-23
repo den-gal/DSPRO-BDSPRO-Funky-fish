@@ -49,13 +49,19 @@ export async function askMockCamera(picture) {
 /** @returns {Promise<void>} */
 export function pauseBeforeRetry() { return new Promise((resolve) => { setTimeout(resolve, RETRY_MS); }); }
 
+/** WebGL reads a picture from its lowest row up; here the uppermost comes first. @param {Uint8Array} pixels RGBA @param {number} width px */
+export function upright(pixels, width) {
+  const turned = new Uint8ClampedArray(pixels.length);
+  const row = 4 * width;
+  for (let from = 0; from < pixels.length; from += row) turned.set(pixels.subarray(from, from + row), pixels.length - row - from);
+  return turned;
+}
+
 /** A picture as the real camera sends it. @param {Uint8Array} pixels rows from the bottom up, as WebGL reads them
  * @returns {string} a JPEG as data URI, what an i/cam message carries */
 export function jpegOf(pixels) {
   const { width, height } = LENS;
-  const image = new ImageData(width, height);
-  const row = 4 * width;
-  for (let y = 0; y < height; y++) image.data.set(pixels.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+  const image = new ImageData(upright(pixels, width), width, height);
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [width, height];
   const context = canvas.getContext('2d');

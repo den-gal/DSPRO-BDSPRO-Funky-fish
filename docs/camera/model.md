@@ -163,7 +163,7 @@ The model uses 30.5 mm as the depth of the housing and the lens together.
 6. The real station has more cables than the model. The cables in the model are drawn from photos; their routes are estimates.
 7. The USB cable has a piece on each joint. The pieces meet on the axes and do not bend when the camera moves.
 8. The green lamp is always on, the yellow one and the red one beside it always off. The red lamp "online" (output Q8) can be switched
-   on the factory page, under Display or with `online=0` in the address. It is on in photos 1 to 4 and off in the frames.
+   on the factory page, under Display or with `online=0` in the address. It is on in our photos and off in the frames.
 9. What the camera of the model sees has the look of the frames, not that of our photos: black shadows and strong reds
    (`docs/factory_model/look.md`). The mock camera sends these pictures.
 10. The occupancy plan is not consistent about the motors. See the section below.
