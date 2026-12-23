@@ -1,6 +1,6 @@
 {
  "note": "An order for each slot and colour, made by make_orders.py. Speeds: joints.json. The baking time is plausible, not measured.",
- "made_from": "da937b20e1af6767a143970fd8dd937a68f07be4d641fca5683043a907f60ea0",
+ "made_from": "e6e9d1f793c970e8fa1aa6ea18bedade07063fe3b836ae7d7a96030ed080fe2d",
  "shelf": {
   "holder": "BASE",
   "places_mm": [

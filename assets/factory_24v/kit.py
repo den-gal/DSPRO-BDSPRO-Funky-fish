@@ -53,7 +53,7 @@ PALETTE: dict[str, tuple[str, float, float, float]] = {
     "ft_black_belt": ("#131312", 0.0, 0.4, 0.0),
     "ft_black_motor": ("#13161b", 0.0, 0.45, 0.0),
     # The base plates dip around every slot, so they show the lamps from everywhere, unlike the bricks on them (photos 1 to 3).
-    "ft_plate": ("#1e2427", 0.0, 0.38, 0.0),
+    "ft_plate": ("#1c1c1e", 0.0, 0.38, 0.0),
     "ft_yellow": ("#dea433", 0.0, 0.2, 0.0),
     "ft_green": ("#426e52", 0.0, 0.21, 0.0),
     "ft_blue": ("#1653a1", 0.0, 0.18, 0.0),

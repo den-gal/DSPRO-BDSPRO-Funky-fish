@@ -439,12 +439,13 @@ BUNDLES = {
     ),
     "HBW_photoresistor_green": (("green",), ((-197.2, -248.5, 164.6), (-192.2, -248.8, 163.6), (-189.4, -250.6, 157.0), (-189.4, -251.8, 146.0))),
     "HBW_roof_green": (("green",), ((-241.3, -124.8, 204.8), (-241.0, -125.0, 209.6), (-237.4, -124.8, 216.0), (-230.0, -124.2, 222.6))),
+    # Green to the left of the crest, brown to the right of it (photo 3).
     "HBW_roof": (
-        ("green", "brown"),
+        ("brown", "green"),
         ((-251.3, -124.8, 204.8), (-250.4, -125.4, 209.4), (-246.0, -125.6, 213.0), (-231.0, -124.4, 222.0), (-218.8, -123.4, 228.6), (-204.2, -120.4, 231.5), (-190.4, -114.8, 231.0), (-176.4, -112.2, 230.6), (-165.7, -112.2, 229.6), (-158.5, -112.4, 228.0)),
     ),
-    # At the other end each goes to a plug of its own (photo 1).
-    "HBW_roof_end_green": (("green",), ((-158.5, -112.4, 228.4), (-152.0, -111.0, 222.6), (-147.6, -108.0, 212.4), (-146.3, -106.6, 203.4), (-146.3, -110.2, 199.5))),
+    # At the other end each goes to a plug of its own (photo 1), the green one behind the brown one as long as it can (photo 3).
+    "HBW_roof_end_green": (("green",), ((-158.5, -112.4, 228.4), (-150.4, -111.4, 223.4), (-144.2, -109.4, 215.4), (-142.4, -106.6, 206.6), (-144.6, -105.8, 201.0), (-146.3, -110.2, 199.5))),
     "HBW_roof_end_red": (("brown",), ((-158.5, -112.4, 226.4), (-149.6, -113.0, 222.6), (-142.4, -111.6, 214.4), (-137.4, -107.4, 204.6), (-136.3, -106.8, 200.4), (-136.3, -110.2, 199.5))),
     # From the tops of the plugs at the other end in small arches to the gap between them and down along the post, through its clip, to the
     # red block of the pack (photo 1; photo 2 with frame 38, gaps below 1; frame 29).
@@ -457,7 +458,7 @@ BUNDLES = {
     "HBW_front_left_short": (("yellow", "orange"), ((-251.3, -202.3, 202.2), (-250.2, -202.6, 206.6), (-246.3, -202.8, 208.0), (-242.4, -202.6, 206.4), (-241.3, -202.3, 202.2))),
     "HBW_front_right_short": (("violet", "blue"), ((-146.3, -201.8, 202.2), (-145.4, -202.4, 206.8), (-141.4, -202.8, 208.2), (-137.2, -202.2, 206.4), (-136.3, -201.8, 202.2))),
     "HBW_barrier_left": (
-        ("orange", "yellow"),
+        ("orange", "brown"),
         ((-241.3, -202.3, 202.2), (-242.4, -204.6, 205.4), (-247.4, -208.4, 201.6), (-252.2, -211.2, 193.0), (-258.0, -214.0, 177.4), (-259.5, -217.0, 158.0), (-252.0, -219.0, 146.0), (-240.0, -218.0, 142.0), (-229.0, -214.0, 139.0)),
     ),
     # Down before the red plate under the plugs (photo 3), through the clip on the leg and round to the plugs of the motor (photos 1 and 3,
