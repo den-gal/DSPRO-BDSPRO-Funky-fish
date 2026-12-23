@@ -69,14 +69,46 @@ of each candidate, and does not know which candidate is which.
 3. `judge/rounds.py WORK make ROUND` cuts the pictures into trials by a rule and
    deals the letters anew for each. Everything around the model is even grey, in
    the photo too.
-4. Each judge gets one folder `judge_N` and `judge/JUDGE.md`, and nothing else.
-5. `judge/rounds.py WORK score ROUND --notes` makes the table, and
-   `judge/rounds.py WORK sheet OUT.jpg` the picture that shows all side by side.
+4. `judge/rounds.py WORK judge ROUND --notes` starts one agent, lets it judge every
+   trial and prints the table with its notes. If it stops half way, the same command
+   asks for the rest only.
+5. `judge/rounds.py WORK sheet OUT.jpg` makes the picture that shows all side by
+   side, `judge/rounds.py WORK score ROUND` prints the table once more.
 
 `WORK` lies outside the repository. The photos show a room and people: `--below
 REF=ROW` leaves out the upper rows of a photo. Judge with pictures that are held
 back (see below). A photo to which the colours were fitted flatters the
 candidate that was fitted.
+
+### Who judges
+
+`judge/judge.toml` names the program and the model, now `claude -p` with Opus 5.6. For another model change `model`. For another
+program add a table like `[claude]` and name it in `use`. The program is started in a folder with `JUDGE.md` and the trials. It has
+to open pictures and to write `scores.json` there; how it is allowed to do that is part of its `command`.
+
+- **It must not know what it judges.** The folder is a new one outside `WORK`, where the key to the letters lies. A plain `claude -p`
+  also brings the `CLAUDE.md`, the plugins and the mail and drive connectors of whoever starts it. `--safe-mode --restricted` keeps
+  them out and holds it in its folder (tried: it cannot read the key). Another program needs the like.
+- **The company that runs the model gets the photos.** The room and the people are grey in them, the factory is not. Another program can
+  mean another company: ask the team first.
+- **One judge is good for the order, not for the height.** Of the six judges of 2026-12-23, two who saw the same picture were 4 points
+  apart on average and 12 at most, and the marks of one judge lay as a whole up to 8 points above or 6 below those of the others. But
+  they put two versions in the same order in 99 % of 135 cases. So take the version that was judged last into the next round too, and
+  compare the two there, not with the number of the old round. `make --judges 3` deals to three, who are started one after the other.
+
+The first judge started this way got the pictures of that round: 23 trials, 3.5 minutes, 2.23 dollars at list price.
+
+| Version | one judge from `judge.toml` | six judges, same pictures |
+|---|---|---|
+| model 3 | 64 | 62 |
+| the shapes of model 2 in the light and colours of model 3 | 57 | 55 |
+| model 2 | 40 | 39 |
+
+All 63 pairs came in the order of the six.
+
+A person can judge as well: give them their folder `judge_N` and `JUDGE.md`, nothing else, and run `score` when `scores.json` is there.
+
+### What to do with the answer
 
 Read the notes of the judges, not only the numbers: they name what to do next. But check each note with a
 measurement or a close-up first. Of the notes of one round, half named a real fault (hard white streaks, a dull

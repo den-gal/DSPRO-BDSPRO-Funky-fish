@@ -19,7 +19,7 @@ For each trial, look at `real.jpg` first and long enough to know what is in it, 
 Rules
 - The letters are dealt anew in every trial. An `A` here has nothing to do with the `A` in the next trial, so do not carry a verdict over.
 - Judge likeness to the photograph only. A picture that is prettier or cleaner than the photograph is not closer to it.
-- Look with your own eyes, with the Read tool. No scripts, no measuring, no enlarging, no sizes or dates of files. Open nothing outside
+- Look with your own eyes, with the tool that opens pictures. No scripts, no measuring, no enlarging, no sizes or dates of files. Open nothing outside
   your folder. Do not try to find out how the pictures were made.
 - Two trials may look alike. Judge each as if you had not seen the other.
 - The differences between two letters can be small or large, and they need not be the same in every trial. Look at each one.
